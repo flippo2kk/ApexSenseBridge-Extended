@@ -1,4 +1,4 @@
-# ApexSenseBridge Extended 1.2.8
+# ApexSenseBridge Extended 1.2.9
 
 **Flydigi APEX controllers with native DualSense features on Windows.**
 
@@ -12,6 +12,10 @@ ApexSenseBridge Extended is a Windows controller bridge for **Flydigi APEX 4, AP
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 <img width="1135" height="713" alt="изображение" src="https://github.com/user-attachments/assets/6465cc8d-a3c7-4ef0-85c5-c8a6e0637403" />
+
+## What's new in 1.2.9
+
+Version **1.2.9** is a source-only localization update. The interface is translated into all nine supported languages: English, Russian, Spanish, French, Japanese, Korean, Brazilian Portuguese, Vietnamese and Simplified Chinese. The latest published stable release remains **1.2.8**.
 
 ## What's new in 1.2.8
 
@@ -351,7 +355,7 @@ The logs are stored in `%LOCALAPPDATA%\ApexSenseBridge\logs`, including `tray_br
 .\scripts\build-tray-app.ps1
 .\scripts\build-updater.ps1
 ctest --test-dir .\build-win -C Release --output-on-failure
-.\scripts\verify-version-consistency.ps1 -ExpectedVersion v1.2.8
+.\scripts\verify-version-consistency.ps1 -ExpectedVersion v1.2.9
 .\scripts\build-portable.ps1 -SkipBuild
 ```
 

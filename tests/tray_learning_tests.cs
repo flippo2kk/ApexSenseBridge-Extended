@@ -1621,11 +1621,9 @@ internal static class TrayLearningTests
                     language + " has no " + key + ".");
                 Assert(!((string)value).Contains("\n") && !((string)value).Contains("\r"),
                     language + " has a multi-line " + key + ".");
-                if (language == "ru")
-                    Assert((string)value != (string)english[key], "Russian reuses the English " + key + ".");
-                else
-                    Assert((string)value == (string)english[key],
-                        language + " should fall back to the English " + key + ".");
+                if (language != "en" && key != "Loc_SectionExperimental")
+                    Assert((string)value != (string)english[key],
+                        language + " reuses the English " + key + ".");
             }
         }
         var russian = serializer.Deserialize<Dictionary<string, object>>(
@@ -1655,9 +1653,10 @@ internal static class TrayLearningTests
                    !entries.ContainsKey("Loc_DockPresetFireConfirm") &&
                    !entries.ContainsKey("Loc_DockPresetFireDone"),
                 language + " still contains removed campfire localization.");
-            if (language != "ru")
-                Assert((string)entries["Loc_DockPresetOnion"] == "Onion Skin",
-                    language + " must fall back to the English Onion Skin label.");
+            if (language != "en")
+                Assert(!string.IsNullOrWhiteSpace(entries["Loc_DockPresetOnion"] as string) &&
+                       (string)entries["Loc_DockPresetOnion"] != (string)english["Loc_DockPresetOnion"],
+                    language + " has no localized Onion Skin label.");
         }
 
         var window = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml"), Encoding.UTF8);
