@@ -55,6 +55,7 @@
     <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Management" />
     <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
   </ItemGroup>
   <ItemGroup>
     <ApplicationDefinition Include="App.xaml">
@@ -85,6 +86,20 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="CustomGameWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="RgbColorWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Themes\DockEditor.xaml" />
+    <Page Include="DockImportWindow.xaml" />
+    <Page Include="DockPresetWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="LearnedExecutablesWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -93,11 +108,8 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="TriggerProcessWindow.xaml" />
     <Page Include="TriggerEffectStudioWindow.xaml">
-      <Generator>MSBuild:Compile</Generator>
-      <SubType>Designer</SubType>
-    </Page>
-    <Page Include="DockPresetWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
@@ -125,6 +137,21 @@
       <DependentUpon>ExtendedVibrationWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="CustomGameWindow.xaml.cs">
+      <DependentUpon>CustomGameWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="RgbColorWindow.xaml.cs">
+      <DependentUpon>RgbColorWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="DockImportWindow.xaml.cs">
+      <DependentUpon>DockImportWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="DockPresetWindow.xaml.cs">
+      <DependentUpon>DockPresetWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="LearnedExecutablesWindow.xaml.cs">
       <DependentUpon>LearnedExecutablesWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -133,32 +160,49 @@
       <DependentUpon>ControllerTestWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="TriggerProcessWindow.xaml.cs">
+      <DependentUpon>TriggerProcessWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="TriggerEffectStudioWindow.xaml.cs">
       <DependentUpon>TriggerEffectStudioWindow.xaml</DependentUpon>
-      <SubType>Code</SubType>
-    </Compile>
-    <Compile Include="DockPresetWindow.xaml.cs">
-      <DependentUpon>DockPresetWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Models\LearnedExecutableBinding.cs" />
     <Compile Include="Models\AudioDeviceOption.cs" />
     <Compile Include="Models\SupportedGame.cs" />
+    <Compile Include="Models\CustomGame.cs" />
     <Compile Include="Models\TraySettings.cs" />
     <Compile Include="Services\CloudGameListService.cs" />
     <Compile Include="Services\ControllerDetectionService.cs" />
+    <Compile Include="Services\FirmwareUpdateGuard.cs" />
+    <Compile Include="Services\FirmwareUpdateService.cs" />
     <Compile Include="Services\AudioDeviceService.cs" />
     <Compile Include="Services\ControllerSelection.cs" />
     <Compile Include="Services\ControllerTestService.cs" />
     <Compile Include="Services\VirtualDualSenseBridgeClient.cs" />
     <Compile Include="Services\ControllerAudioTestService.cs" />
     <Compile Include="Services\TriggerEffectStudioService.cs" />
+    <Compile Include="Services\TriggerPresetLibrary.cs" />
+    <Compile Include="TriggerEffectStudioWindow.Ranges.cs">
+      <DependentUpon>TriggerEffectStudioWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="TriggerEffectStudioWindow.ZoneSteps.cs">
+      <DependentUpon>TriggerEffectStudioWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="TriggerEffectStudioWindow.Rhythm.cs">
+      <DependentUpon>TriggerEffectStudioWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="TriggerEffectStudioWindow.Presets.cs">
+      <DependentUpon>TriggerEffectStudioWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Services\TriggerGameDetector.cs" />
     <Compile Include="Services\DiagnosticReportService.cs" />
     <Compile Include="Services\DockProfileSyncService.cs" />
-    <Compile Include="Services\StartupRegistrationService.cs" />
+    <Compile Include="Services\LightbarIdleService.cs" />
     <Compile Include="Services\DockPresetStore.cs" />
     <Compile Include="Services\DockColorTools.cs" />
+    <Compile Include="Services\StartupRegistrationService.cs" />
+    <Compile Include="Services\PortableUpdateService.cs" />
     <Compile Include="Services\DockAnimationImporter.cs" />
     <Compile Include="Services\DockPresetExchange.cs" />
     <Compile Include="Services\ExecutableLearningService.cs" />
@@ -208,12 +252,14 @@
     <Compile Include="Common\StartupDiagnostics.cs" />
     <Compile Include="Common\TrayStartupOptions.cs" />
     <Compile Include="Common\ThemeManager.cs" />
+    <Compile Include="Common\SeasonalArtwork.cs" />
     <Compile Include="Common\GamepadNavigationService.cs" />
     <Compile Include="Common\WindowCorners.cs" />
     <Compile Include="Common\FocusRingAdorner.cs" />
     <Compile Include="Common\LanguageCatalog.cs" />
     <Compile Include="Common\LocalizationManager.cs" />
     <Compile Include="Common\HidHideBusyMessage.cs" />
+    <Compile Include="Common\SessionErrorMessage.cs" />
     <Compile Include="Common\VirtualKeyboardService.cs" />
     <Compile Include="Common\CoverCacheService.cs" />
     <Compile Include="Common\BoundedLruCache.cs" />
@@ -229,7 +275,28 @@
       <DependentUpon>LanguagePickerWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
-  </ItemGroup>
+      <Page Include="FirmwareUpdateWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="UpdateDialogWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="PortableUpdateWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Compile Include="FirmwareUpdateWindow.xaml.cs">
+      <DependentUpon>FirmwareUpdateWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="UpdateDialogWindow.xaml.cs">
+      <DependentUpon>UpdateDialogWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="PortableUpdateWindow.xaml.cs">
+      <DependentUpon>PortableUpdateWindow.xaml</DependentUpon>
+    </Compile>
+</ItemGroup>
   <ItemGroup>
     <None Include="App.config" />
     <Page Include="ControllerPickerWindow.xaml">
@@ -261,6 +328,24 @@
     </Resource>
     <Resource Include="..\assets\app.ico">
       <Link>Resources\app.ico</Link>
+    </Resource>
+    <Resource Include="..\assets\controller-k5-129.png">
+      <Link>Resources\controller-k5-129.png</Link>
+    </Resource>
+    <Resource Include="..\assets\controller-k5-133.png">
+      <Link>Resources\controller-k5-133.png</Link>
+    </Resource>
+    <Resource Include="..\assets\controller-k5-135.png">
+      <Link>Resources\controller-k5-135.png</Link>
+    </Resource>
+    <Resource Include="..\assets\controller-k5-136.png">
+      <Link>Resources\controller-k5-136.png</Link>
+    </Resource>
+    <Resource Include="..\assets\controller-k6-152.png">
+      <Link>Resources\controller-k6-152.png</Link>
+    </Resource>
+    <Resource Include="..\assets\controller-k6-153.png">
+      <Link>Resources\controller-k6-153.png</Link>
     </Resource>
     <Resource Include="..\assets\controller-apex4.png">
       <Link>Resources\controller-apex4.png</Link>

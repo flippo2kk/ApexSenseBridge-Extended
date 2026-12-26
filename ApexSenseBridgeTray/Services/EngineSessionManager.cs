@@ -17,6 +17,9 @@ namespace ApexSenseBridgeTray.Services
         // Engine waits up to 10 s for the HidHide control device on top of its normal startup.
         private const int MinimumInitializationSeconds = 30;
         private const int ManualBridgeReconnectAllowanceSeconds = 45;
+        // bridge-dual starts its children one after the other so their virtual
+        // DualSense readiness probes cannot claim each other's device.
+        private const int DualBridgeStartupAllowanceSeconds = 30;
         private static readonly Regex ExecutableInParentheses =
             new Regex(@"\(([^()\s]+\.exe)\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -56,14 +59,15 @@ namespace ApexSenseBridgeTray.Services
 
         public bool RetryLastStart(TraySettings settings, out string error)
         {
-            string game, profile;
+            string game, profile, triggerProcess;
             int slot;
             lock (syncLock)
             {
                 game = activeGameTitle; profile = activeProfileName; slot = activeApexSlot;
+                triggerProcess = activeTriggerProcess;
             }
             if (game == null || profile == null) { error = "Loc_RecoveryBusy"; return false; }
-            return StartSession(game, profile, settings, slot, out error);
+            return StartSession(game, profile, settings, slot, out error, out _, triggerProcess);
         }
 
         private const string EngineSessionMutexName =
@@ -71,9 +75,14 @@ namespace ApexSenseBridgeTray.Services
         private readonly object syncLock = new object();
         private BridgeSession activeSession;
         private string activeGameTitle;
+        private string activeTriggerProcess;
         private string activeProfile;
         private bool isStarting;
         private bool isStopping;
+        private bool switchingController;
+        private bool controllerSwitchCancelled;
+        private string activeControllerKey;
+        private bool activeDualBridge;
         private bool stopAfterStart;
         private string lastReason;
         private bool failed;
@@ -84,6 +93,11 @@ namespace ApexSenseBridgeTray.Services
         private string controller;
         private readonly Timer healthTimer;
         private int checkingHealth;
+        private Func<string> runningGameTitleProvider;
+        private Func<string> manualGameTitleProvider;
+        private TraySettings liveTuningSettings;
+        private string lastLiveTuningGameKey;
+        private long nextRunningGameTuningPollTicks;
         private string activeProfileName;
         private int activeApexSlot;
         private readonly SessionRecoveryState recovery = new SessionRecoveryState();
@@ -92,24 +106,27 @@ namespace ApexSenseBridgeTray.Services
         private readonly Func<bool> externalSessionProbe;
         private readonly string sessionDiscoveryName;
         public SessionRecoveryState Recovery { get { lock (syncLock) return recovery.Snapshot(); } }
-        public bool AutomaticActivationBlocked { get { lock (syncLock) return recovery.BlocksAutomaticActivation; } }
+        public bool AutomaticActivationBlocked { get { lock (syncLock) return switchingController || recovery.BlocksAutomaticActivation; } }
+        public string ActiveControllerKey { get { lock (syncLock) return activeControllerKey; } }
+        public bool ActiveDualBridge { get { lock (syncLock) return activeDualBridge; } }
         public void UpdateRecoveryController(bool available) { lock (syncLock) recovery.ControllerDetected(available); }
         public void DismissRecovery() { lock (syncLock) recovery.Dismiss(); StateChanged?.Invoke(); }
 
         public bool ResumeSession(TraySettings settings, out string error)
         {
-            string game, profile;
+            string game, profile, triggerProcess;
             int slot;
             lock (syncLock)
             {
                 if (activeSession != null || isStarting || isStopping || !recovery.Begin())
                 { error = "Loc_RecoveryBusy"; return false; }
                 game = recovery.Game; profile = recovery.Profile; slot = recovery.ApexSlot;
+                triggerProcess = activeTriggerProcess;
             }
             StateChanged?.Invoke();
             bool success = false;
             int exitCode;
-            try { success = StartSessionCore(game, profile, settings, slot, true, out error, out exitCode); return success; }
+            try { success = StartSessionCore(game, profile, settings, slot, true, out error, out exitCode, triggerProcess); return success; }
             finally { lock (syncLock) { if (recovery.Resuming) recovery.Complete(success); } StateChanged?.Invoke(); }
         }
 
@@ -130,6 +147,15 @@ namespace ApexSenseBridgeTray.Services
         public bool ControllerLost { get { lock (syncLock) { return controllerLost; } } }
         public bool HasExternalSession { get { return externalSessionProbe(); } }
         public event Action StateChanged;
+
+        // Manual-bridge sessions use a generic session title. Resolve the game
+        // that actually owns the screen so per-game tuning follows it live,
+        // just like the lightbar's per-game RGB policy does.
+        internal void SetRunningGameTitleProvider(Func<string> provider, Func<string> manualTitle = null)
+        {
+            runningGameTitleProvider = provider;
+            manualGameTitleProvider = manualTitle;
+        }
 
         internal static bool IsWaitingForController(string phase, bool controllerLost)
         {
@@ -164,7 +190,11 @@ namespace ApexSenseBridgeTray.Services
                 bool stopped;
                 lock (syncLock) stopped = ObserveHealth(out exitReason, out lostToggled);
                 if (lostToggled) StateChanged?.Invoke();
-                if (!stopped) return;
+                if (!stopped)
+                {
+                    PollRunningGameTuning();
+                    return;
+                }
                 StateChanged?.Invoke();
                 SessionStopped?.Invoke(exitReason);
             }
@@ -213,7 +243,7 @@ namespace ApexSenseBridgeTray.Services
             failed = status.Phase != SessionPhase.Stopped;
             lastReason = status.Message;
             if (string.IsNullOrWhiteSpace(lastReason) || status.Phase == SessionPhase.Ready || status.Phase == SessionPhase.Stopping)
-                lastReason = "Le moteur s'est arrêté de façon inattendue.";
+                lastReason = "Loc_ErrEngineUnexpectedExit";
             exitReason = lastReason;
             unexpectedExit = true;
             unexpectedExitCode = status.ExitCode;
@@ -224,8 +254,14 @@ namespace ApexSenseBridgeTray.Services
             modelChangeRestartPending =
                 IsModelChangeInterruption(status.Interruption);
             if (!recovery.Offer(activeGameTitle, activeProfileName, activeApexSlot, status.Interruption, status.Stages)) recovery.Clear();
+            // The Tray-owned engine already exited. Release its recovery
+            // watchdog even if shutdown bypassed the normal stop command.
+            // External Playnite sessions keep control of their own stop event.
+            activeSession.StopAndWait(TimeSpan.Zero);
             activeSession.Dispose();
             activeSession = null;
+            liveTuningSettings = null;
+            lastLiveTuningGameKey = null;
             return true;
         }
 
@@ -292,7 +328,7 @@ namespace ApexSenseBridgeTray.Services
             {
                 lock (syncLock)
                 {
-                    return isStarting || isStopping;
+                    return isStarting || isStopping || switchingController;
                 }
             }
         }
@@ -319,14 +355,74 @@ namespace ApexSenseBridgeTray.Services
                     var applied = client.ReadApplied();
                     if (applied == null) return false;
                     var model = applied.ControllerModel == 6 ? "apex6" : applied.ControllerModel == 4 ? "apex4" : "apex5";
-                    var change = settings.BuildLiveTuning(gameTitle, model);
-                    return change != null && client.Submit(change);
+                    string tuningGame = ResolveLiveTuningGameTitle(gameTitle);
+                    var change = settings.BuildLiveTuning(tuningGame, model);
+                    bool submitted = change != null && client.Submit(change);
+                    if (submitted)
+                    {
+                        lock (syncLock)
+                        {
+                            lastLiveTuningGameKey = tuningGame ?? string.Empty;
+                        }
+                        try
+                        {
+                            AppLog.WriteLine("tray_detection.log",
+                                "[LiveTuning] Applied: game='" + (tuningGame ?? string.Empty) +
+                                "' model=" + model + " trigger=" + change.TriggerStrengthPercent +
+                                " vibration=" + change.VibrationStrengthPercent +
+                                " gripMute=" + change.GripMute +
+                                " triggerEffectsOff=" + change.TriggerEffectsOff);
+                        }
+                        catch { }
+                    }
+                    return submitted;
                 }
             }
             catch
             {
                 return false;
             }
+        }
+
+        private string ResolveLiveTuningGameTitle(string sessionGameTitle)
+        {
+            var provider = runningGameTitleProvider;
+            if (provider != null)
+            {
+                try
+                {
+                    string running = provider();
+                    if (!string.IsNullOrWhiteSpace(running)) return running.Trim();
+                }
+                catch { }
+            }
+            return sessionGameTitle;
+        }
+
+        private void PollRunningGameTuning()
+        {
+            long now = Stopwatch.GetTimestamp();
+            if (now < Interlocked.Read(ref nextRunningGameTuningPollTicks)) return;
+            Interlocked.Exchange(ref nextRunningGameTuningPollTicks, now + Stopwatch.Frequency);
+
+            TraySettings settings;
+            string sessionTitle;
+            int processId;
+            lock (syncLock)
+            {
+                if (activeSession == null || isStopping || liveTuningSettings == null) return;
+                settings = liveTuningSettings;
+                sessionTitle = activeGameTitle;
+                processId = activeSession.ProcessId;
+            }
+            if (processId == 0) return;
+            if (settings.GameTunings == null || settings.GameTunings.Count == 0) return;
+
+            string tuningGame = ResolveLiveTuningGameTitle(sessionTitle) ?? string.Empty;
+            string lastApplied;
+            lock (syncLock) lastApplied = lastLiveTuningGameKey;
+            if (string.Equals(tuningGame, lastApplied, StringComparison.Ordinal)) return;
+            ApplyLiveTuning(settings);
         }
 
         public bool IsSessionHealthy
@@ -368,6 +464,42 @@ namespace ApexSenseBridgeTray.Services
         public event Action<string> LogMessage;
         public event Action SteamAlreadyRunning;
 
+        internal const string ControllerSwitchReason = "Switching bridge controller";
+
+        // Keep the game, profile, slot and exact trigger-game executable during
+        // the handover, while holding off automatic starts until it finishes.
+        public bool SwitchController(string key, TraySettings settings, out string error)
+        {
+            string game, profile, triggerProcess;
+            int slot;
+            lock (syncLock)
+            {
+                if (string.IsNullOrEmpty(key) || activeSession == null ||
+                    isStarting || isStopping || switchingController)
+                { error = "Loc_RecoveryBusy"; return false; }
+                switchingController = true;
+                controllerSwitchCancelled = false;
+                game = activeGameTitle;
+                profile = activeProfileName;
+                slot = activeApexSlot;
+                triggerProcess = activeTriggerProcess;
+            }
+            try
+            {
+                StopSession(ControllerSwitchReason);
+                if (StateName == "Failed")
+                { error = LastReason; return false; }
+                if (FirmwareUpdateGuard.IsActive)
+                { error = "Loc_ErrStartCancelled"; return false; }
+                return StartSessionCore(game, profile, settings, slot, false, out error, out _, triggerProcess, key);
+            }
+            finally
+            {
+                lock (syncLock) switchingController = false;
+                StateChanged?.Invoke();
+            }
+        }
+
         public bool StartSession(string gameTitle, string profileName, TraySettings settings, out string error)
         {
             return StartSession(gameTitle, profileName, settings, 0, out error);
@@ -381,13 +513,13 @@ namespace ApexSenseBridgeTray.Services
         }
 
         public bool StartSession(string gameTitle, string profileName, TraySettings settings,
-                                 int apexProfileSlot, out string error, out int exitCode)
+                                 int apexProfileSlot, out string error, out int exitCode, string triggerProcess = null)
         {
-            return StartSessionCore(gameTitle, profileName, settings, apexProfileSlot, false, out error, out exitCode);
+            return StartSessionCore(gameTitle, profileName, settings, apexProfileSlot, false, out error, out exitCode, triggerProcess);
         }
 
         private bool StartSessionCore(string gameTitle, string profileName, TraySettings settings,
-                                 int apexProfileSlot, bool resuming, out string error, out int exitCode)
+                                 int apexProfileSlot, bool resuming, out string error, out int exitCode, string triggerProcess, string switchKey = null)
         {
             error = null;
             exitCode = 0;
@@ -395,7 +527,9 @@ namespace ApexSenseBridgeTray.Services
 
             lock (syncLock)
             {
-                if (activeSession != null || isStarting || isStopping)
+                if (switchKey != null && controllerSwitchCancelled)
+                { error = "Loc_ErrStartCancelled"; return false; }
+                if (activeSession != null || isStarting || isStopping || (switchingController && switchKey == null))
                 {
                     error = "Une session est déjà active ou en cours d'initialisation.";
                     return false;
@@ -406,12 +540,15 @@ namespace ApexSenseBridgeTray.Services
                 isStarting = true;
                 stopAfterStart = false;
                 activeGameTitle = gameTitle;
+                activeTriggerProcess = triggerProcess;
                 activeProfile = profileName + (apexProfileSlot > 0 ? " / APEX " + apexProfileSlot : "");
                 lastReason = null;
                 failed = false;
                 unexpectedExit = false;
                 controllerLost = false;
                 controller = null;
+                activeControllerKey = null;
+                activeDualBridge = false;
                 activeProfileName = profileName;
                 activeApexSlot = apexProfileSlot;
             }
@@ -421,8 +558,8 @@ namespace ApexSenseBridgeTray.Services
             {
                 if (externalSessionProbe())
                 {
-                    error = "Une session ApexSenseBridge gérée par Playnite ou une autre application est déjà active.";
-                    RaiseLogMessage(error + " Le Tray laisse cette session intacte.");
+                    error = "Loc_ErrExternalSessionActive";
+                    RaiseLogMessage(error);
                     RaiseSessionError(error);
                     return false;
                 }
@@ -430,24 +567,30 @@ namespace ApexSenseBridgeTray.Services
                 var enginePath = engineLocator();
                 if (string.IsNullOrWhiteSpace(enginePath))
                 {
-                    error = "ApexSenseBridge.exe est introuvable. Veuillez installer ou réparer ApexSenseBridge.";
+                    error = "Loc_ErrEngineMissing";
                     RaiseSessionError(error);
                     return false;
                 }
 
-                var args = BuildArguments(profileName, settings, apexProfileSlot, gameTitle) +
-                    ControllerSelection.DeviceIndexArgument(settings != null ? settings.SelectedControllerKey : null);
-                RaiseLogMessage(string.Format("Starting bridge: {0} {1}", enginePath, args));
+                bool dualBridge = settings != null && settings.DualBridgeEnabled;
+                // Apply the running game's limit before the first motor packet
+                // when a manual session starts with the game already open.
+                bool manual = manualGameTitleProvider != null &&
+                    string.Equals(gameTitle, manualGameTitleProvider(), StringComparison.OrdinalIgnoreCase);
+                var tuningTitle = manual ? ResolveLiveTuningGameTitle(gameTitle) : gameTitle;
+                var args = BuildArguments(profileName, settings, apexProfileSlot, tuningTitle) +
+                    TriggerGameArgument(settings, triggerProcess) +
+                    (switchKey != null ? ControllerSelection.ExplicitDeviceArgument(switchKey) : DevicePathArgumentForSession(settings, ControllerDetectionService.ReadCandidate));
+                RaiseLogMessage(string.Format(
+                    dualBridge ? "Starting dual bridge: {0} {1}" : "Starting bridge: {0} {1}",
+                    enginePath, args));
 
                 // Forced manual sessions reconnect the physical controller before
                 // creating the virtual DualSense and again when stopping. A UAC
                 // prompt or a slow USB port reconnect can add delay, so keep the
-                // startup watchdog clear of that window.
-                bool manualBridge = settings != null &&
-                    string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
-                int timeoutSec = Math.Max(MinimumInitializationSeconds,
-                    settings != null ? settings.InitializationTimeoutSeconds : 20) +
-                    (manualBridge ? ManualBridgeReconnectAllowanceSeconds : 0);
+                // startup watchdog clear of that window. Dual mode starts two
+                // bridge children sequentially and gets its own allowance.
+                int timeoutSec = StartupTimeoutSeconds(settings);
                 var session = BridgeSession.TryStart(
                     enginePath,
                     args,
@@ -463,7 +606,7 @@ namespace ApexSenseBridgeTray.Services
                 if (session == null)
                 {
                     exitCode = engineExitCode;
-                    RaiseSessionError(error ?? "Échec du démarrage du bridge.");
+                    RaiseSessionError(error ?? "Loc_ErrBridgeStartFailed");
                     return false;
                 }
 
@@ -473,20 +616,30 @@ namespace ApexSenseBridgeTray.Services
                     cancelled = stopAfterStart;
                     if (!cancelled)
                     {
-                        activeSession = session;
-                        activeGameTitle = gameTitle;
-                        activeProfile = profileName + (apexProfileSlot > 0 ? " / APEX " + apexProfileSlot : "");
+                            activeSession = session;
+                            activeGameTitle = gameTitle;
+                            liveTuningSettings = settings;
+                            lastLiveTuningGameKey = null;
+                            nextRunningGameTuningPollTicks = 0;
+                            activeProfile = profileName + (apexProfileSlot > 0 ? " / APEX " + apexProfileSlot : "");
                         var status = session.ReadStatus();
-                        controller = status.Message != null && status.Message.StartsWith("ASB_READY|") ? status.Message.Substring(10) : null;
+                        controller = BridgeSession.ReadyController(status.Message);
+                        activeControllerKey = BridgeSession.ReadyControllerKey(status.Message);
+                        activeDualBridge = dualBridge;
                     }
                 }
                 if (cancelled)
                 {
                     session.StopAndEnsureExit(TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(5));
                     session.Dispose();
-                    error = "Initialisation annulée.";
+                    error = "Loc_ErrStartCancelled";
                     return false;
                 }
+
+                // The CLI uses the legacy fallback values. Once the engine has
+                // verified the connected model, publish its own touchpad
+                // settings (and the per-game calibration) via live tuning.
+                ApplyLiveTuning(settings);
 
                 try
                 {
@@ -525,6 +678,8 @@ namespace ApexSenseBridgeTray.Services
             BridgeSession sessionToStop = null;
             lock (syncLock)
             {
+                if (switchingController && reason != ControllerSwitchReason)
+                    controllerSwitchCancelled = true;
                 recovery.Clear();
                 unexpectedExit = false;
                 modelChangeRestartPending = false;
@@ -533,9 +688,14 @@ namespace ApexSenseBridgeTray.Services
                 sessionToStop = activeSession;
                 activeSession = null;
                 isStopping = true;
+                activeControllerKey = null;
+                activeDualBridge = false;
                 activeGameTitle = null;
-                activeProfile = null;
-                failed = false;
+                activeTriggerProcess = null;
+                        activeProfile = null;
+                        liveTuningSettings = null;
+                        lastLiveTuningGameKey = null;
+                        failed = false;
                 controllerLost = false;
                 lastReason = reason;
             }
@@ -554,7 +714,7 @@ namespace ApexSenseBridgeTray.Services
                     if (!clean || final.Phase == SessionPhase.Failed)
                     {
                         failed = true;
-                        lastReason = !clean ? "L'arrêt du moteur n'a pas été confirmé." : final.Message;
+                        lastReason = !clean ? "Loc_ErrStopNotConfirmed" : final.Message;
                     }
                 }
                 sessionToStop.Dispose();
@@ -622,6 +782,16 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
+        private static string TriggerGameArgument(TraySettings settings, string detectedProcess)
+        {
+            // Automatic sessions know the actual executable. Manual sessions
+            // use the process selected in the editor.
+            var game = string.IsNullOrWhiteSpace(detectedProcess)
+                ? settings?.TriggerStudioGameProcess : detectedProcess;
+            return string.IsNullOrWhiteSpace(game) ? string.Empty
+                : " --trigger-game \"" + game.Replace("\"", "") + "\"";
+        }
+
         private static string BuildArguments(string profileName, TraySettings settings,
                                              int apexProfileSlot, string gameTitle)
         {
@@ -634,6 +804,7 @@ namespace ApexSenseBridgeTray.Services
                 speakerAudioGainPercent: settings != null ? settings.SpeakerAudioGainPercent : 50,
                 microphoneAudioRouting: settings != null && settings.MicrophoneAudioRoutingEnabled,
                 microphoneAudioDeviceId: settings != null ? settings.MicrophoneAudioDeviceId : null);
+            arguments = SelectBridgeCommand(arguments, settings != null && settings.DualBridgeEnabled);
             // Send all model profiles; only the engine's verified device selects
             // one. A stale UI label / hot swap can never select another model's data.
             // A manual bridge is commonly started after the game already opened
@@ -643,6 +814,9 @@ namespace ApexSenseBridgeTray.Services
             var releasePhysicalController = settings != null &&
                 string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
             return arguments +
+                (settings != null && settings.DualBridgeEnabled && !settings.DualRumbleMirrorEnabled
+                    ? " --no-rumble-mirror"
+                    : string.Empty) +
                 (releasePhysicalController ? " --release-physical-controller" : string.Empty) +
                 (releasePhysicalController ? " --defer-physical-controller-stop" : string.Empty) +
                 " --trigger-log \"" + TriggerStudioPaths.EventLogPath + "\"" +
@@ -658,12 +832,75 @@ namespace ApexSenseBridgeTray.Services
                 TraySettings.NormalizeTouchpadStickButtons(settings != null
                     ? settings.TouchpadStickButtons
                     : null) +
-                (settings != null && !string.IsNullOrWhiteSpace(settings.TriggerStudioGameProcess)
-                    ? " --trigger-game \"" + settings.TriggerStudioGameProcess.Replace("\"", "") + "\""
-                    : string.Empty) +
+                " --touchpad-stick-activation " +
+                TraySettings.NormalizeTouchpadStickActivation(settings != null
+                    ? settings.TouchpadStickActivation
+                    : null) +
                 (settings != null
                 ? settings.BuildControllerCalibrationArguments(settings.GetGameTuning(gameTitle))
-                : string.Empty);
+                : string.Empty) +
+                BuildLightbarColorArguments(settings, gameTitle);
+        }
+
+        // Default and per-game lightbar colors are independent of the
+        // SyncLightbar toggle: the engine uses them as the bridge's fallback /
+        // fixed color whenever a game has no usable lightbar feedback. The
+        // shared idle state file is also passed when an RGB policy is
+        // configured so the engine can follow the actually running game live
+        // (a manual-bridge session title is not the game title).
+        internal static string BuildLightbarColorArguments(TraySettings settings, string gameTitle)
+        {
+            if (settings == null) return string.Empty;
+            var arguments = new System.Text.StringBuilder();
+            if (settings.DefaultRgbEnabled)
+            {
+                string defaultColor = TraySettings.NormalizeRgbHex(settings.DefaultRgbColor);
+                if (defaultColor.Length == 7)
+                    arguments.Append(" --lightbar-default-color ").Append(defaultColor.Substring(1));
+            }
+            string gameColor = settings.GetGameRgbColor(gameTitle);
+            if (gameColor.Length == 7)
+                arguments.Append(" --lightbar-game-color ").Append(gameColor.Substring(1));
+            if (settings.DefaultRgbEnabled ||
+                (settings.GameRgbColors != null && settings.GameRgbColors.Count > 0))
+            {
+                arguments.Append(" --lightbar-state-file \"")
+                    .Append(LightbarIdleService.StateFilePath)
+                    .Append('"');
+            }
+            return arguments.ToString();
+        }
+
+        // bridge-dual accepts the same option surface as bridge-triggers (the
+        // engine strips options that cannot be shared by two children). Only the
+        // command token changes; no single-controller selection is appended in
+        // dual mode because the supervisor selects both controllers itself.
+        internal static string SelectBridgeCommand(string arguments, bool dualBridge)
+        {
+            if (!dualBridge || string.IsNullOrEmpty(arguments)) return arguments;
+            const string singleCommand = "bridge-triggers";
+            if (arguments == singleCommand) return "bridge-dual";
+            if (arguments.StartsWith(singleCommand + " ", StringComparison.Ordinal))
+                return "bridge-dual" + arguments.Substring(singleCommand.Length);
+            return arguments;
+        }
+
+        internal static string DevicePathArgumentForSession(
+            TraySettings settings, ControllerDetectionService.CandidateReader reader)
+        {
+            if (settings == null || settings.DualBridgeEnabled) return string.Empty;
+            return ControllerSelection.DevicePathArgument(settings.SelectedControllerKey, reader);
+        }
+
+        internal static int StartupTimeoutSeconds(TraySettings settings)
+        {
+            bool manualBridge = settings != null &&
+                string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
+            bool dualBridge = settings != null && settings.DualBridgeEnabled;
+            return Math.Max(MinimumInitializationSeconds,
+                settings != null ? settings.InitializationTimeoutSeconds : 20) +
+                (manualBridge ? ManualBridgeReconnectAllowanceSeconds : 0) +
+                (dualBridge ? DualBridgeStartupAllowanceSeconds : 0);
         }
     }
 }

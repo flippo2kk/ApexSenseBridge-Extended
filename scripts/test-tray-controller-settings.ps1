@@ -32,17 +32,24 @@ try {
     foreach ($status in @("disconnected", "unavailable", "unsupported", "apex4", "apex5", "apex6", "disconnected")) {
         $statusMethod.Invoke($window, @($status))
         $connected = $status -in @("apex4", "apex5", "apex6")
+        $expectedTriggerMaximum = if ($status -eq "apex6") { 200 } else { 100 }
+        if ((Get-Control "SliderTriggerStrength").Maximum -ne $expectedTriggerMaximum) { throw "Wrong trigger gain range for $status" }
         if ((Get-Control "SliderVibrationStrength").Maximum -ne 200) { throw "Wrong vibration gain range for $status" }
         if ((Get-Control "TxtVibrationExtendedWarning").Visibility -eq "Visible") { throw "The extended vibration warning is shown at 100% for $status" }
+        $supportsDockProfile = $status -in @("apex5", "apex6")
+        if (((Get-Control "CardDockProfileSync").Visibility -eq "Visible") -ne $supportsDockProfile) {
+            throw "Wrong dock profile sync visibility for $status"
+        }
         foreach ($control in @("SliderTriggerStrength", "SliderVibrationStrength", "ChkGripVibrations")) {
             if ((Get-Control $control).IsEnabled -ne $connected) { throw "$status enabled incorrect control: $control" }
         }
         foreach ($control in @("SliderApex4GyroStrength", "SliderApex4GyroYawStrength")) {
             if ((Get-Control $control).IsEnabled -ne ($status -eq "apex4")) { throw "Gyro tuning unlocked for $status" }
         }
-        if ((Get-Control "TileSettingSyncLightbar").IsEnabled -ne ($status -eq "apex5")) { throw "RGB unlocked for $status" }
-        if ((Get-Control "SliderLightbarBrightness").IsEnabled -ne ($status -eq "apex5")) { throw "Lightbar brightness unlocked for $status" }
-        if (((Get-Control "RowLightbarBrightness").Visibility -eq "Visible") -ne ($status -eq "apex5")) { throw "Lightbar brightness shown for $status" }
+        $supportsLightbar = $status -in @("apex5", "apex6")
+        if ((Get-Control "TileSettingSyncLightbar").IsEnabled -ne $supportsLightbar) { throw "Wrong RGB availability for $status" }
+        if ((Get-Control "SliderLightbarBrightness").IsEnabled -ne $supportsLightbar) { throw "Wrong lightbar brightness availability for $status" }
+        if (((Get-Control "RowLightbarBrightness").Visibility -eq "Visible") -ne $supportsLightbar) { throw "Wrong lightbar brightness visibility for $status" }
         if ((Get-Control "TileSettingZoneEmulation").IsEnabled -ne ($status -eq "apex5")) { throw "Trigger emulation unlocked for $status" }
         if ((Get-Control "TileSettingApex6Rate2kHz").IsEnabled -ne ($status -eq "apex6")) { throw "2 kHz haptics unlocked for $status" }
         if ((Get-Control "SliderVibrationThreshold").IsEnabled -ne ($connected -and $status -ne "apex6")) {
@@ -59,16 +66,33 @@ try {
         if (-not (Get-Control "TileSettingNotifications").IsEnabled) { throw "General preference locked offline" }
         $count++
     }
+    # Extended vibration: APEX 6 must confirm before it can exceed 100%; after
+    # acknowledgement the full 200% range is kept and the warning appears.
+    $settings.ExtendedVibrationAcknowledged = $false
+    $settings.GetControllerCalibration("apex6").VibrationStrengthPercent = 200
+    $statusMethod.Invoke($window, @("apex6"))
+    if ((Get-Control "SliderVibrationStrength").Maximum -ne 200) { throw "APEX 6 vibration slider lost its 200% range before acknowledgement" }
+    if ((Get-Control "SliderVibrationStrength").Value -ne 100) { throw "Unacknowledged APEX 6 vibration was not clamped to 100%" }
+    if ((Get-Control "TxtVibrationStrength").Text -ne "100 %") { throw "Unacknowledged APEX 6 vibration label is wrong" }
+    if ((Get-Control "TxtVibrationExtendedWarning").Visibility -eq "Visible") { throw "The extended vibration warning is shown before acknowledgement" }
+    $count++
+    $settings.ExtendedVibrationAcknowledged = $true
+    $settings.GetControllerCalibration("apex6").VibrationStrengthPercent = 150
+    $statusMethod.Invoke($window, @("apex6"))
+    if ((Get-Control "SliderVibrationStrength").Value -ne 150) { throw "Acknowledged APEX 6 extended vibration was not restored" }
+    if ((Get-Control "TxtVibrationStrength").Text -ne "150 %") { throw "Extended vibration label is wrong above 100%" }
+    if ((Get-Control "TxtVibrationExtendedWarning").Visibility -ne "Visible") { throw "The extended vibration warning is hidden above 100%" }
+    $count++
     $settings.GetControllerCalibration("apex5").TriggerStrengthPercent = 35
-    $settings.GetControllerCalibration("apex6").TriggerStrengthPercent = 80
+    $settings.GetControllerCalibration("apex6").TriggerStrengthPercent = 180
     $settings.GetControllerCalibration("apex5").VibrationStrengthPercent = 175
     $settings.GetControllerCalibration("apex6").VibrationStrengthPercent = 200
     $settings.GetControllerCalibration("apex5").LightbarBrightnessPercent = 40
     foreach ($model in @("apex5", "apex6", "apex5")) {
         $statusMethod.Invoke($window, @($model))
-        $expected = if ($model -eq "apex5") { 35 } else { 80 }
+        $expected = if ($model -eq "apex5") { 35 } else { 180 }
         if ((Get-Control "SliderTriggerStrength").Value -ne $expected) { throw "UI did not restore $model calibration" }
-        $expectedVibration = if ($model -eq "apex5") { 175 } else { 100 }
+        $expectedVibration = if ($model -eq "apex5") { 175 } else { 200 }
         if ((Get-Control "SliderVibrationStrength").Value -ne $expectedVibration) { throw "UI lost the independent gain for $model" }
         $expectedBrightness = if ($model -eq "apex5") { 40 } else { 100 }
         if ((Get-Control "SliderLightbarBrightness").Value -ne $expectedBrightness) { throw "UI lost the lightbar brightness limit for $model" }
@@ -92,6 +116,37 @@ try {
         throw "Audio routing selectors do not display device labels"
     }
     if ([string]::IsNullOrWhiteSpace((Get-Control "TxtAudioRoutingStatus").Text)) { throw "Audio routing status is empty" }
+    if ((Get-Control "ChkDockProfileSync").IsChecked -ne $true) { throw "Dock profile sync is not enabled by default" }
+    if ($null -eq (Get-Control "BtnOpenTriggerStudio")) { throw "Trigger Effect Studio entry is missing" }
+    $count++
+    # Experimental dual bridge: on by default in this build and reflected in Settings and on the home tile.
+    if (-not $settings.DualBridgeEnabled) { throw "Dual bridge mode is disabled by default in the experimental build" }
+    $dualHint = Get-Control "TxtDualBridgeHint"
+    if ([string]::IsNullOrWhiteSpace($dualHint.Text) -or $dualHint.Text -eq "Loc_DualBridgeHint") {
+        throw "Dual bridge hint is not localized"
+    }
+    if ($dualHint.Text -notmatch "On by default") { throw "Dual bridge hint does not mention the experimental default" }
+    if ($null -eq (Get-Control "TileSettingDualBridge") -or $null -eq (Get-Control "TileDualBridge")) {
+        throw "Dual bridge tiles are missing"
+    }
+    if ((Get-Control "DotSettingDualBridge").HorizontalAlignment -ne [Windows.HorizontalAlignment]::Right -or
+        (Get-Control "DotDualBridgeToggle").HorizontalAlignment -ne [Windows.HorizontalAlignment]::Right) {
+        throw "Dual bridge controls are not shown as on by default"
+    }
+    $settings.DualBridgeEnabled = $false
+    $windowType.GetMethod("UpdateSettingsView", $flags).Invoke($window, @())
+    $windowType.GetMethod("UpdateDualBridgeTile", $flags).Invoke($window, @())
+    if ((Get-Control "DotSettingDualBridge").HorizontalAlignment -ne [Windows.HorizontalAlignment]::Left -or
+        (Get-Control "DotDualBridgeToggle").HorizontalAlignment -ne [Windows.HorizontalAlignment]::Left) {
+        throw "Disabled dual bridge mode stayed visually enabled"
+    }
+    $settings.DualBridgeEnabled = $true
+    $windowType.GetMethod("UpdateSettingsView", $flags).Invoke($window, @())
+    $windowType.GetMethod("UpdateDualBridgeTile", $flags).Invoke($window, @())
+    if ((Get-Control "DotSettingDualBridge").HorizontalAlignment -ne [Windows.HorizontalAlignment]::Right -or
+        (Get-Control "DotDualBridgeToggle").HorizontalAlignment -ne [Windows.HorizontalAlignment]::Right) {
+        throw "Enabled dual bridge mode was not reflected in the UI"
+    }
     $count++
     [string]$catalog = (@{ games = @([ordered]@{ title = "Profile Test"; normalized = "profiletest"; adaptiveTriggers = $true; hapticFeedback = $true }) } | ConvertTo-Json -Depth 4 -Compress)
     if (-not [ApexSenseBridgeTray.Services.CloudGameListService].GetMethod("ParseAndLoadJson", $flags).Invoke($service, [object[]]@($catalog))) { throw "Catalogue rejected" }
@@ -100,6 +155,16 @@ try {
     $windowType.GetMethod("SelectGame", $flags).Invoke($window, @([int]0))
     $game = $windowType.GetProperty("SelectedGame").GetValue($window)
     if (-not $game) { throw "No certified game is selectable" }
+    $tuning = New-Object ApexSenseBridgeTray.Models.GameTuning
+    $tuning.TriggerStrengthPercent = 180
+    $tuning.VibrationStrengthPercent = 190
+    $settings.SetGameTuning($game.Normalized, $game.Title, $tuning)
+    $settings.ExtendedVibrationAcknowledged = $false
+    $statusMethod.Invoke($window, @("apex6"))
+    if ((Get-Control "SliderGameVibration").Value -ne 100) { throw "Unacknowledged APEX 6 per-game vibration was not clamped to 100%" }
+    if ((Get-Control "TxtGameVibrationWarning").Visibility -eq "Visible") { throw "The per-game extended vibration warning is shown before acknowledgement" }
+    $settings.ExtendedVibrationAcknowledged = $true
+    $count++
     $settings.SetApexProfileSlot($game.Normalized, 2)
     $game.SelectedApexProfileSlot = 2
     $windowType.GetMethod("UpdateDetailPane", $flags).Invoke($window, @())
@@ -109,7 +174,16 @@ try {
     if ($lockedText -eq "Loc_ApexProfileApex5Only" -or $lockedText -eq $hintText) { throw "APEX 5 only hint is not localized" }
     foreach ($status in @("apex4", "apex6", "unsupported", "apex5", "disconnected", "unavailable", "apex4", "apex5")) {
         $statusMethod.Invoke($window, @($status))
-        $locked = $status -in @("apex4", "apex6", "unsupported")
+        $locked = $status -in @("apex4", "unsupported")
+        $trigger = Get-Control "SliderGameTrigger"
+        $expectedMaximum = if ($status -eq "apex6") { 200 } else { 100 }
+        $expectedValue = [Math]::Min($expectedMaximum, 180)
+        if ($trigger.Maximum -ne $expectedMaximum -or $trigger.Value -ne $expectedValue) {
+            throw "Wrong per-game trigger gain for $status"
+        }
+        if ((Get-Control "SliderGameVibration").Maximum -ne 200) { throw "Wrong per-game vibration range for $status" }
+        if ((Get-Control "SliderGameVibration").Value -ne 190) { throw "Wrong per-game vibration gain for $status" }
+        if ((Get-Control "TxtGameVibrationWarning").Visibility -ne "Visible") { throw "The per-game extended vibration warning is hidden above 100% for $status" }
         foreach ($button in @("BtnProfileLeft", "BtnProfileRight")) {
             if ((Get-Control $button).IsEnabled -eq $locked) { throw "Profile selector $button has the wrong state for $status" }
         }

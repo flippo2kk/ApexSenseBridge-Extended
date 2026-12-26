@@ -12,8 +12,26 @@
   [#125](https://github.com/ReynArts/ApexSenseBridge/issues/125) and
   [#126](https://github.com/ReynArts/ApexSenseBridge/issues/126)) are no longer
   refused with "unsupported APEX 6 DeviceType". Thanks to Cormor for the patch.
-- **Vibration up to 200 % on the APEX 6 Pro**, behind a Continue / Cancel
-  warning, like the APEX 4 and APEX 5.
+- **Vibration and trigger strength up to 200 % on the APEX 6 Pro**, behind a
+  Continue / Cancel warning ([#25](https://github.com/ReynArts/ApexSenseBridge/issues/25),
+  [#98](https://github.com/ReynArts/ApexSenseBridge/issues/98)).
+- **The APEX 6 Pro keeps its virtual DualSense through a controller power
+  cycle**, like the APEX 4 and APEX 5, and slow trigger vibrations follow the
+  game's zones (patches by leef627 and TomHuynhSG).
+- **DualSense speaker and microphone routing** to the Windows devices you
+  choose, and a **free touchpad with FN and the right stick** on the APEX 6 Pro
+  ([#101](https://github.com/ReynArts/ApexSenseBridge/issues/101)), based on work by flippo2kk. Both are off by default.
+- **APEX 5 gyro aiming no longer behaves like a steering wheel** (the motion
+  sensors are sent in the DualSense axes,
+  [#121](https://github.com/ReynArts/ApexSenseBridge/issues/121)), and the **APEX 4
+  rear buttons M1–M4** can be mapped in DInput mode with `--rear-map`
+  ([#109](https://github.com/ReynArts/ApexSenseBridge/issues/109)).
+- **The Tray uses far less memory** (about 460 MB down to 93 MB in an offscreen
+  test) and its game list stays in place, and **isolation errors say what
+  failed** ([#91](https://github.com/ReynArts/ApexSenseBridge/issues/91)).
+- **Not yet checked on real hardware:** trigger strength above 100 %, the microphone routing, the APEX 4 rear
+  buttons and, by the maintainer, the `0x99` edition. The speaker routing and the
+  APEX 5 gyro aiming are not yet checked in a game. Each entry below says so.
 - **Lower input latency** from the VIIPER v0.9.0 virtual-controller backend.
 - **Change strength, grip mute and touchpad profile during a game**, from the
   Tray sliders or the first version of the Xbox Game Bar widget (the widget is a
@@ -24,6 +42,10 @@
   ([#90](https://github.com/ReynArts/ApexSenseBridge/issues/90)), LT and RT work
   in the Xbox Full Screen Experience, and a one-trigger effect no longer plays on
   both triggers on firmware 9.0.7.6.
+- **Updating from 1.1.0 needs the installer once.** Its update button refuses the
+  self-signed 1.2.0 and opens the release page: download `ApexSenseBridge-Setup.exe`
+  and run it over the current version. From 1.2.0 on, the button also accepts
+  releases signed with the project's own certificate.
 - **Privacy and code signing:** the installer now shows the privacy policy and
   lets you turn off the anonymous version statistics at install time, and the
   README has a code signing policy and a privacy policy.
@@ -31,6 +53,49 @@
 
 ### Added
 
+- **DualSense speaker and microphone routing** ([#101](https://github.com/ReynArts/ApexSenseBridge/issues/101),
+  based on PR [#129](https://github.com/ReynArts/ApexSenseBridge/pull/129) by flippo2kk). A game sends some sounds only to the DualSense
+  speaker, and they were lost because the virtual controller has none. The new
+  **Audio routing** card in the Tray plays them on a chosen Windows playback device
+  (WASAPI loopback of the virtual speaker, front channels only, so the haptic
+  channels are never heard) with a 0 to 2x gain, and feeds the virtual microphone
+  from a chosen recording device, opened only while an application listens to the
+  controller's microphone. A device left on "Follow Windows default" is resolved
+  before the virtual controller appears, so the DualSense never routes to itself;
+  a disconnected device is waited for, never replaced. Compared with the PR, the
+  speaker path keeps about 30 ms of buffer instead of about 100 ms and the default
+  gain is 1x. Off by default. New options `--audio-routing`, `--audio-output`,
+  `--audio-gain`, `--microphone-routing`, `--microphone-device` and the command
+  `audio-devices [--json]`. The microphone needs a new libVIIPER function, so the
+  backend becomes `v0.9.0-asb3`. Tray sessions only for now. The speaker
+  path was checked with a test sound on a real output device (0 overruns, Windows
+  default output unchanged); **not yet checked in a game, and the microphone has not
+  been checked with a real recording device**.
+- **APEX 6 Pro: the virtual DualSense's audio is set up for haptics
+  automatically** (PR [#114](https://github.com/ReynArts/ApexSenseBridge/pull/114)
+  by Cormor). Games that drive the grips through the DualSense's four audio
+  channels, such as Zenless Zone Zero, stayed silent until **Quadraphonic** was
+  chosen by hand in the Windows sound settings. When an APEX 6 Pro session with grip
+  vibration starts, the bridge now sets the virtual DualSense to four full-range
+  speakers, unmutes it and puts its Windows volume at 100 %. Only that virtual
+  device is changed, never your speakers; if Windows refuses, the previous message
+  with the manual steps still appears. Verified by the author on an APEX 6 Pro with
+  Windows 11; on the maintainer's, the setup is applied at session start and a test
+  signal on the haptic channels reaches the grips. Not yet checked in a game by the
+  maintainer.
+- **APEX 6 Pro: free touchpad with a stick** ([#101](https://github.com/ReynArts/ApexSenseBridge/issues/101),
+  based on PR [#129](https://github.com/ReynArts/ApexSenseBridge/pull/129) by flippo2kk). While a chosen button is held (FN by default, or
+  LM, RM, M1–M4, TURBO, read from the controller's vendor report), the right stick
+  touches the DualSense touchpad anywhere and its click presses the touchpad. The
+  *Right stick* mode leaves the left stick to the game; *Both sticks* and *One half
+  per stick* give two contacts. The sticks in use are hidden from the game while the
+  button is held. Off by default; the PR had it on for every rear button, which
+  would have frozen the sticks of anyone using M1–M4, and it did not tell the
+  buttons apart. New options `--touchpad-stick-mode` and `--touchpad-stick-buttons`.
+  Checked by the maintainer with FN and the *Right stick* mode on an APEX 6 Pro, by
+  reading the virtual DualSense (no contact without FN, the whole pad with it, the
+  stick hidden, the click working); **the other buttons and modes, older firmware and
+  games are not yet checked**.
 - **APEX 6 Pro editions with DeviceType `0x99` (features `0x9F`).** The identity
   check refused them ("only verified Apex 6 Pro variants 0x96/0x98 may receive
   haptic writes"), so the Zenless Zone Zero edition connected and showed its
@@ -71,6 +136,17 @@
   "Authenticode Signed" line says that the signature is self-signed until the
   certificate is issued, and the self-signed release notice in `release.yml` no
   longer promises a version number for the first signed release.
+- **Trigger strength up to 200 % on the APEX 6 Pro, with the same warning**
+  ([#98](https://github.com/ReynArts/ApexSenseBridge/issues/98), idea and curve from
+  PR [#99](https://github.com/ReynArts/ApexSenseBridge/pull/99) by TomHuynhSG).
+  The trigger slider, global and per game, goes to 200 % on the APEX 6 Pro and shows
+  the Continue / Cancel window and the amber warning when it crosses 100 %. Weak and
+  medium effects get stronger and ease into 96, the highest level continuous trigger
+  effects already use; short shots that are already above it are unchanged, so no
+  effect goes beyond what the controller received before. Up to 100 % nothing
+  changes. It applies live. The APEX 4 and APEX 5 stay at 100 %, as do the Game Bar
+  widget, the plain `--trigger-strength` option and Playnite sessions. Checked with
+  unit tests; **not yet felt on an APEX 6 Pro**.
 - **Vibration strength above 100 % on the APEX 6 Pro, with a warning.** The
   Tray's vibration slider (global and per game) now goes up to 200 % on the
   APEX 6 Pro, like the APEX 4/5. Each time the slider moves from 100 % or less to
@@ -78,17 +154,22 @@
   high can, over time, wear out the motors or reduce the precision of the
   vibrations. Above 100 % the value and the slider turn amber and a one-line
   warning appears under the slider (also on APEX 4/5). In the engine the grip
-  signal (native PCM, envelopes and rumble) gets a linear gain, `value * percent
-  / 100`, clipped at the protocol's ±127 limit, so high levels add energy and
-  distortion rather than a cleaner, stronger sensation. Up to 100 % the output is
-  unchanged bit for bit, triggers stay capped at 100 %, and the live tuning limit
+  signal (native PCM, envelopes and rumble) is amplified by the chosen percentage up
+  to 75 % of full scale, then eased into the protocol's ±127 limit by a soft knee
+  instead of being cut flat; native PCM is amplified at its 16-bit precision before
+  the 8-bit output, so quiet effects keep their detail (curve from PR
+  [#99](https://github.com/ReynArts/ApexSenseBridge/pull/99) by TomHuynhSG). At 200 %,
+  input above about 62 % still reaches the limit, so high levels mostly add energy. Up to 100 % the output is
+  unchanged bit for bit, and the live tuning limit
   and the `--controller-calibration` vibration field now accept up to 200 % for
   the APEX 6 too. Nothing changes until the warning has been accepted once:
   before that the Tray still sends at most 100 % to an APEX 6 Pro (a 150 % saved
   for an APEX 5, or a per-game value, never reaches it), and without a Tray
   profile the engine still caps an APEX 6 at 100 %. The Game Bar widget stays at
   100 % for the APEX 6 Pro. Checked with a fake transport and the Tray unit
-  tests; not yet felt on a real APEX 6 Pro. This supersedes the "Not done" item
+  tests, then in one blind comparison on an APEX 6 Pro with plain rumble: 150 % and
+  200 % felt stronger than 100 % without unpleasant noise, and 200 % did not feel
+  stronger than 150 %. This supersedes the "Not done" item
   about intensity above 100 % in the 1.1.0 notes.
 - **Live tuning channel in the engine** ([#86](https://github.com/ReynArts/ApexSenseBridge/issues/86),
   first step toward an Xbox Game Bar widget). A session started with a token now
@@ -168,7 +249,7 @@
   and the Playnite icon, and `scripts/generate-widget-assets.ps1` the widget tiles.
 - **VIIPER upgraded from v0.7.0 to v0.9.0.** The patched virtual DualSense backend is rebuilt on VIIPER v0.9.0. The
   integrated `libVIIPER.dll` and the fallback `viiper.exe` now share one version,
-  `v0.9.0-asb2` (they were `v0.7.0-asb14` and `v0.7.0-asb11`). The adaptive-trigger
+  `v0.9.0-asb3` (they were `v0.7.0-asb14` and `v0.7.0-asb11`). The adaptive-trigger
   feedback, the 2 kHz haptics frames and the firmware report are unchanged, and
   the library exports the same functions.
 - VIIPER 0.9 answers the controller's input polls when the bridge sends a new
@@ -209,58 +290,16 @@
 
 ### Fixes
 
-- **A running game now hands over to the virtual DualSense and back without
-  losing the physical pad.** In **Force continuous activation** started after
-  the game and Steam already opened the physical Apex, HidHide now hides every
-  physical HID collection of the selected controller (DirectInput gamepad,
-  auxiliary keyboard/mouse and vendor `MI_02`/`MI_03` collections), not only
-  the gamepad and XInput nodes. A hidden elevated helper then reconnects the
-  controller's USB port before the virtual DualSense is created, so Steam sees
-  a real device removal, drops the old physical controller entry and opens the
-  virtual DualSense as controller 0. The bridge waits for the physical pad to
-  return under isolation before it initializes feedback, so trigger/grip
-  haptics and rumble are set up on the new device handle; previously a
-  reconnect after virtual-controller setup could leave the bridge without
-  vibration. On shutdown HidHide is restored first and the USB port is
-  reconnected once more, so a still-running game receives a physical-controller
-  arrival and resumes control; Steam reopens `XInput Controller #1` as
-  controller 0. This also removes the post-bridge state where the game lost
-  input even though Steam had reopened XInput slot 0. The extra `Flydigi APEX 6`
-  entries in Steam's controller page while the physical pad is visible are the
-  Apex's own HID interfaces, not bridge duplicates. Topologies without a
-  cyclable USB hub fall back to restarting the physical HID/XInput nodes. The
-  helper asks for UAC at start and stop unless the Tray is elevated; manual
-  sessions get a longer startup watchdog and initialization timeout for the
-  reconnect. Verified live on an APEX 6 Pro in *Avatar: Frontiers of Pandora*
-  with the game and Steam already running: bridge on showed PlayStation prompts
-  with working controls and vibration; bridge off restored the physical pad in
-  the same running session. Detection/prepared-launch sessions continue to
-  start isolation before or as the game starts and do not request the elevated
-  helper.
-- **Vibration and gamepad return without minimizing the running game.** After a
-  manual bridge starts while a supported game is already running, the Tray now
-  watches for the game window to become foreground, sends it a window-size
-  minimize/restore message pair (`WM_SIZE`), and then briefly moves focus to an
-  off-screen transparent helper window and back (~0.45 s). The game reinitializes
-  its DualSense haptic audio binding; previously vibration only appeared after
-  the user minimized the game or switched windows by hand. During the pulse the
-  game window is held topmost so a fullscreen or borderless game does not reveal
-  the windows behind it; nothing is minimized and no other window is left on
-  screen. When a manual bridge stops, the engine restores HidHide and leaves the
-  physical USB reconnect to the Tray (`--defer-physical-controller-stop`); once
-  the game is foreground again and has settled for 1.2 s, the Tray runs the
-  elevated `reconnect-physical-controller` helper once. The still-running game
-  receives a single clean physical-controller arrival and resumes control.
-  Removing the engine's separate shutdown reconnect fixed repeated on/off cycles
-  where the game saw two back-to-back controller arrivals and missed the second.
-  CLI and non-Tray stops still use the engine's shutdown reconnect. The deferred
-  helper asks for UAC once unless the Tray is elevated. Verified live on an APEX
-  6 Pro in *Avatar: Frontiers of Pandora*, windowed and fullscreen, including
-  repeated enable/disable cycles and a fullscreen session with the Tray, browser
-  and other windows open behind the game: vibration appeared without a manual
-  window switch, other windows did not unfold, and the physical gamepad worked
-  after disabling the bridge. If a long-lived game process has accumulated many
-  rapid hot toggles and its controller stack stays stuck, restart the game.
+- **Updates between self-signed releases.** 1.1.0 only accepted an update whose
+  signature Windows trusts, so it refuses every release signed with the project's
+  SignPath test certificate. The Tray, the Playnite extension, the updater and
+  `update-app.ps1` now also accept that exact certificate, recognised by its SHA-256
+  fingerprint, on an unaltered file. Another self-signed certificate, even with the
+  same name and serial number, and any altered file are still refused. Once a release
+  signed by SignPath Foundation is installed, only that publisher is accepted. The
+  release workflow now fails if the built Tray would refuse its own setup or update
+  package. 1.2.0 itself is published without `ApexSenseBridge-Update.zip`, because
+  1.1.0 would close, ask for administrator rights and then refuse it.
 - **APEX 6 Pro with RGB sync no longer fails to start**
   ([#87](https://github.com/ReynArts/ApexSenseBridge/issues/87)). The Tray sends the
   RGB setting in the APEX 6 calibration since 1.1.0, but the engine still refused
@@ -283,7 +322,8 @@
   stopped until LT was released. A repeated "off" no longer restarts the 100 ms
   hold. Reproduced and checked with the packet sequence from the report's
   diagnostics, not in the game.
-- **APEX 6 Pro: LT and RT work in the Xbox Full Screen Experience.** In a session
+- **APEX 6 Pro: LT and RT work in the Xbox Full Screen Experience**
+  ([#96](https://github.com/ReynArts/ApexSenseBridge/issues/96)). In a session
   started by Playnite under the Xbox Full Screen Experience, LT and RT read zero
   while the sticks and buttons worked: the APEX 6 Pro took its two independent
   triggers from XInput, which reads nothing there. The bridge now notices that
@@ -301,7 +341,7 @@
   fallback took over, the virtual DualSense reached 255 on both triggers and LT
   and RT worked in the game.
 - **APEX 6 Pro on firmware 9.0.7.6: a one-trigger effect no longer plays on both
-  triggers.** Since the controller firmware moved from 9.0.6.8 to 9.0.7.6, every
+  triggers** ([#131](https://github.com/ReynArts/ApexSenseBridge/issues/131)). Since the controller firmware moved from 9.0.6.8 to 9.0.7.6, every
   realtime frame puts any trigger without an override back into realtime mode, so
   turning the other trigger off (`0x53 01 <side> 00`) no longer lasted: the effect
   meant for RT was felt on LT too whenever LT was pressed. The only per-side mute
@@ -379,7 +419,8 @@
   released. It now pulses only in the active zones, each with its own strength, like
   faster vibrations, and stops when the trigger is released. The pulse rhythm is kept
   while the trigger rests near a zone edge instead of restarting on every frame.
-  Checked with unit tests; **not yet felt on an APEX 6 Pro**.
+  Checked with unit tests and, blind, on an APEX 6 Pro with a 10 Hz test effect in two
+  zone ranges; not yet checked in a game.
 - **APEX 5: gyro aiming no longer behaves like a steering wheel**
   ([#121](https://github.com/ReynArts/ApexSenseBridge/issues/121)). The APEX 5
   reports its motion sensors with X to the right, Y forward and Z up, and the bridge
@@ -390,8 +431,9 @@
   accelerometer. Scales are unchanged, and games that build their gyro aiming from
   gravity ("world space") stay right. `test-gyro` now computes pitch and roll in the
   DualSense axes for every model, which also fixes the APEX 4 horizon in the Tray
-  (about −90° of pitch at rest). Checked with unit tests; **not yet checked on an
-  APEX 5 or in a game**.
+  (about −90° of pitch at rest). Checked with unit tests, and the axes and signs
+  match the raw captures leef627 made on an APEX 5 (firmware 7.0.4.5); **not yet
+  checked in a game**.
 - **APEX 6 Pro: the virtual DualSense survives a controller power cycle** (based on
   PR [#112](https://github.com/ReynArts/ApexSenseBridge/pull/112) by leef627). Until
   now, switching the APEX 6 Pro off and on stopped the bridge. It now uses the same
@@ -403,9 +445,59 @@
   without a vendor `0xEF` report now count as a disconnect (the input fusion's
   heartbeat hid it before); with `--reattach-seconds 0` the bridge stops, as before.
   A trigger effect that was playing returns with the game's next trigger command.
-  The gyroscope axis change proposed in the same PR is not included yet: it waits for
-  a check on a `0x96` controller with firmware 9.0.7.6. Checked with unit tests;
-  **not yet checked on an APEX 6 Pro**.
+  The gyroscope axis change of the same PR is the next entry. Checked with unit tests
+  and on an APEX 6 Pro over the dongle: the same virtual DualSense was still
+  there after two power cycles of about 11 seconds, and the stick and the grip
+  vibration were back (checked after the first one).
+- **APEX 6 Pro: gyro aiming uses the right axes on recent firmware**
+  ([#97](https://github.com/ReynArts/ApexSenseBridge/issues/97), PR
+  [#112](https://github.com/ReynArts/ApexSenseBridge/pull/112) by leef627). The order of
+  the gyroscope words measured for 1.1.0 on firmware 9.0.6.8 no longer matches newer
+  firmware, so a tilt moved the aim sideways and a flat turn was read as roll. From
+  firmware 9.0.7.6 on, word 0 is pitch (X), word 2 is yaw (Y) and word 1, inverted, is
+  roll (Z), like the accelerometer; older firmware keeps the 1.1.0 order and the `0x99`
+  edition keeps its own calibration. The new order was measured on two `0x96` controllers
+  with firmware 9.0.8.6 (leef627 and the maintainer: three gestures, twice, checked
+  against gravity). That 9.0.7.6 already uses it is inferred from the user reports, not
+  measured.
+
+### Issues and pull requests in this release
+
+**Issues**
+
+- [#24](https://github.com/ReynArts/ApexSenseBridge/issues/24): microphone support: a chosen recording device feeds the DualSense microphone
+- [#25](https://github.com/ReynArts/ApexSenseBridge/issues/25): stronger vibration: up to 200 % on the APEX 6 Pro as well
+- [#84](https://github.com/ReynArts/ApexSenseBridge/issues/84): Tray out of memory: covers use far less memory
+- [#86](https://github.com/ReynArts/ApexSenseBridge/issues/86): Xbox Game Bar widget (first version) and live tuning
+- [#87](https://github.com/ReynArts/ApexSenseBridge/issues/87): RGB sync stopped the bridge on the APEX 6 Pro
+- [#90](https://github.com/ReynArts/ApexSenseBridge/issues/90): endless trigger vibration after a bow shot
+- [#91](https://github.com/ReynArts/ApexSenseBridge/issues/91): "HidHide isolation could not be verified": the message now names the cause
+- [#96](https://github.com/ReynArts/ApexSenseBridge/issues/96): triggers not detected in the Xbox Full Screen Experience
+- [#97](https://github.com/ReynArts/ApexSenseBridge/issues/97): APEX 6 Pro gyroscope axes, effect stuck on the left trigger, RGB failure
+- [#98](https://github.com/ReynArts/ApexSenseBridge/issues/98): trigger output on the APEX 6 Pro: strength up to 200 %, or any lower limit
+- [#101](https://github.com/ReynArts/ApexSenseBridge/issues/101): speaker and microphone routing, free touchpad
+- [#102](https://github.com/ReynArts/ApexSenseBridge/issues/102): sound lost when the DualSense is the output device: speaker routing plays it; the faster cutscenes are not studied yet
+- [#103](https://github.com/ReynArts/ApexSenseBridge/issues/103): collab APEX 6 Pro not recognized: may be a `0x99` edition, to confirm
+- [#109](https://github.com/ReynArts/ApexSenseBridge/issues/109): APEX 4 rear buttons M1–M4 in DInput mode
+- [#116](https://github.com/ReynArts/ApexSenseBridge/issues/116): APEX 5 that stops working in a game: clearer log only, the cause is not fixed
+- [#118](https://github.com/ReynArts/ApexSenseBridge/issues/118): Zenless Zone Zero edition that never starts: expected to be the `0x99` refusal
+- [#121](https://github.com/ReynArts/ApexSenseBridge/issues/121): APEX 5 gyro aiming like a steering wheel
+- [#124](https://github.com/ReynArts/ApexSenseBridge/issues/124): Zenless Zone Zero edition refused
+- [#125](https://github.com/ReynArts/ApexSenseBridge/issues/125): DeviceType `0x99` refused
+- [#126](https://github.com/ReynArts/ApexSenseBridge/issues/126): Zenless Zone Zero edition support
+- [#131](https://github.com/ReynArts/ApexSenseBridge/issues/131): one-trigger effect felt on the other trigger, also on `0x99` with firmware 9.0.8.6
+
+**Pull requests used**
+
+- [#99](https://github.com/ReynArts/ApexSenseBridge/pull/99), TomHuynhSG: trigger vibration zones, soft-knee gain curve, triggers up to 200 %
+- [#100](https://github.com/ReynArts/ApexSenseBridge/pull/100), K0KaVN: binding format of `--rear-map` only
+- [#112](https://github.com/ReynArts/ApexSenseBridge/pull/112), leef627: APEX 6 Pro power cycle and gyroscope axes (follows [#111](https://github.com/ReynArts/ApexSenseBridge/pull/111))
+- [#113](https://github.com/ReynArts/ApexSenseBridge/pull/113), Cormor: `0x99` edition ([#128](https://github.com/ReynArts/ApexSenseBridge/pull/128) by DoubleO-ZZZ had the same aim)
+- [#114](https://github.com/ReynArts/ApexSenseBridge/pull/114), Cormor: automatic quadraphonic setup
+- [#115](https://github.com/ReynArts/ApexSenseBridge/pull/115), Cormor: HidHide filter check
+- [#122](https://github.com/ReynArts/ApexSenseBridge/pull/122), draviken: Tray memory
+- [#123](https://github.com/ReynArts/ApexSenseBridge/pull/123), draviken: game list position
+- [#129](https://github.com/ReynArts/ApexSenseBridge/pull/129), flippo2kk: audio routing and stick touchpad only
 
 ## 1.1.0
 

@@ -40,6 +40,9 @@
     <Compile Include="..\ApexSenseBridgeTray\Services\WidgetPackageLocator.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\SteamProcessChecker.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\ControllerDetectionService.cs" />
+    <Compile Include="..\ApexSenseBridgeTray\Services\FirmwareUpdateGuard.cs">
+      <Link>Production\FirmwareUpdateGuard.cs</Link>
+    </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Services\AudioDeviceService.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\ControllerSelection.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\ProcessMonitorService.cs" />
@@ -55,11 +58,17 @@
     <Compile Include="..\ApexSenseBridgeTray\Models\SupportedGame.cs">
       <Link>Production\SupportedGame.cs</Link>
     </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Models\CustomGame.cs">
+      <Link>Production\CustomGame.cs</Link>
+    </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Models\TraySettings.cs">
       <Link>Production\TraySettings.cs</Link>
     </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Common\AppLog.cs">
       <Link>Production\AppLog.cs</Link>
+    </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Common\TriggerStudioPaths.cs">
+      <Link>Production\TriggerStudioPaths.cs</Link>
     </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Common\NativeMethods.cs">
       <Link>Production\NativeMethods.cs</Link>
@@ -69,9 +78,6 @@
     </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Common\TrayStartupOptions.cs">
       <Link>Production\TrayStartupOptions.cs</Link>
-    </Compile>
-    <Compile Include="..\ApexSenseBridgeTray\Common\TriggerStudioPaths.cs">
-      <Link>Production\TriggerStudioPaths.cs</Link>
     </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Common\BoundedLruCache.cs">
       <Link>Production\BoundedLruCache.cs</Link>
@@ -117,6 +123,9 @@
     </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Services\DockProfileSyncService.cs">
       <Link>Production\DockProfileSyncService.cs</Link>
+    </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Services\LightbarIdleService.cs">
+      <Link>Production\LightbarIdleService.cs</Link>
     </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Services\DockColorTools.cs">
       <Link>Production\DockColorTools.cs</Link>

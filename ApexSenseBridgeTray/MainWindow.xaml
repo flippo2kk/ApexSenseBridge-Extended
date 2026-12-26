@@ -302,8 +302,10 @@
                         <Border CornerRadius="6" ClipToBounds="True" Margin="0,0,10,0" VerticalAlignment="Center">
                             <Image Source="Resources/logo.png" Height="32" Width="32" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                         </Border>
-                        <TextBlock Text="{DynamicResource Loc_AppName}" FontSize="16" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{DynamicResource Loc_AppName}" FontSize="16" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                        </StackPanel>
                     </StackPanel>
                 </DockPanel>
             </Border>

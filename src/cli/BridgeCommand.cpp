@@ -8,10 +8,12 @@
 #include "core/ApexProfileRestoreGuard.h"
 #include "core/Apex4GyroValidation.h"
 #include "core/TriggerResetGuard.h"
+#include "core/DualRumbleMirror.h"
 #include "core/RumbleResetGuard.h"
 #include "diagnostics/HidDiagnostics.h"
 #include "cli/PhysicalReattach.h"
 #include "dualsense/DualSenseFirmware.h"
+#include "dualsense/DualSenseInput.h"
 #include "dualsense/FeedbackRouter.h"
 #include "dualsense/VirtualDualSense.h"
 #include "dualsense/VirtualDualSenseStartup.h"
@@ -40,6 +42,7 @@
 #include "platform/XInputGamepad.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -71,6 +74,18 @@ namespace asb::cli {
 
 namespace {
 
+std::string formatLightbarColorHex(const std::array<std::uint8_t, 3>& color) {
+    static constexpr char kHexDigits[] = "0123456789ABCDEF";
+    std::string formatted;
+    formatted.reserve(7);
+    formatted.push_back('#');
+    for (const auto channel : color) {
+        formatted.push_back(kHexDigits[(channel >> 4) & 0x0F]);
+        formatted.push_back(kHexDigits[channel & 0x0F]);
+    }
+    return formatted;
+}
+
 #ifdef _WIN32
 // Signals to the charging-dock profile helper that a bridge engine owns the
 // controller. Diagnostic CLI probes do not hold this mutex.
@@ -88,6 +103,57 @@ public:
 
 private:
     HANDLE handle_ = nullptr;
+};
+
+// A dual-bridge child exits when its supervisor disappears, even if the
+// supervisor could not write the stop file before dying.
+class ParentProcessWatch {
+public:
+    explicit ParentProcessWatch(std::optional<std::uint32_t> processId) {
+        if (!processId || *processId == 0) return;
+        handle_ = OpenProcess(SYNCHRONIZE, FALSE, *processId);
+        if (handle_ == nullptr) exited_ = true;
+    }
+    ~ParentProcessWatch() {
+        if (handle_ != nullptr) CloseHandle(handle_);
+    }
+    ParentProcessWatch(const ParentProcessWatch&) = delete;
+    ParentProcessWatch& operator=(const ParentProcessWatch&) = delete;
+    [[nodiscard]] bool exited() {
+        if (exited_) return true;
+        if (handle_ == nullptr) return false;
+        if (WaitForSingleObject(handle_, 0) == WAIT_OBJECT_0) {
+            exited_ = true;
+            return true;
+        }
+        return false;
+    }
+
+private:
+    HANDLE handle_ = nullptr;
+    bool exited_ = false;
+};
+
+class StopFileWatch {
+public:
+    explicit StopFileWatch(const std::filesystem::path& path) : path_(path) {}
+    [[nodiscard]] bool exists() {
+        if (path_.empty()) return false;
+        const auto now = std::chrono::steady_clock::now();
+        if (!checked_ || now - checkedAt_ >= std::chrono::milliseconds(50)) {
+            checked_ = true;
+            checkedAt_ = now;
+            std::error_code ignored;
+            stopped_ = std::filesystem::exists(path_, ignored);
+        }
+        return stopped_;
+    }
+
+private:
+    std::filesystem::path path_;
+    bool checked_ = false;
+    bool stopped_ = false;
+    std::chrono::steady_clock::time_point checkedAt_{};
 };
 #endif
 
@@ -146,6 +212,13 @@ int commandBridgeTriggers(int argc, char** argv) {
         return 1;
     }
 
+#ifdef _WIN32
+    ParentProcessWatch parentWatch(options.parallelChild ? options.parentProcessId
+                                                        : std::nullopt);
+    StopFileWatch stopFileWatch(options.parallelChild ? options.stopFile
+                                                      : std::filesystem::path{});
+#endif
+
     std::vector<asb::dualsense::Apex6TriggerCustomProfile> customTriggerProfiles;
     if (!options.triggerProfilesPath.empty()) {
         std::string profileError;
@@ -172,9 +245,9 @@ int commandBridgeTriggers(int argc, char** argv) {
         filtered.reserve(customTriggerProfiles.size());
         for (auto& profile : customTriggerProfiles) {
             const auto profileGame = normalizeGame(profile.game);
-            // Baseline trigger behaviour is the game's own effect. Profiles
-            // tagged with a game only apply to that game's bridge session.
-            if (activeGame.empty() ? profileGame.empty() : profileGame == activeGame) {
+            // Global profiles are still gated by the full 11-byte command.
+            if (profile.globalEffect ||
+                (activeGame.empty() ? profileGame.empty() : profileGame == activeGame)) {
                 filtered.push_back(std::move(profile));
             }
         }
@@ -199,10 +272,16 @@ int commandBridgeTriggers(int argc, char** argv) {
         options.releasePhysicalController ? std::chrono::seconds(30)
                                           : std::chrono::seconds(12));
 
-    auto globalSessionStop = asb::platform::createGlobalSessionStop(error);
-    if (!globalSessionStop) {
-        std::cerr << "Bridge session ownership failed: " << error << '\n';
-        return 13;
+    std::unique_ptr<asb::platform::GlobalSessionStop> globalSessionStop;
+    if (!options.parallelChild) {
+        globalSessionStop = asb::platform::createGlobalSessionStop(error);
+        if (!globalSessionStop) {
+            std::cerr << "Bridge session ownership failed: " << error << '\n';
+            return 13;
+        }
+    } else {
+        std::cerr << "Parallel bridge child: session ownership and physical "
+                     "isolation are managed by the dual-bridge supervisor.\n";
     }
     startup.enter("recovery");
 
@@ -211,19 +290,21 @@ int commandBridgeTriggers(int argc, char** argv) {
     // recovery here as well before enumerating a freshly-woken controller.
     // Pending profile/transport restoration may still need the controller to
     // finish waking; activate() retries that recovery once identity is back.
-    asb::platform::ControllerRecoveryReport previousIsolation;
-    std::string previousIsolationError;
-    if (!asb::platform::TemporaryPhysicalControllerIsolation::recoverPending(
-            previousIsolation, previousIsolationError)) {
-        std::cerr << "Warning: pending controller recovery is incomplete: "
-                  << previousIsolationError << '\n';
-    }
-    if (!previousIsolation.notice.empty()) {
-        std::cout << previousIsolation.notice << '\n';
+    if (!options.parallelChild) {
+        asb::platform::ControllerRecoveryReport previousIsolation;
+        std::string previousIsolationError;
+        if (!asb::platform::TemporaryPhysicalControllerIsolation::recoverPending(
+                previousIsolation, previousIsolationError)) {
+            std::cerr << "Warning: pending controller recovery is incomplete: "
+                      << previousIsolationError << '\n';
+        }
+        if (!previousIsolation.notice.empty()) {
+            std::cout << previousIsolation.notice << '\n';
+        }
     }
 
     std::unique_ptr<asb::platform::SessionControl> sessionControl;
-    if (options.sessionToken) {
+    if (options.sessionToken && !options.parallelChild) {
         sessionControl = asb::platform::connectSessionControl(
             *options.sessionToken, options.sessionOwnerProcessId, error);
         if (!sessionControl) {
@@ -274,17 +355,23 @@ int commandBridgeTriggers(int argc, char** argv) {
     asb::cli::CandidateSelection candidateSelection{};
     const auto stopRequested = [&]() {
         return g_stopRequested.load(std::memory_order_relaxed) ||
-               globalSessionStop->stopRequested() ||
+#ifdef _WIN32
+               stopFileWatch.exists() || parentWatch.exited() ||
+#endif
+               (globalSessionStop && globalSessionStop->stopRequested()) ||
                (sessionControl && sessionControl->stopRequested());
     };
     (void)asb::cli::retryDeviceOpen(
         asb::cli::DeviceOpenRetryPolicy{},
         [&](asb::cli::DeviceOpenFailure& failure) {
             error.clear();
-            device = options.deviceIndex
-                ? openSelectedIndex(options.deviceIndex, stopRequested, error, failure)
-                : asb::cli::openFirstVerifiedCandidate(stopRequested, error, failure,
-                                                       candidateSelection);
+            if (options.devicePath)
+                device = asb::cli::openSelectedPath(*options.devicePath, stopRequested, error, failure);
+            else if (options.deviceIndex)
+                device = openSelectedIndex(options.deviceIndex, stopRequested, error, failure);
+            else
+                device = asb::cli::openFirstVerifiedCandidate(stopRequested, error, failure,
+                                                              candidateSelection);
             return device.has_value();
         },
         stopRequested);
@@ -347,6 +434,18 @@ int commandBridgeTriggers(int argc, char** argv) {
         options.apex6SampleRateHz = 1000;
         options.apex6SampleRateExplicit = false;
     }
+    // Lightbar control - feedback synchronization, a configured default or
+    // per-game color, or a live Tray policy state file - is available only on
+    // verified RGB-capable controllers. A plain Apex 4 has no RGB control:
+    // ignore the options and let the session start normally.
+    const bool lightbarRgbCapable = apex5 || apex6Pro;
+    const bool lightbarColorRequested =
+        options.lightbarGameColor.has_value() ||
+        options.lightbarDefaultColor.has_value();
+    const bool lightbarStateRequested = !options.lightbarStateFile.empty();
+    const bool lightbarControlRequested =
+        (options.syncLightbar || lightbarColorRequested ||
+         lightbarStateRequested) && lightbarRgbCapable;
     const auto apex4TriggerCapability =
         asb::flydigi::classifyApex4TriggerInterface(device->info());
     if (apex4) {
@@ -395,7 +494,7 @@ int commandBridgeTriggers(int argc, char** argv) {
     std::optional<asb::flydigi::InputTransportStatus> originalInputTransport;
     bool profileSwitchRequired = false;
     bool profileSwitchAcknowledged = true;
-    if (options.apexProfileSlot || (options.syncLightbar && !apex6Pro)) {
+    if (options.apexProfileSlot || (lightbarControlRequested && !apex6Pro)) {
         const bool profileControlSupported =
             apex5 || (apex6Pro && device->identity()->supportsProfileSlots());
         if (!profileControlSupported) {
@@ -468,21 +567,26 @@ int commandBridgeTriggers(int argc, char** argv) {
     const auto isolationStartedAt = std::chrono::steady_clock::now();
     startup.enter("isolation");
     asb::platform::TemporaryPhysicalControllerIsolation physicalIsolation;
-    if (!physicalIsolation.activate(
-            device->info(), options.sessionToken.value_or(""),
-            profileSwitchRequired
-                ? std::optional<std::uint8_t>(originalProfile->slot)
-                : std::nullopt,
-            error, stopRequested)) {
-        if (stopRequested()) return cancelStartup();
-        std::cerr << "Temporary APEX isolation failed: " << error << '\n';
-        return failSession(11, "Temporary APEX isolation failed: " + error);
+    if (!options.parallelChild) {
+        if (!physicalIsolation.activate(
+                device->info(), options.sessionToken.value_or(""),
+                profileSwitchRequired
+                    ? std::optional<std::uint8_t>(originalProfile->slot)
+                    : std::nullopt,
+                error, stopRequested)) {
+            if (stopRequested()) return cancelStartup();
+            std::cerr << "Temporary APEX isolation failed: " << error << '\n';
+            return failSession(11, "Temporary APEX isolation failed: " + error);
+        }
+    } else {
+        std::cout << "Physical controller isolation is managed by the dual-bridge "
+                     "supervisor.\n";
     }
     const auto isolationReadyAt = std::chrono::steady_clock::now();
     if (sessionControl) {
         sessionControl->markProgress(asb::platform::SessionProgress::IsolationVerified);
     }
-    if (options.releasePhysicalController) {
+    if (options.releasePhysicalController && !options.parallelChild) {
         const auto selectedInterface = device->info();
         if (!physicalIsolation.active()) {
             std::cerr << "Physical controller reconnect skipped because temporary "
@@ -522,7 +626,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                         asb::flydigi::Apex5Device::findCandidates(findError);
                     const auto selected = asb::cli::selectReturningController(
                         selectedInterface, candidates,
-                        candidateSelection.candidates <= 1 && !apex6Pro);
+                        candidateSelection.candidates <= 1 && !options.deviceIndex && !options.devicePath && !apex6Pro);
                     if (selected) {
                         const auto& candidate = candidates[*selected];
                         if (apex6Pro && !selectedInterface.serial.empty() &&
@@ -536,8 +640,10 @@ int commandBridgeTriggers(int argc, char** argv) {
                             // soon as a candidate is visible, before reopening
                             // and verifying it, to keep the window short.
                             std::string preRefreshError;
-                            (void)physicalIsolation.refreshTargets(
-                                candidate, preRefreshError);
+                            if (!options.parallelChild) {
+                                (void)physicalIsolation.refreshTargets(
+                                    candidate, preRefreshError);
+                            }
                             std::string attachError;
                             if (device->reopen(candidate, attachError)) {
                                 if (device->verifyIdentity(attachError, stopRequested)) {
@@ -556,7 +662,8 @@ int commandBridgeTriggers(int argc, char** argv) {
                                          returned.supportsRealtimeHaptics());
                                     if (sameFamily && matchingHaptics) {
                                         std::string refreshError;
-                                        if (physicalIsolation.refreshTargets(
+                                        if (options.parallelChild ||
+                                            physicalIsolation.refreshTargets(
                                                 device->info(), refreshError)) {
                                             reopened = true;
                                             break;
@@ -651,7 +758,7 @@ int commandBridgeTriggers(int argc, char** argv) {
             device->identity()->batteryPercent(),
             device->identity()->chargeState());
         if (device->identity()->isApex6()) {
-            inputSource->setApex6DeviceType(device->identity()->deviceType());
+            inputSource->setApex6Identity(device->identity()->deviceType(), device->identity()->apex6Firmware().main);
         }
     }
     const bool rearMapAccepted =
@@ -724,10 +831,10 @@ int commandBridgeTriggers(int argc, char** argv) {
         : std::unique_ptr<asb::dualsense::AdaptiveTriggerBridge>{};
     const auto makeApex6Bridge = [&]() {
         auto bridge = std::make_unique<asb::dualsense::Apex6HapticBridge>(
-            *device, hapticConfig, options.routeRumble, options.triggerStrengthPercent,
-            options.vibrationStrengthPercent, options.apex6HapticGainPercent,
-            options.apex6GripDuckPercent, options.apex6TriggerCeilingPercent,
-            options.routeRumble ? options.apex6SampleRateHz : 1000U);
+              *device, hapticConfig, options.routeRumble, options.triggerStrengthPercent,
+              options.vibrationStrengthPercent, options.apex6HapticGainPercent,
+              options.apex6GripDuckPercent, options.apex6TriggerCeilingPercent,
+              options.routeRumble ? options.apex6SampleRateHz : 1000U);
         bridge->setGripMute(liveGripMute);
         bridge->setTriggerEffectsOff(liveTriggerEffectsOff);
         bridge->setTriggerCustomProfiles(customTriggerProfiles);
@@ -743,8 +850,7 @@ int commandBridgeTriggers(int argc, char** argv) {
         }
         return bridge;
     };
-    auto apex6Bridge = apex6Pro
-        ? makeApex6Bridge()
+    auto apex6Bridge = apex6Pro ? makeApex6Bridge()
         : std::unique_ptr<asb::dualsense::Apex6HapticBridge>{};
     if (apex6Bridge) {
         apex6Bridge->updateTriggerPositions(initialInput.l2, initialInput.r2);
@@ -755,10 +861,20 @@ int commandBridgeTriggers(int argc, char** argv) {
         : std::unique_ptr<asb::dualsense::RumbleBridge>{};
     const auto lightbarSlot = options.apexProfileSlot.value_or(
         originalProfile ? originalProfile->slot : 0);
-    auto lightbarBridge = options.syncLightbar
+    const auto lightbarColorOption =
+        [](const std::optional<std::array<std::uint8_t, 3>>& color)
+            -> std::optional<asb::dualsense::LightbarColor> {
+        if (!color) return std::nullopt;
+        return asb::dualsense::LightbarColor{(*color)[0], (*color)[1], (*color)[2]};
+    };
+    auto lightbarBridge = lightbarControlRequested
         ? std::make_unique<asb::dualsense::LightbarBridge>(
               *device, lightbarSlot,
-              static_cast<std::uint8_t>((std::min)(options.lightbarBrightnessPercent, 100U)))
+              static_cast<std::uint8_t>((std::min)(options.lightbarBrightnessPercent, 100U)),
+              lightbarColorOption(options.lightbarGameColor),
+              lightbarColorOption(options.lightbarDefaultColor),
+              options.syncLightbar,
+              std::filesystem::path(options.lightbarStateFile))
         : std::unique_ptr<asb::dualsense::LightbarBridge>{};
     if (lightbarBridge && lightbarBridge->failed()) {
         const std::string message =
@@ -800,17 +916,44 @@ int commandBridgeTriggers(int argc, char** argv) {
     asb::dualsense::VirtualDualSenseOptions backendOptions{};
     backendOptions.viiperExecutable = std::move(options.viiperExecutable);
     backendOptions.backend = options.virtualBackend;
-    backendOptions.captureAudioHapticsWaveform = apex6Pro;
+    // VIIPER paces USB audio packets against the wall clock in waveform
+    // mode. Without pacing Apex 5 loopback outruns the real speaker by ~8x.
+    // The regular AudioHaptics energy reports still drive Apex 5 rumble.
+    backendOptions.captureAudioHapticsWaveform =
+        apex6Pro || (apex5 && options.speakerAudioRouting);
     backendOptions.captureAudioHapticsWaveform2k =
         apex6Pro && options.routeRumble && options.apex6SampleRateHz == 2000;
+    backendOptions.virtualIdentity = options.virtualIdentity;
+    if (backendOptions.virtualIdentity.empty()) {
+        // Keep the same Steam identity across sessions for the selected
+        // physical controller (serial when exposed, otherwise model/PID).
+        const auto& info = device->info();
+        std::string identity = "apex-" + hex16(info.vendorId) + "-" +
+                               hex16(info.productId);
+        if (!info.serial.empty()) identity += "-" + narrowAscii(info.serial);
+        backendOptions.virtualIdentity = std::move(identity);
+    }
     auto virtualDualSense = asb::dualsense::createVirtualDualSense(std::move(backendOptions));
     std::unique_ptr<asb::platform::VirtualDualSenseAudioRouter> audioRouter;
     asb::dualsense::FeedbackRouter feedbackRouter;
+    asb::core::DualRumbleMirror dualRumbleMirror;
+    const bool dualRumbleMirrorActive =
+        !options.rumbleMirrorName.empty() && options.rumbleMirrorSlot >= 0 &&
+        dualRumbleMirror.open(options.rumbleMirrorName, options.rumbleMirrorSlot);
+    if (dualRumbleMirrorActive) {
+        std::cout << "Dual rumble mirroring enabled (slot "
+                  << options.rumbleMirrorSlot << ").\n";
+    }
     const auto makeFeedbackSink = [&]() -> asb::dualsense::FeedbackRouter::Sink {
         return [apex6 = apex6Bridge.get(),
                 adaptive = adaptiveBridge.get(),
                 rumble = rumbleBridge.get(),
-                lightbar = lightbarBridge.get()](const asb::dualsense::DualSenseFeedback& feedback) {
+                lightbar = lightbarBridge.get(),
+                mirror = dualRumbleMirrorActive ? &dualRumbleMirror : nullptr](
+                   const asb::dualsense::DualSenseFeedback& feedback) {
+            if (mirror && feedback.requestsRumbleUpdate()) {
+                mirror->publish(feedback.rumbleLeft, feedback.rumbleRight);
+            }
             if (apex6) apex6->handle(feedback);
             if (adaptive) adaptive->handle(feedback);
             if (rumble) rumble->handle(feedback);
@@ -819,7 +962,9 @@ int commandBridgeTriggers(int argc, char** argv) {
     };
     feedbackRouter.attach(makeFeedbackSink());
     asb::dualsense::VirtualDualSense::FeedbackHandler feedbackHandler =
-        [&feedbackRouter](const asb::dualsense::DualSenseFeedback& feedback) {
+        [&feedbackRouter, apex6Pro](const asb::dualsense::DualSenseFeedback& feedback) {
+            using asb::dualsense::FeedbackKind;
+            if (!apex6Pro && feedback.kind == FeedbackKind::AudioHapticWaveform) return;
             feedbackRouter.route(feedback);
         };
     std::future<bool> audioProtectionFuture;
@@ -959,24 +1104,55 @@ int commandBridgeTriggers(int argc, char** argv) {
             }
             return true;
         };
+    bool parallelInputTransportRestoreRequired = false;
+    const auto restoreParallelInputTransport = [&](std::string& restoreError) {
+        restoreError.clear();
+        if (!options.parallelChild || !parallelInputTransportRestoreRequired ||
+            !originalInputTransport) {
+            return true;
+        }
+        std::string transportError;
+        for (int attempt = 1; attempt <= 3; ++attempt) {
+            if (device->setInputTransport(originalInputTransport->controllerData,
+                                          originalInputTransport->rawData,
+                                          transportError)) {
+                parallelInputTransportRestoreRequired = false;
+                return true;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(120));
+        }
+        restoreError = "could not restore the original Apex 5 input transport: " +
+                       transportError;
+        return false;
+    };
     const auto rollbackFailedProfileStartup =
         [&virtualDualSense, &profileRestoreOnExit, &physicalIsolation,
-         &restoreTemporaryApexProfile, &failSession](int exitCode,
-                                                     std::string message) {
+         &restoreTemporaryApexProfile, &restoreParallelInputTransport,
+         &options, &failSession](int exitCode, std::string message) {
             virtualDualSense->close();
             std::string profileRollbackError;
             bool profileRolledBack =
                 restoreTemporaryApexProfile(profileRollbackError);
+            std::string transportRollbackError;
+            const bool transportRolledBack =
+                restoreParallelInputTransport(transportRollbackError);
             std::string isolationRollbackError;
-            const bool isolationRolledBack =
-                physicalIsolation.restore(isolationRollbackError);
-            if (isolationRolledBack && profileRestoreOnExit) {
+            bool isolationRolledBack = true;
+            if (!options.parallelChild) {
+                isolationRolledBack =
+                    physicalIsolation.restore(isolationRollbackError);
+            }
+            if (!options.parallelChild && isolationRolledBack && profileRestoreOnExit) {
                 profileRolledBack = true;
                 profileRestoreOnExit->dismiss();
             }
             if (!profileRolledBack) {
                 message += "; original profile rollback failed: " +
                            profileRollbackError;
+            }
+            if (!transportRolledBack) {
+                message += "; Apex 5 input-transport rollback failed: " +
+                           transportRollbackError;
             }
             if (!isolationRolledBack) {
                 message += "; controller session rollback failed: " +
@@ -997,6 +1173,11 @@ int commandBridgeTriggers(int argc, char** argv) {
             error = "The original Apex 5 input transport is unknown; LT/RT recovery "
                     "was refused to preserve controller settings.";
             return false;
+        }
+        if (options.parallelChild) {
+            parallelInputTransportRestoreRequired = true;
+            inputTransportRecoveryArmed = true;
+            return true;
         }
         if (!physicalIsolation.armApexInputTransportRestore(
                 originalInputTransport->controllerData,
@@ -1094,7 +1275,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                 device->identity()->batteryPercent(),
                 device->identity()->chargeState());
             if (device->identity()->isApex6()) {
-                inputSource->setApex6DeviceType(device->identity()->deviceType());
+                inputSource->setApex6Identity(device->identity()->deviceType(), device->identity()->apex6Firmware().main);
             }
         }
         inputSource->setRearButtonBindings(options.rearButtonBindings);
@@ -1151,7 +1332,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                 inputSource->setBatteryState(
                     device->identity()->batteryPercent(), device->identity()->chargeState());
                 if (device->identity()->isApex6()) {
-                    inputSource->setApex6DeviceType(device->identity()->deviceType());
+                    inputSource->setApex6Identity(device->identity()->deviceType(), device->identity()->apex6Firmware().main);
                 }
             }
             inputSource->setRearButtonBindings(options.rearButtonBindings);
@@ -1205,6 +1386,13 @@ int commandBridgeTriggers(int argc, char** argv) {
         virtualDualSense->close();
         return failSession(11, "Could not start the APEX feedback writer: " + error);
     }
+    if (apex6Pro) {
+        // A previous session (or an interrupted one) may have left the
+        // voice-coil stream latched. Clear it before enabling a new stream so
+        // a bridge restart cannot immediately resume a stuck vibration.
+        std::string clearError;
+        (void)device->disableApex6Haptics(clearError);
+    }
     if (apex6Bridge && !apex6Bridge->start(error)) {
         virtualDualSense->close();
         return failSession(11, "Could not start the Apex 6 haptic stream: " + error);
@@ -1230,6 +1418,7 @@ int commandBridgeTriggers(int argc, char** argv) {
     }
     if (apex6Pro && options.routeRumble) {
         std::cout << "apex6_pcm_gain_percent=" << options.apex6HapticGainPercent << std::endl;
+        std::cout << "apex6_vibration_strength_percent=" << options.vibrationStrengthPercent << std::endl;
         std::cout << "apex6_sample_rate_hz=" << options.apex6SampleRateHz << std::endl;
         if (options.apex6SampleRateHz == 2000) {
             std::cerr << "Apex 6 2 kHz haptic stream enabled (default, --apex6-rate 1000 turns it off; "
@@ -1254,6 +1443,7 @@ int commandBridgeTriggers(int argc, char** argv) {
         }
     }
     if (apex6Pro) {
+        std::cout << "apex6_trigger_strength_percent=" << options.triggerStrengthPercent << std::endl;
         if (kApex6ShapingOptionsEnabled) {
             std::cout << "apex6_trigger_ceiling_percent=" << options.apex6TriggerCeilingPercent << std::endl;
         }
@@ -1312,7 +1502,7 @@ int commandBridgeTriggers(int argc, char** argv) {
     }
     if (sessionControl) {
         const bool readyPublished = sessionControl->publish(asb::platform::SessionPhase::Ready, 0,
-                                     "ASB_READY|" + device->identity()->describe(), error);
+                                     "ASB_READY|" + device->identity()->describe() + "|" + narrowAscii(device->info().path), error);
         if (readyPublished) sessionControl->markProgress(asb::platform::SessionProgress::RuntimeReady);
         if (!readyPublished ||
             !sessionControl->signalReady(error)) {
@@ -1364,6 +1554,50 @@ int commandBridgeTriggers(int argc, char** argv) {
             isolationReadyAt - isolationStartedAt).count();
     const auto processUsageStarted = processUsageSnapshot();
 
+    // APEX 4 has no expansion-button operator stream that could drive the
+    // stick touchpad. Ignore any CLI values so it never logs or applies them.
+    if (apex4) {
+        options.touchpadStickMode = asb::dualsense::TouchpadStickMode::Off;
+        options.touchpadStickButtons = 0;
+        options.touchpadStickActivation = asb::dualsense::TouchpadStickActivation::Hold;
+    }
+
+    std::string lightbarStartupLine;
+    if (lightbarBridge) {
+        const bool liveState = !options.lightbarStateFile.empty();
+        const std::string description =
+            options.lightbarGameColor
+                ? "DualSense lightbar per-game fallback color enabled (brightness "
+                : options.syncLightbar
+                      ? "DualSense lightbar RGB synchronization enabled (brightness "
+                      : (options.lightbarDefaultColor || !liveState)
+                            ? "DualSense lightbar RGB static color enabled (brightness "
+                            : "DualSense lightbar live RGB policy enabled (brightness ";
+        lightbarStartupLine =
+            description + std::to_string(lightbarBridge->brightness()) +
+            "%: slider " + std::to_string(lightbarBridge->maxBrightness()) +
+            "%, Space Station stored " +
+            std::to_string(lightbarBridge->storedBrightness()) + "%).";
+        if (options.lightbarGameColor) {
+            lightbarStartupLine += " Per-game fallback color " +
+                formatLightbarColorHex(*options.lightbarGameColor) +
+                (options.syncLightbar
+                     ? " (non-black game feedback overrides it)."
+                     : " (static).");
+        }
+        if (options.lightbarDefaultColor) {
+            lightbarStartupLine += " Default color " +
+                formatLightbarColorHex(*options.lightbarDefaultColor) +
+                (options.syncLightbar
+                     ? " (fallback for black or missing game colors)."
+                     : " (static).");
+        }
+        if (liveState) {
+            lightbarStartupLine += " Live state: " + options.lightbarStateFile + ".";
+        }
+        lightbarStartupLine += '\n';
+    }
+
     std::cout << "APEX verified: " << device->identity()->describe()
               << ", connection: " << device->identity()->connectionName() << '\n'
               << (apex6Pro
@@ -1374,14 +1608,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                       : rumbleBridge
                           ? "Grip-rumble and DualSense audio-haptics routing enabled.\n"
                           : "Grip-rumble and audio haptics routing remain disabled.\n")
-              << (lightbarBridge
-                      ? "DualSense lightbar RGB synchronization enabled (brightness " +
-                            std::to_string(lightbarBridge->brightness()) +
-                            "%: slider " + std::to_string(lightbarBridge->maxBrightness()) +
-                            "%, Space Station stored " +
-                            std::to_string(lightbarBridge->storedBrightness()) +
-                            "%).\n"
-                      : std::string{})
+              << lightbarStartupLine
               << "All APEX controls are proxied through " << inputBackend
               << " into the virtual DualSense.\n"
               << "Virtual DualSense backend: "
@@ -1406,6 +1633,9 @@ int commandBridgeTriggers(int argc, char** argv) {
                             " (buttons: " +
                             asb::dualsense::formatTouchpadStickButtons(
                                 options.touchpadStickButtons) +
+                            "; activation: " +
+                            std::string(asb::dualsense::touchpadStickActivationName(
+                                options.touchpadStickActivation)) +
                             "; move a stick for touch, press L3/R3 for a click).\n"
                       : "")
               << (options.apexProfileSlot
@@ -1427,10 +1657,34 @@ int commandBridgeTriggers(int argc, char** argv) {
                             std::to_string(options.hapticThresholdPercent) + "%\n"
                       : "")
               << (options.duration ? "Bridge running...\n" : "Bridge running; press Ctrl+C to stop cleanly.\n");
+    std::atomic<bool> dockControllerCharging{false};
+    std::atomic<bool> dockChargingKnown{true};
+    std::atomic<bool> dockControllerOff{false};
     std::optional<asb::cli::BridgeDockProfileSync> dockProfileSync;
     if (options.dockProfileSync && device && device->identity() &&
         device->identity()->supportsProfileSlots()) {
-        dockProfileSync.emplace(*device);
+        // The identity read at bridge start is not a reliable charging signal
+        // for Apex 6 (it can still report the pre-charge state for a moment).
+        // Treat every Apex 6 start as "possibly charging" and pause the dock
+        // upload until the first battery/charge refresh gives a fresh answer.
+        // Otherwise the profile digit would be uploaded for a second at bridge
+        // start while the controller is already charging on the dock.
+        const bool chargeStateUnknown = device->identity()->isApex6();
+        dockControllerCharging.store(
+            chargeStateUnknown ||
+                initialInput.chargeState != asb::dualsense::chargeStatus::kDischarging,
+            std::memory_order_relaxed);
+        dockChargingKnown.store(!chargeStateUnknown, std::memory_order_relaxed);
+        dockProfileSync.emplace(*device,
+            [&dockControllerCharging]() {
+                return dockControllerCharging.load(std::memory_order_relaxed);
+            },
+            [&dockChargingKnown]() {
+                return dockChargingKnown.load(std::memory_order_relaxed);
+            },
+            [&dockControllerOff]() {
+                return dockControllerOff.load(std::memory_order_relaxed);
+            });
         dockProfileSync->start();
         std::cout << "Dock profile sync enabled: the active onboard profile is shown "
                      "on a connected Flydigi Charging Dock 2 Pro.\n";
@@ -1486,15 +1740,51 @@ int commandBridgeTriggers(int argc, char** argv) {
     asb::dualsense::TouchpadGestureMapper touchpadGestureMapper(
         options.touchpadProfile);
     asb::dualsense::TouchpadStickMapper touchpadStickMapper(
-        options.touchpadStickMode);
+        options.touchpadStickMode, options.touchpadStickActivation);
+    // Low-pass filter for the coordinates produced by the stick touchpad: makes
+    // panning, pinch and rotation noticeably smoother without lagging touch-down.
+    asb::dualsense::TouchpadStickSmoother touchpadStickSmoother;
+    auto lastTouchpadStickAt = std::chrono::steady_clock::now();
     std::uint64_t touchpadSuppressedReports = 0;
     auto lastInputForwardedAt = std::chrono::steady_clock::now();
     constexpr auto kInputKeepalive = std::chrono::milliseconds(100);
     auto lastBatteryRefreshAt = std::chrono::steady_clock::now();
     constexpr auto kBatteryRefreshInterval = std::chrono::seconds(15);
     constexpr bool kApex6PeriodicBatteryRefresh = true;
-    asb::flydigi::Apex6BatteryRefresher apex6BatteryRefresher(std::chrono::steady_clock::now());
+    asb::flydigi::Apex6BatteryRefresherConfig apex6BatteryConfig;
+    if (options.dockProfileSync) {
+        // The dock must leave the LEDs to its own charging animation while the
+        // wireless controller charges. Refresh the charge state more often
+        // when dock sync is on so a save/profile change during charging cannot
+        // flash a profile digit over the charging animation.
+        apex6BatteryConfig.interval = std::chrono::milliseconds(4000);
+    }
+    const auto apex6RefreshStart = options.dockProfileSync
+        ? std::chrono::steady_clock::now() - apex6BatteryConfig.interval
+        : std::chrono::steady_clock::now();
+    asb::flydigi::Apex6BatteryRefresher apex6BatteryRefresher(
+        apex6RefreshStart, apex6BatteryConfig);
     bool apex6BatteryRefreshDisableReported = false;
+    bool dockChargeStateKnown = !(device && device->identity() &&
+        device->identity()->isApex6());
+    const auto updateDockChargingState = [&]() {
+        if (!options.dockProfileSync) return;
+        if (device && device->identity() && device->identity()->isApex6() &&
+            apex6BatteryRefresher.disabledReason() !=
+                asb::flydigi::Apex6BatteryRefreshDisabled::None) {
+            // The battery refresh was switched off for this session; don't
+            // risk freezing the dock sync in the charging state forever.
+            dockChargeStateKnown = true;
+            dockChargingKnown.store(true, std::memory_order_relaxed);
+            dockControllerCharging.store(false, std::memory_order_relaxed);
+            return;
+        }
+        if (!dockChargeStateKnown) return;
+        dockChargingKnown.store(true, std::memory_order_relaxed);
+        const bool rawCharging = lastPhysicalInput &&
+            lastPhysicalInput->chargeState != asb::dualsense::chargeStatus::kDischarging;
+        dockControllerCharging.store(rawCharging, std::memory_order_relaxed);
+    };
     asb::platform::PhysicalInputFreshnessWatchdog inputFreshness(
         std::chrono::seconds(1), started);
     asb::Apex4GyroValidation apex4GyroValidation;
@@ -1504,12 +1794,11 @@ int commandBridgeTriggers(int argc, char** argv) {
     enum class AttachOutcome { Waiting, Attached, ModelChanged };
     const bool reattachSupported =
         options.reattachWindow.count() > 0 && device->identity().has_value();
-    const bool singleControllerSession = candidateSelection.candidates <= 1;
-    // An explicit --device-index means several controllers were connected when
-    // the session started, so a different model left in the candidate list
-    // must not be mistaken for a replacement of the selected controller.
-    const bool modelChangeDetectionAllowed =
-        singleControllerSession && !options.deviceIndex;
+    // An explicit index or HID path pins the physical controller. Never
+    // substitute an unrelated controller during a USB reconnect or wake.
+    const bool singleControllerSession =
+        candidateSelection.candidates <= 1 && !options.deviceIndex && !options.devicePath;
+    const bool modelChangeDetectionAllowed = singleControllerSession;
     std::optional<asb::flydigi::Apex5Identity> lastIdentity = device->identity();
     // Set when a returning interface was verified as a different supported
     // APEX model; the wait ends and the stale session stops cleanly.
@@ -1613,7 +1902,8 @@ int commandBridgeTriggers(int argc, char** argv) {
             bool& fatal) -> bool {
         fatal = false;
         std::string isolationError;
-        if (!physicalIsolation.refreshTargets(device->info(), isolationError)) {
+        if (!options.parallelChild &&
+            !physicalIsolation.refreshTargets(device->info(), isolationError)) {
             bringUpError = "controller isolation could not be refreshed: " + isolationError;
             fatal = ++isolationRefreshFailures >= kMaximumIsolationRefreshFailures;
             return false;
@@ -1663,6 +1953,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                     return false;
                 }
                 if (current.slot != *options.apexProfileSlot) {
+                    // Only switch a slot if startup already armed rollback for it.
                     if (!profileRestoreOnExit) {
                         bringUpError = "restore the requested Apex 6 onboard slot to resume";
                         return false;
@@ -1702,7 +1993,7 @@ int commandBridgeTriggers(int argc, char** argv) {
             reopened->setBatteryState(device->identity()->batteryPercent(),
                                       device->identity()->chargeState());
             if (device->identity()->isApex6()) {
-                reopened->setApex6DeviceType(device->identity()->deviceType());
+                reopened->setApex6Identity(device->identity()->deviceType(), device->identity()->apex6Firmware().main);
             }
         }
         reopened->setRearButtonBindings(options.rearButtonBindings);
@@ -1713,7 +2004,7 @@ int commandBridgeTriggers(int argc, char** argv) {
         }
         const bool requireImu = apex6Pro &&
                                 asb::cli::hasApex6VendorImu(reopened->backendName()) &&
-                                asb::flydigi::apex6::hasImu(device->identity()->features());
+                                 asb::flydigi::apex6::hasImu(device->identity()->features());
         constexpr unsigned int kRequiredFreshReports = 3;
         unsigned int freshReports = 0;
         const auto validationDeadline =
@@ -1759,6 +2050,8 @@ int commandBridgeTriggers(int argc, char** argv) {
             auto writer = makeApex6Bridge();
             writer->updateTriggerPositions(fresh.l2, fresh.r2);
             device->setApex6ParkingEnabled(inputBackend.find("vendor") != std::string::npos);
+            std::string clearError;
+            (void)device->disableApex6Haptics(clearError);
             if (!writer->start(bringUpError)) return false;
             apex6Bridge = std::move(writer);
         }
@@ -1789,10 +2082,13 @@ int commandBridgeTriggers(int argc, char** argv) {
         (void)virtualDualSense->updateInput(neutral, neutralError);
         lastForwardedInput = neutral;
         touchpadStickMapper.reset();
+        touchpadStickSmoother.reset();
 
         const asb::HidDeviceInfo lostInterface = device->info();
         feedbackRouter.detach();
         if (lightbarBridge) lightbarBridge->suspend();
+        // detach() drains callbacks before destroying their captured pointers.
+        // The old voice-coil worker must join before its HID transport is closed.
         apex6Bridge.reset();
         apex6MotionRouting.reset();
         adaptiveBridge.reset();
@@ -1807,6 +2103,7 @@ int commandBridgeTriggers(int argc, char** argv) {
         }
         device->closeTransport();
         physicalAbsent = true;
+        dockControllerOff.store(true, std::memory_order_relaxed);
 
         const auto deadline = lostAt + options.reattachWindow;
         auto nextKeepalive = lostAt;
@@ -1845,7 +2142,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                 if (attached) {
                     attached = bringUpReturnedController(fresh, bringUpError, fatal);
                     if (!attached) {
-                        apex6MotionRouting.reset();
+                        apex6MotionRouting.reset(); // undo a partially enabled vendor route while open
                         if (inputSource) {
                             accumulatePhysicalInputStats(retiredInputStats, inputSource->stats());
                             inputSource.reset();
@@ -1862,7 +2159,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                                                : std::unique_ptr<asb::dualsense::AdaptiveTriggerBridge>{};
                     if (!apex6Pro && options.routeRumble) rumbleBridge = makeRumbleBridge();
                     if (lightbarBridge) (void)lightbarBridge->resume();
-                    feedbackRouter.attach(makeFeedbackSink(), !apex6Pro);
+                    feedbackRouter.attach(makeFeedbackSink(), /*replayTriggers=*/!apex6Pro);
                     if (!virtualDualSense->updateInput(fresh, neutralError)) {
                         if (sessionControl) sessionControl->markInterrupted(
                             asb::platform::SessionInterruption::VirtualDisconnected);
@@ -1871,14 +2168,25 @@ int commandBridgeTriggers(int argc, char** argv) {
                     }
                     const auto resumedAt = std::chrono::steady_clock::now();
                     lastPhysicalInput = fresh;
+                    if (options.dockProfileSync && device->identity() &&
+                        device->identity()->isApex6()) {
+                        dockChargeStateKnown = false;
+                        dockChargingKnown.store(false, std::memory_order_relaxed);
+                        dockControllerCharging.store(true, std::memory_order_relaxed);
+                    }
+                    updateDockChargingState();
                     lastForwardedInput = fresh;
                     lastInputForwardedAt = resumedAt;
                     lastBatteryRefreshAt = resumedAt;
-                    apex6BatteryRefresher.reset(resumedAt);
+                    apex6BatteryRefresher.reset(options.dockProfileSync
+                        ? resumedAt - apex6BatteryConfig.interval
+                        : resumedAt);
+                    apex6BatteryRefreshDisableReported = false;
                     inputFreshness.observeFreshState(resumedAt);
                     independentTriggerLoss.streamReady();
                     lastIdentity = device->identity();
                     physicalAbsent = false;
+                    dockControllerOff.store(false, std::memory_order_relaxed);
                     ++physicalReattaches;
                     const auto lostFor = std::chrono::duration_cast<std::chrono::milliseconds>(
                         resumedAt - lostAt);
@@ -1956,12 +2264,16 @@ int commandBridgeTriggers(int argc, char** argv) {
         applied.apexProfileSlot = options.apexProfileSlot
             ? static_cast<std::uint32_t>(*options.apexProfileSlot)
             : asb::platform::kSessionTuningNoSlot;
+        applied.touchpadStickMode =
+            static_cast<std::uint32_t>(options.touchpadStickMode);
+        applied.touchpadStickButtons = options.touchpadStickButtons;
         applied.sampleRateHz = apex6Pro ? (options.routeRumble ? options.apex6SampleRateHz : 1000U) : 0U;
         applied.controllerModel = apex6Pro ? 6U : apex4 ? 4U : 5U;
         sessionTuning->publishApplied(applied);
     };
     const auto applyTuning = [&](const asb::platform::SessionTuningRequest& request) {
         asb::platform::SessionTuningLimits limits;
+        limits.maxTriggerPercent = apex6Pro ? 200U : 100U;
         limits.maxVibrationPercent = 200U;
         limits.maxTouchpadProfile = static_cast<std::uint32_t>(
             asb::dualsense::TouchpadGestureProfile::AlanWake2);
@@ -1974,6 +2286,35 @@ int commandBridgeTriggers(int argc, char** argv) {
             options.touchpadProfile =
                 static_cast<asb::dualsense::TouchpadGestureProfile>(*change.touchpadProfile);
             touchpadGestureMapper.setProfile(options.touchpadProfile);
+        }
+        bool stickButtonsChanged = false;
+        if (change.touchpadStickMode) {
+            const auto nextMode =
+                static_cast<asb::dualsense::TouchpadStickMode>(*change.touchpadStickMode);
+            if (nextMode != options.touchpadStickMode) {
+                options.touchpadStickMode = nextMode;
+                touchpadStickMapper.setMode(options.touchpadStickMode);
+            }
+        }
+        if (change.touchpadStickButtons) {
+            const auto nextButtons = static_cast<std::uint16_t>(*change.touchpadStickButtons);
+            if (nextButtons != options.touchpadStickButtons) {
+                options.touchpadStickButtons = nextButtons;
+                stickButtonsChanged = true;
+            }
+        }
+        if (change.touchpadStickToggle) {
+            const auto nextActivation = *change.touchpadStickToggle
+                ? asb::dualsense::TouchpadStickActivation::Toggle
+                : asb::dualsense::TouchpadStickActivation::Hold;
+            if (nextActivation != options.touchpadStickActivation) {
+                options.touchpadStickActivation = nextActivation;
+                touchpadStickMapper.setActivation(options.touchpadStickActivation);
+            }
+        }
+        if (stickButtonsChanged) {
+            touchpadStickMapper.reset();
+            touchpadStickSmoother.reset();
         }
         if (change.triggerStrengthPercent || change.triggerEffectsOff) {
             if (apex6Bridge) {
@@ -1993,9 +2334,9 @@ int commandBridgeTriggers(int argc, char** argv) {
     };
     publishTuning(0);
 
-    while (!g_stopRequested.load(std::memory_order_relaxed) &&
-           !globalSessionStop->stopRequested() &&
-           (!sessionControl || !sessionControl->stopRequested())) {
+    std::uint8_t mirroredRumbleLeft = 0;
+    std::uint8_t mirroredRumbleRight = 0;
+    while (!stopRequested()) {
         if (sessionTuning) {
             asb::platform::SessionTuningRequest tuningRequest;
             if (sessionTuning->poll(tuningRequest)) applyTuning(tuningRequest);
@@ -2018,9 +2359,15 @@ int commandBridgeTriggers(int argc, char** argv) {
             (void)device->requestBatteryRefresh(refreshError);
         }
         if (kApex6PeriodicBatteryRefresh && device->identity() && device->identity()->isApex6()) {
-            if (const auto reading = apex6BatteryRefresher.tick(*device, loopNow);
-                reading && reading->hasBatteryLevel()) {
+            const auto reading = apex6BatteryRefresher.tick(*device, loopNow);
+            if (reading && reading->hasBatteryLevel()) {
                 inputSource->setBatteryState(reading->batteryPercent(), reading->chargeState());
+                dockChargeStateKnown = true;
+                dockChargingKnown.store(true, std::memory_order_relaxed);
+                if (dockProfileSync) {
+                    dockControllerCharging.store(reading->isCharging(),
+                                                 std::memory_order_relaxed);
+                }
             }
             if (!apex6BatteryRefreshDisableReported &&
                 apex6BatteryRefresher.disabledReason() !=
@@ -2033,6 +2380,24 @@ int commandBridgeTriggers(int argc, char** argv) {
             }
         }
         if (rumbleBridge) rumbleBridge->poll();
+        if (dualRumbleMirrorActive) {
+            const auto nowMs = asb::core::DualRumbleMirror::nowMs();
+            const auto other = dualRumbleMirror.other();
+            const auto own = dualRumbleMirror.own();
+            const auto fresh = [nowMs](const asb::core::DualRumbleSample& sample) {
+                return sample.timestampMs != 0 && nowMs - sample.timestampMs <= 200 &&
+                       (sample.left != 0 || sample.right != 0);
+            };
+            const bool mirrorWanted = fresh(other) && !fresh(own);
+            const std::uint8_t targetLeft = mirrorWanted ? other.left : 0;
+            const std::uint8_t targetRight = mirrorWanted ? other.right : 0;
+            if (targetLeft != mirroredRumbleLeft || targetRight != mirroredRumbleRight) {
+                if (rumbleBridge) rumbleBridge->setMirroredRumble(targetLeft, targetRight);
+                if (apex6Bridge) apex6Bridge->setMirroredRumble(targetLeft, targetRight);
+                mirroredRumbleLeft = targetLeft;
+                mirroredRumbleRight = targetRight;
+            }
+        }
         asb::dualsense::DualSenseInputState input{};
         const auto inputWait = inputSource->eventDriven()
             ? std::chrono::milliseconds(8)
@@ -2068,6 +2433,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                 if (virtualDualSense->updateInput(neutral, inputProxyError)) {
                     lastForwardedInput = neutral;
                     touchpadStickMapper.reset();
+                    touchpadStickSmoother.reset();
                     recovered = restartIndependentTriggerStream(input, inputProxyError);
                 }
             } else {
@@ -2120,23 +2486,33 @@ int commandBridgeTriggers(int argc, char** argv) {
                 ++buttonTransitions;
             }
             lastPhysicalInput = input;
+            updateDockChargingState();
             mappedTouchpadHold.observe(
                 (input.buttons & asb::dualsense::button::kTouchpadClick) != 0,
                 inputObservedAt);
             if (options.touchpadProfile != asb::dualsense::TouchpadGestureProfile::None) {
                 touchpadGestureMapper.transform(input, inputObservedAt);
             }
+            const auto touchpadButtonMask =
+                inputSource->touchpadStickButtonMask();
             const bool touchpadModifierHeld =
-                (inputSource->touchpadStickButtonMask() &
-                 options.touchpadStickButtons) != 0;
-            touchpadStickMapper.apply(input, touchpadModifierHeld);
-            if (touchpadModifierHeld &&
+                (touchpadButtonMask & options.touchpadStickButtons) != 0;
+            const double stickDeltaSeconds = std::chrono::duration<double>(
+                inputObservedAt - lastTouchpadStickAt).count();
+            lastTouchpadStickAt = inputObservedAt;
+            touchpadStickMapper.apply(input, touchpadModifierHeld, stickDeltaSeconds);
+            if (touchpadStickMapper.modifierHeld() &&
                 options.touchpadStickMode !=
                     asb::dualsense::TouchpadStickMode::Off) {
                 // The stick controls the touchpad: hide its axes and L3/R3
                 // from the game so it does not turn the camera or click.
-                asb::dualsense::suppressStickInput(input);
+                // modifierHeld() reflects the armed state, so in Press/toggle
+                // mode the sticks stay hidden after the button is released.
+                asb::dualsense::suppressStickInput(input, options.touchpadStickMode);
+                touchpadStickSmoother.apply(input, stickDeltaSeconds);
                 ++touchpadSuppressedReports;
+            } else {
+                touchpadStickSmoother.reset();
             }
             // Changed states go out immediately; unchanged ones only as a keepalive.
             forwardInput = !lastForwardedInput || *lastForwardedInput != input ||
@@ -2162,15 +2538,22 @@ int commandBridgeTriggers(int argc, char** argv) {
                 if (options.touchpadProfile != asb::dualsense::TouchpadGestureProfile::None) {
                     touchpadGestureMapper.transform(input, inputObservedAt);
                 }
+                const auto touchpadButtonMask =
+                    inputSource->touchpadStickButtonMask();
                 const bool touchpadModifierHeld =
-                    (inputSource->touchpadStickButtonMask() &
-                     options.touchpadStickButtons) != 0;
-                touchpadStickMapper.apply(input, touchpadModifierHeld);
-                if (touchpadModifierHeld &&
+                    (touchpadButtonMask & options.touchpadStickButtons) != 0;
+                const double stickDeltaSeconds = std::chrono::duration<double>(
+                    inputObservedAt - lastTouchpadStickAt).count();
+                lastTouchpadStickAt = inputObservedAt;
+                touchpadStickMapper.apply(input, touchpadModifierHeld, stickDeltaSeconds);
+                if (touchpadStickMapper.modifierHeld() &&
                     options.touchpadStickMode !=
                         asb::dualsense::TouchpadStickMode::Off) {
-                    asb::dualsense::suppressStickInput(input);
+                    asb::dualsense::suppressStickInput(input, options.touchpadStickMode);
+                    touchpadStickSmoother.apply(input, stickDeltaSeconds);
                     ++touchpadSuppressedReports;
+                } else {
+                    touchpadStickSmoother.reset();
                 }
                 forwardInput = !lastForwardedInput ||
                                *lastForwardedInput != input ||
@@ -2297,8 +2680,7 @@ int commandBridgeTriggers(int argc, char** argv) {
     // Only classify it as physical loss after a successful enumeration proves
     // that this exact selected interface disappeared. Never infer it from an
     // arbitrary write error, nor from an explicit owner/user stop.
-    if (sessionControl && !g_stopRequested.load(std::memory_order_relaxed) &&
-        !globalSessionStop->stopRequested() && !sessionControl->stopRequested() &&
+    if (sessionControl && !stopRequested() &&
         (inputProxyFailed || (adaptiveBridge && adaptiveBridge->failed()) ||
          (apex6Bridge && apex6Bridge->failed()) || (rumbleBridge && rumbleBridge->failed()) || !asyncWriteError.empty())) {
         std::string enumerationError;
@@ -2384,14 +2766,23 @@ int commandBridgeTriggers(int argc, char** argv) {
     std::string profileRestoreError;
     bool profileRestored =
         restoreTemporaryApexProfile(profileRestoreError);
+    std::string transportRestoreError;
+    const bool transportRestored =
+        restoreParallelInputTransport(transportRestoreError);
     std::string isolationRestoreError;
-    const bool isolationRestored =
-        physicalIsolation.restore(isolationRestoreError, physicalAbsent);
+    bool isolationRestored = true;
+    if (!options.parallelChild) {
+        isolationRestored =
+            physicalIsolation.restore(isolationRestoreError, physicalAbsent);
+    }
     // A successful watchdog-backed session restore also proves the saved
     // onboard profile was restored, even if the first in-process attempt failed.
-    if (isolationRestored && profileRestoreOnExit) {
+    if (!options.parallelChild && isolationRestored && profileRestoreOnExit) {
         profileRestored = true;
         profileRestoreOnExit->dismiss();
+    }
+    if (!transportRestored) {
+        std::cerr << "Warning: " << transportRestoreError << '\n';
     }
     auto inputSourceStats = retiredInputStats;
     if (inputSource) accumulatePhysicalInputStats(inputSourceStats, inputSource->stats());
@@ -2643,6 +3034,9 @@ int commandBridgeTriggers(int argc, char** argv) {
               << "touchpad_stick_buttons="
               << asb::dualsense::formatTouchpadStickButtons(
                      options.touchpadStickButtons) << '\n'
+              << "touchpad_stick_activation="
+              << asb::dualsense::touchpadStickActivationName(
+                     options.touchpadStickActivation) << '\n'
               << "touchpad_stick_touch1_activations="
               << touchpadStickStats.touch1Activations << '\n'
               << "touchpad_stick_touch2_activations="
@@ -2766,6 +3160,7 @@ int commandBridgeTriggers(int argc, char** argv) {
               << "apex6_rumble_updates=" << apex6Stats.rumbleUpdates << '\n'
               << "apex6_rumble_active_updates=" << apex6Stats.rumbleActiveUpdates << '\n'
               << "apex6_rumble_ignored_reports=" << apex6Stats.rumbleIgnoredReports << '\n'
+              << "apex6_mirrored_rumble_updates=" << apex6Stats.mirroredRumbleUpdates << '\n'
               << "apex6_rumble_ignored_last_flags="
               << static_cast<unsigned>(apex6Stats.lastIgnoredRumbleEnableBits) << '\n'
               << "apex6_audio_envelope_reports=" << apex6Stats.audioEnvelopeReports << '\n'
@@ -2830,6 +3225,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                       ? "enabled" : "disabled") << '\n';
     if (!apex6Pro) {
         std::cout << "rumble_updates=" << rumbleStats.updates << '\n'
+                  << "mirrored_rumble_updates=" << rumbleStats.mirroredUpdates << '\n'
               << "rumble_writes=" << rumbleStats.writes << '\n'
               << "rumble_stops=" << rumbleStats.stops << '\n'
               << "rumble_deduplicated=" << rumbleStats.deduplicated << '\n'
@@ -2871,7 +3267,18 @@ int commandBridgeTriggers(int argc, char** argv) {
                   << "lightbar_updates=" << lightbarStats.updates << '\n'
                   << "lightbar_writes=" << lightbarStats.writes << '\n'
                   << "lightbar_deduplicated=" << lightbarStats.deduplicated << '\n'
+                  << "lightbar_drift_restores=" << lightbarStats.driftRestores << '\n'
+                  << "lightbar_original_restores=" << lightbarStats.originalRestores << '\n'
+                  << "lightbar_live_policy_updates=" << lightbarStats.livePolicyUpdates << '\n'
                   << "lightbar_write_failures=" << lightbarStats.writeFailures << '\n';
+        if (options.lightbarGameColor) {
+            std::cout << "lightbar_game_color="
+                      << formatLightbarColorHex(*options.lightbarGameColor) << '\n';
+        }
+        if (options.lightbarDefaultColor) {
+            std::cout << "lightbar_default_color="
+                      << formatLightbarColorHex(*options.lightbarDefaultColor) << '\n';
+        }
     }
     std::cout << "apex_original_restored="
               << (isolationRestored ? "yes" : "no") << '\n';

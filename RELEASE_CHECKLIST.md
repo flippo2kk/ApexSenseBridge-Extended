@@ -13,11 +13,18 @@ input path; do not test USB filter removal on a development workstation.
 - The workflow creates the tag itself; a tag created that way does not start the
   tag-triggered run. Never push a `v*` tag by hand before the SignPath production
   certificate is imported: that run uses `release-signing` and fails without it.
-- An installed version whose signature is missing or not trusted (the 1.1.0
-  self-signed build) accepts an update when every file in it is trusted by
-  Windows and all files share one signer; the download source and product name
-  checks still apply. Once the installed build is trusted, only the same
-  publisher is accepted.
+- An installed 1.1.0 or older refuses every self-signed release: its update button
+  shows an identity error and opens the release page. Do not publish
+  `ApexSenseBridge-Update.zip` with 1.2.0 (the workflow leaves it out): 1.1.0 would
+  close and ask for administrator rights before refusing it.
+- From 1.2.0 on, an update is accepted when it is trusted by Windows or signed with
+  the project's SignPath test certificate, pinned by its SHA-256 fingerprint in
+  `shared/ReleaseSecurity.cs` and `scripts/update-app.ps1` (valid until
+  2029-11-06). If SignPath replaces that certificate, the workflow fails at "Test
+  and verify signed release artifacts": add the new fingerprint in a release that is
+  still signed with the old one.
+- Once the installed build is signed by SignPath Foundation, only the same publisher
+  is accepted; the test certificate is refused.
 
 ## Automated release gates
 
@@ -89,11 +96,42 @@ input path; do not test USB filter removal on a development workstation.
   directly. Switching it back on in the Tray survives the next start.
 - Uninstall removes the `StatisticsOptOut` value with the rest of the key.
 
+## Hardware checks for 1.2.0
+
+Done on 2026-12-27 on an APEX 6 Pro `0x96` (firmware 9.0.8.6, dongle), outside a game:
+gyro axes, FN + right stick touchpad, vibration at 100 / 150 / 200 %, two controller
+power cycles, slow trigger zones, speaker routing with a test sound, and
+`apex6_audio_format=quadraphonic` at session start.
+
+Still pending:
+
+- APEX 6 Pro: trigger strength at 100 / 150 / 200 % with a weak and a strong effect.
+- APEX 6 Pro: the Continue / Cancel window on each crossing of 100 %; the feel of the
+  triggers after a power cycle; a game with gyro aiming; a game with slow trigger
+  vibrations (zones only).
+- Speaker routing: in a game that uses the DualSense speaker (Returnal, reload), the
+  sound comes out of the chosen device, without clicks or audible delay, and the grip
+  haptics are unchanged. Unplug and replug that device during the session.
+- Microphone routing: with a real microphone, Windows sound settings show a level on
+  the DualSense microphone, and a game's voice chat hears it.
+- Automatic Quadraphonic setup: with a virtual DualSense never configured before,
+  `apex6_audio_format=quadraphonic` and `apex6_audio_physical_speaker_mask=51` in the
+  log, and the default output device and its volume are unchanged.
+- APEX 6 Pro stick touchpad, in a game: the left stick still moves the character while
+  FN is held, and nothing changes when it is off.
+- APEX 5: a game with gyro aiming (no more "steering wheel"); the axes are confirmed by
+  leef627's raw captures (PR #112).
+- APEX 4: Tray horizon at rest, and `bridge-triggers --rear-map M1=R1,M2=L1,M3=R3,M4=L3`
+  in DInput mode.
+- A `0x99` edition if one is available: it bridges, and the yaw direction in a game.
+- Install 1.2.0 over an installed 1.1.0 with `ApexSenseBridge-Setup.exe`; the 1.1.0
+  update button must show the identity error and open the release page.
+
 ## Update-path checks
 
 - Tray, Playnite and PowerShell updaters accept only
   `ApexSenseBridge-Setup.exe` from the official repository release path.
-- Unsigned, untrusted, wrong-version, wrong-product and different-publisher
+- Unsigned, untrusted (other than the pinned test certificate), wrong-version, wrong-product and different-publisher
   installers are rejected before elevation or execution.
 - A valid signed installer for the new version launches successfully from each
   supported updater.

@@ -62,6 +62,23 @@ namespace ApexSenseBridgeTray.Services
             get { lock (sessionStateLock) return preparedLaunch.IsActive; }
         }
 
+        // Recorded profiles only contain the executable name. Never guess when
+        // different learned games use the same filename in different folders.
+        internal LearnedExecutableBinding FindLearnedTriggerGame(string executable)
+        {
+            if (learningService == null || string.IsNullOrWhiteSpace(executable)) return null;
+            LearnedExecutableBinding match = null;
+            foreach (var binding in learningService.GetBindings())
+            {
+                if (!string.Equals(binding.Executable, executable, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (match != null && !string.Equals(match.GameNormalized, binding.GameNormalized,
+                                                     StringComparison.OrdinalIgnoreCase)) return null;
+                match = binding;
+            }
+            return match;
+        }
+
         // Manual bridge startup can happen while the game is already in the
         // background. Find its main window so the Tray can replay a window-size
         // transition and refresh controller haptics once the game is active.
@@ -648,6 +665,14 @@ namespace ApexSenseBridgeTray.Services
             matchedBy = null;
             if (gameListService == null) return false;
 
+            CustomGame customGame;
+            if (settings != null && settings.TryGetCustomGameForExecutable(exePath, out customGame) &&
+                gameListService.TryFindExactGame(customGame.Normalized, out game))
+            {
+                matchedBy = "custom game exact path '" + exePath + "'";
+                return true;
+            }
+
             string configuredGame;
             if (settings != null && settings.TryGetGameForExecutable(exePath, out configuredGame) &&
                 gameListService.TryFindExactGame(configuredGame, out game))
@@ -757,6 +782,14 @@ namespace ApexSenseBridgeTray.Services
             bool learnExecutable = true)
         {
             if (game == null) return;
+            // Do not start a bridge automatically while the controller is in
+            // firmware-update/utility mode. ForceCheck() after the pause ends
+            // retries detection for a game that is already running.
+            if (FirmwareUpdateGuard.IsActive)
+            {
+                LogDetection("Automatic start suppressed: firmware/utility mode is active.");
+                return;
+            }
 
             try
             {
@@ -802,7 +835,7 @@ namespace ApexSenseBridgeTray.Services
                         int exitCode;
                         if (!sessionManager.StartSession(
                                 game.Title, game.Profile, settings,
-                                apexProfileSlot, out error, out exitCode))
+                                apexProfileSlot, out error, out exitCode, Path.GetFileName(exePath)))
                         {
                             ScheduleStartRetry(game, pid, exitCode, error);
                             return;
@@ -1410,6 +1443,9 @@ namespace ApexSenseBridgeTray.Services
                    lower == "explorer.exe" ||
                    lower == "taskmgr.exe" ||
                    lower == "apexsensebridge.exe" ||
+                   lower == "apexsensebridgedock.exe" ||
+                   lower == "apexsensebridgergb.exe" ||
+                   lower == "apexsensebridgerecovery.exe" ||
                    lower == "apexsensebridgetray.exe" ||
                    lower == "apexsensebridgecontrol.exe" ||
                    lower == "applicationframehost.exe" ||

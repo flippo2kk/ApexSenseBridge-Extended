@@ -82,8 +82,9 @@ struct MotionSample {
 };
 
 struct MotionCalibration {
-    std::array<std::uint8_t, 3> gyroSource{1, 0, 2};
-    std::array<std::int8_t, 3> gyroSign{1, -1, -1};
+    // APEX 6 Pro sensor words: pitch, roll, yaw. DualSense expects pitch, yaw, roll.
+    std::array<std::uint8_t, 3> gyroSource{0, 2, 1};
+    std::array<std::int8_t, 3> gyroSign{1, 1, -1};
     std::array<std::uint8_t, 3> accelSource{0, 2, 1};
     std::array<std::int8_t, 3> accelSign{1, 1, -1};
     std::int32_t gyroNumerator = 1;
@@ -93,12 +94,19 @@ struct MotionCalibration {
 };
 
 inline constexpr MotionCalibration kDefaultMotionCalibration{};
+inline constexpr std::uint16_t kFirmwareReordersGyro = 0x9076;
 
-[[nodiscard]] constexpr MotionCalibration calibrationForDeviceType(
-    std::uint8_t deviceType) noexcept {
+[[nodiscard]] constexpr MotionCalibration calibrationFor(
+    std::uint8_t deviceType, std::uint16_t firmwareMain) noexcept {
     if (deviceType == kCustomEditionDeviceType) {
         MotionCalibration calibration = kDefaultMotionCalibration;
         calibration.gyroSource = {0, 2, 1};
+        calibration.gyroSign = {1, -1, -1};
+        return calibration;
+    }
+    if (firmwareMain != 0 && firmwareMain < kFirmwareReordersGyro) {
+        MotionCalibration calibration = kDefaultMotionCalibration;
+        calibration.gyroSource = {1, 0, 2};
         calibration.gyroSign = {1, -1, -1};
         return calibration;
     }

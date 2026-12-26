@@ -292,6 +292,7 @@ namespace ApexSenseBridgeTray
 
         private async void OnSendAnonymouslyClick(object sender, RoutedEventArgs e)
         {
+            if (BtnSendAnonymous == null || BtnSendAnonymous.Visibility != Visibility.Visible) return;
             if (sending || !IsReportComplete()) return;
 
             if (MessageBox.Show(

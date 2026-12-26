@@ -52,6 +52,14 @@ int main() {
     assert(defaults.succeeded);
     assert(defaults.error.empty());
     assert(!defaults.options.deviceIndex);
+    assert(!defaults.options.devicePath);
+    const auto selectedPath = parse({"--device-path", R"(\?\hid#selected)"});
+    assert(selectedPath.succeeded && selectedPath.options.devicePath == R"(\?\hid#selected)");
+    assert(!parse({"--device-path"}).succeeded);
+    assert(!parse({"--device-path", ""}).succeeded);
+    assert(!parse({"0", "--device-path", "selected"}).succeeded);
+    assert(!parse({"--device-path", "selected", "0"}).succeeded);
+    assert(!parse({"--device-path", "selected", "--device-path", "other"}).succeeded);
     assert(!defaults.options.duration);
     assert(defaults.options.reattachWindow == 600s);
     assert(defaults.options.virtualBackend == Backend::Auto);
@@ -61,23 +69,31 @@ int main() {
     assert(defaults.options.apex4GyroStrengthPercent == 100);
     assert(defaults.options.apex4GyroYawStrengthPercent == 100);
     assert(defaults.options.touchpadProfile == Profile::None);
-    assert(defaults.options.touchpadStickMode == StickMode::Center);
+    assert(defaults.options.touchpadStickMode == StickMode::Off);
     assert(defaults.options.touchpadStickButtons ==
-           asb::dualsense::kAllTouchpadStickButtons);
+           asb::dualsense::kTouchpadStickButtonFn);
+    assert(defaults.options.touchpadStickActivation ==
+           asb::dualsense::TouchpadStickActivation::Hold);
     assert(defaults.options.zoneEmulation);
+    assert(!defaults.options.releasePhysicalController);
+    assert(!defaults.options.deferPhysicalControllerStop);
     assert(!defaults.options.dockProfileSync);
     assert(defaults.options.triggerLogPath.empty());
     assert(defaults.options.triggerProfilesPath.empty());
     assert(defaults.options.triggerGame.empty());
-    assert(!defaults.options.releasePhysicalController);
-    assert(!defaults.options.deferPhysicalControllerStop);
     assert(defaults.options.lightbarBrightnessPercent == 100);
+    assert(!defaults.options.lightbarGameColor);
+    assert(!defaults.options.lightbarDefaultColor);
+    assert(defaults.options.lightbarStateFile.empty());
 
     const auto complete = parse({
         "3", "--seconds", "42", "--viiper", "C:\\Tools\\Viiper.exe",
         "--virtual-backend", "sidecar", "--telemetry-json", "result.json",
         "--xinput-index", "2", "--rumble", "--sync-lightbar",
         "--lightbar-brightness", "40",
+        "--lightbar-game-color", "#12aBfF",
+        "--lightbar-default-color", "0a1B2C",
+        "--lightbar-state-file", "C:\\State\\lightbar_idle_state.txt",
         "--haptic-threshold", "25", "--apex4-gyro-strength", "175",
         "--apex4-gyro-yaw-strength", "225", "--verify-virtual-input",
         "--release-physical-controller", "--defer-physical-controller-stop",
@@ -100,16 +116,24 @@ int main() {
     assert(complete.options.routeRumble);
     assert(complete.options.syncLightbar);
     assert(complete.options.lightbarBrightnessPercent == 40);
+    assert(complete.options.lightbarGameColor);
+    assert((*complete.options.lightbarGameColor ==
+            std::array<std::uint8_t, 3>{0x12, 0xAB, 0xFF}));
+    assert(complete.options.lightbarDefaultColor);
+    assert((*complete.options.lightbarDefaultColor ==
+            std::array<std::uint8_t, 3>{0x0A, 0x1B, 0x2C}));
+    assert(complete.options.lightbarStateFile ==
+           "C:\\State\\lightbar_idle_state.txt");
     assert(complete.options.hapticThresholdPercent == 25);
     assert(complete.options.apex4GyroStrengthPercent == 175);
     assert(complete.options.apex4GyroYawStrengthPercent == 225);
     assert(complete.options.verifyVirtualInput);
+    assert(complete.options.releasePhysicalController);
+    assert(complete.options.deferPhysicalControllerStop);
     assert(complete.options.dockProfileSync);
     assert(complete.options.triggerLogPath == "C:\\Logs\\trigger.jsonl");
     assert(complete.options.triggerProfilesPath == "C:\\Logs\\profiles.ini");
     assert(complete.options.triggerGame == "vodka.exe");
-    assert(complete.options.releasePhysicalController);
-    assert(complete.options.deferPhysicalControllerStop);
     assert(complete.options.touchpadProfile == Profile::Warframe);
     assert(complete.options.touchpadStickMode == StickMode::Split);
     assert(complete.options.touchpadStickButtons ==
@@ -126,10 +150,10 @@ int main() {
     assert(usage.find("--proxy-xinput") == std::string_view::npos);
     assert(usage.find("--isolate-apex") == std::string_view::npos);
     assert(usage.find("--release-physical-controller") != std::string_view::npos);
-    assert(usage.find("--defer-physical-controller-stop") != std::string_view::npos);
     assert(usage.find("--dock-profile-sync") != std::string_view::npos);
     assert(usage.find("--touchpad-stick-mode") != std::string_view::npos);
     assert(usage.find("--touchpad-stick-buttons") != std::string_view::npos);
+    assert(usage.find("--touchpad-stick-activation") != std::string_view::npos);
 
     assert(parse({"--touchpad-stick-mode", "off"}).options.touchpadStickMode ==
            StickMode::Off);
@@ -155,6 +179,17 @@ int main() {
     assert(!parse({"--touchpad-stick-buttons", "M5"}).succeeded);
     assert(!parse({"--touchpad-stick-buttons", "LM,LMx"}).succeeded);
     assert(!parse({"--touchpad-stick-buttons"}).succeeded);
+
+    using StickActivation = asb::dualsense::TouchpadStickActivation;
+    assert(parse({"--touchpad-stick-activation", "hold"}).options.touchpadStickActivation ==
+           StickActivation::Hold);
+    assert(parse({"--touchpad-stick-activation", "toggle"}).options.touchpadStickActivation ==
+           StickActivation::Toggle);
+    assert(parse({"--touchpad-stick-activation", "press"}).options.touchpadStickActivation ==
+           StickActivation::Toggle);
+    assert(parse({"--touchpad-stick-activation", "TOGGLE"}).succeeded);
+    assert(!parse({"--touchpad-stick-activation", "auto"}).succeeded);
+    assert(!parse({"--touchpad-stick-activation"}).succeeded);
 
     assert(parse({"--virtual-backend", "integrated"}).options.virtualBackend ==
            Backend::Integrated);
@@ -197,7 +232,8 @@ int main() {
     assert(parse({"--vibration-strength", "50"}).options.vibrationStrengthPercent == 50);
     assert(parse({"--vibration-strength", "200"}).options.vibrationStrengthPercent == 200);
     assert(!parse({"--vibration-strength", "201"}).succeeded);
-    assert(!parse({"--trigger-strength", "101"}).succeeded);
+    assert(parse({"--trigger-strength", "200"}).options.triggerStrengthPercent == 200);
+    assert(!parse({"--trigger-strength", "201"}).succeeded);
     assert(!parse({"--vibration-strength", "-1"}).succeeded);
     assert(!parse({"--vibration-strength", "50junk"}).succeeded);
     assert(!parse({"--trigger-strength"}).succeeded);
@@ -286,16 +322,71 @@ int main() {
     }
     assert(!parse({"--lightbar-brightness"}).succeeded);
     assert(usage.find("--lightbar-brightness 0..100") != std::string_view::npos);
+    {
+        // Lightbar colors accept RRGGBB and #RRGGBB in either case and do not
+        // require --sync-lightbar (they enable RGB control on their own).
+        const auto game = parse({"--lightbar-game-color", "00ff7f"});
+        assert(game.succeeded && game.options.lightbarGameColor);
+        assert((*game.options.lightbarGameColor ==
+                std::array<std::uint8_t, 3>{0x00, 0xFF, 0x7F}));
+        assert(!game.options.lightbarDefaultColor);
+        assert(!game.options.syncLightbar);
+        const auto fallback = parse({"--lightbar-default-color", "#A1B2C3"});
+        assert(fallback.succeeded && fallback.options.lightbarDefaultColor);
+        assert((*fallback.options.lightbarDefaultColor ==
+                std::array<std::uint8_t, 3>{0xA1, 0xB2, 0xC3}));
+        assert(!fallback.options.lightbarGameColor);
+        assert(!fallback.options.syncLightbar);
+        assert(usage.find("--lightbar-game-color RRGGBB|#RRGGBB") !=
+               std::string_view::npos);
+        assert(usage.find("--lightbar-default-color RRGGBB|#RRGGBB") !=
+               std::string_view::npos);
+    }
+    for (const auto invalid : {"", "12345", "1234567", "GGGGGG", "#12345",
+                               "#1234567", "##123456", "0x123456", "12345g",
+                               " 123456", "123456 ", "12 34 56", "#12 456",
+                               "12345678", "abcde"}) {
+        const auto game = parse({"--lightbar-game-color", invalid});
+        assert(!game.succeeded);
+        assert(game.error.find("--lightbar-game-color") != std::string::npos);
+        const auto fallback = parse({"--lightbar-default-color", invalid});
+        assert(!fallback.succeeded);
+        assert(fallback.error.find("--lightbar-default-color") !=
+               std::string::npos);
+    }
+    assert(!parse({"--lightbar-game-color"}).succeeded);
+    assert(!parse({"--lightbar-default-color"}).succeeded);
+    {
+        const auto live = parse(
+            {"--lightbar-state-file", "C:\\State\\lightbar_idle_state.txt"});
+        assert(live.succeeded);
+        assert(live.options.lightbarStateFile ==
+               "C:\\State\\lightbar_idle_state.txt");
+        assert(!live.options.syncLightbar);
+        assert(!live.options.lightbarGameColor);
+        assert(!live.options.lightbarDefaultColor);
+        assert(usage.find("--lightbar-state-file PATH") !=
+               std::string_view::npos);
+    }
+    assert(!parse({"--lightbar-state-file"}).succeeded);
+    assert(!parse({"--lightbar-state-file", ""}).succeeded);
     assert(usage.find("YAW[:RGBBRIGHTNESS]") != std::string_view::npos);
     assert(usage.find("--vibration-strength 0..200") != std::string_view::npos);
     assert(usage.find("[--no-zone-emulation]") != std::string_view::npos);
     assert(usage.find("[--zone-emulation]") == std::string_view::npos);
-    auto boosted = parse({"--rumble", "--vibration-strength", "150"}).options;
     std::string boostError;
-    assert(asb::cli::applyControllerCalibration(boosted, "apex5", boostError));
-    assert(boosted.vibrationStrengthPercent == 150);
-    assert(asb::cli::applyControllerCalibration(boosted, "apex6", boostError));
-    assert(boosted.vibrationStrengthPercent == 100);
+    for (const auto model : {"apex4", "apex5"}) {
+        auto boosted = parse({"--rumble", "--vibration-strength", "150", "--trigger-strength", "200"}).options;
+        assert(asb::cli::applyControllerCalibration(boosted, model, boostError));
+        assert(boosted.vibrationStrengthPercent == 150);
+        assert(boosted.triggerStrengthPercent == 100U);
+    }
+    auto boostedApex6 = parse({"--rumble", "--vibration-strength", "150", "--trigger-strength", "200"}).options;
+    assert(asb::cli::applyControllerCalibration(boostedApex6, "apex6", boostError));
+    // Without a Tray calibration the APEX 6 grip gain stays at 100%; the fork's
+    // APEX 6 trigger range remains available up to 200%.
+    assert(boostedApex6.vibrationStrengthPercent == 100);
+    assert(boostedApex6.triggerStrengthPercent == 200);
     for (const auto model : {"apex4", "apex5"}) {
         auto options = parse({"--controller-calibration", std::string(model) + ":100:200:12:1:0:100:100"});
         assert(options.succeeded);
@@ -331,12 +422,13 @@ int main() {
     assert(asb::cli::applyControllerCalibration(maximumApex6.options, "apex6", boostError));
     assert(maximumApex6.options.vibrationStrengthPercent == 200);
     assert(!parse({"--controller-calibration", "apex6:100:201:0:1:0:100:100"}).succeeded);
+    assert(!parse({"--controller-calibration", "apex6:201:100:0:1:0:100:100"}).succeeded);
     assert(!parse({"--controller-calibration", "apex5:100:201:12:1:0:100:100"}).succeeded);
 
     const auto calibrated = parse({
         "--controller-calibration", "apex4:35:60:24:0:0:175:225",
         "--controller-calibration", "apex5:45:70:12:1:1:100:100",
-        "--controller-calibration", "apex6:80:90:0:1:0:100:100",
+        "--controller-calibration", "apex6:200:200:0:1:0:100:100",
         "--apex-profile", "3"});
     assert(calibrated.succeeded);
     for (const auto model : {"apex4", "apex5", "apex6"}) {
@@ -354,7 +446,7 @@ int main() {
             // Seven fields keep the default brightness limit.
             assert(options.lightbarBrightnessPercent == 100);
         } else {
-            assert(options.triggerStrengthPercent == 80 && options.vibrationStrengthPercent == 90);
+            assert(options.triggerStrengthPercent == 200 && options.vibrationStrengthPercent == 200);
             assert(options.routeRumble && !options.syncLightbar && options.hapticThresholdPercent == 0);
             assert(options.apexProfileSlot == 2 && options.apex4GyroStrengthPercent == 100);
         }

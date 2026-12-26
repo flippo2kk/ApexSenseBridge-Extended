@@ -9,9 +9,12 @@ into grip vibration. APEX 6 Pro uses its four voice-coil actuators for native
 haptic audio and translated trigger feedback.
 
 **1.2.0 accepts the new APEX 6 Pro editions** (DeviceType `0x99`, such as the
-Zenless Zone Zero edition), **lets the APEX 6 Pro vibrate up to 200 %** behind a
-warning, **lowers the input latency**, fixes several APEX 6 Pro problems, and
-adds a privacy policy to the installer. See [What's new in 1.2.0](#whats-new-in-120).
+Zenless Zone Zero edition), **lets the APEX 6 Pro grips and triggers go up to 200 %** behind a
+warning, **lowers the input latency**, fixes several APEX 6 Pro problems, **keeps
+the APEX 6 Pro's virtual DualSense through a controller power cycle**, fixes the
+APEX 5 gyro axes, maps the APEX 4 rear buttons, cuts the Tray's memory use and adds
+a privacy policy to the installer. Some of these changes are **not yet checked
+on real hardware or in a game**; each one says so. See [What's new in 1.2.0](#whats-new-in-120).
 
 **1.1.0 was a major update**, even though the version number only moved from
 1.0 to 1.1. **Trigger effects have been reworked on the APEX 6 Pro and the
@@ -80,10 +83,26 @@ content instead of being folded down. See
 ### APEX 6 Pro
 
 - **🆕 New editions accepted.** Controllers that report DeviceType `0x99` (the Zenless Zone Zero edition) were refused with "unsupported APEX 6 DeviceType" and never bridged ([#124](https://github.com/ReynArts/ApexSenseBridge/issues/124), [#125](https://github.com/ReynArts/ApexSenseBridge/issues/125), [#126](https://github.com/ReynArts/ApexSenseBridge/issues/126)). They now take the same path as the other APEX 6 Pro, with their own gyroscope axes. Contributed by Cormor ([#113](https://github.com/ReynArts/ApexSenseBridge/pull/113)); **not checked on a real `0x99` controller by the maintainer**. If your edition is still refused, open an issue with the logs.
-- **🔊 Vibration up to 200 %.** The vibration slider goes beyond 100 %, behind a Continue / Cancel warning each time you cross 100 %. See [Controller Feel & Per-Model Settings](#controller-feel--per-model-settings).
-- **🐞 Fixes.** RGB sync no longer stops the bridge ([#87](https://github.com/ReynArts/ApexSenseBridge/issues/87)); the motors no longer buzz while the bridge is idle; a bow shot's trigger vibration stops even when the game repeats "off" ([#90](https://github.com/ReynArts/ApexSenseBridge/issues/90)); LT and RT work in the Xbox Full Screen Experience; on firmware 9.0.7.6 a one-trigger effect no longer plays on both triggers.
+- **🔊 Vibration and triggers up to 200 %** ([#98](https://github.com/ReynArts/ApexSenseBridge/issues/98)). The vibration and trigger strength sliders go beyond 100 %, behind a Continue / Cancel warning each time you cross 100 %. See [Controller Feel & Per-Model Settings](#controller-feel--per-model-settings).
+- **🐞 Fixes.** RGB sync no longer stops the bridge ([#87](https://github.com/ReynArts/ApexSenseBridge/issues/87)); the motors no longer buzz while the bridge is idle; a bow shot's trigger vibration stops even when the game repeats "off" ([#90](https://github.com/ReynArts/ApexSenseBridge/issues/90)); LT and RT work in the Xbox Full Screen Experience; on firmware 9.0.7.6 a one-trigger effect no longer plays on both triggers (checked in a game).
+- **🔁 The virtual DualSense survives a controller power cycle.** Switching the APEX 6 Pro off and on no longer stops the bridge: it reattaches like the APEX 4 and APEX 5. Based on a patch by leef627 ([#112](https://github.com/ReynArts/ApexSenseBridge/pull/112)). Checked on an APEX 6 Pro. See [Disconnection Recovery](#disconnection-recovery).
+- **🧭 Gyro aiming uses the right axes on recent firmware** ([#97](https://github.com/ReynArts/ApexSenseBridge/issues/97)). From firmware 9.0.7.6 on, the bridge follows the controller's new axis order. Also from leef627's patch, measured on two controllers with firmware 9.0.8.6.
+- **🎯 Slow trigger vibrations follow the game's zones.** A vibration at 30 Hz or less now pulses only in the zones the game set, each with its own strength, instead of from the first zone to the end of the pull. Based on a patch by TomHuynhSG ([#99](https://github.com/ReynArts/ApexSenseBridge/pull/99)). Checked on an APEX 6 Pro with a test effect, not yet in a game.
+
+- **🎵 No more manual Quadraphonic setup.** Games that send haptics through the DualSense's audio channels, such as Zenless Zone Zero, now work without opening the Windows sound settings: the bridge configures the virtual DualSense itself, and only that device. By Cormor ([#114](https://github.com/ReynArts/ApexSenseBridge/pull/114)).
+- **👆 Free touchpad with a stick** ([#101](https://github.com/ReynArts/ApexSenseBridge/issues/101)). Hold FN (or another button you choose) and move the right stick to touch the DualSense touchpad anywhere; press the stick to click it. Off by default. Based on work by flippo2kk ([#129](https://github.com/ReynArts/ApexSenseBridge/pull/129)). Checked with FN on an APEX 6 Pro with firmware 9.0.8.6; **not yet checked in a game or on older firmware.** See [Touchpad With a Stick](#touchpad-with-a-stick-apex-6-pro).
+
+### APEX 5 and APEX 4
+
+- **🧭 APEX 5 gyro aiming no longer behaves like a steering wheel** ([#121](https://github.com/ReynArts/ApexSenseBridge/issues/121)). The gyroscope and accelerometer are now sent in the DualSense axes; `test-gyro` also uses them for every model, which fixes the APEX 4 horizon in the Tray. The axes match raw captures from an APEX 5; **not yet checked in a game**; if aiming feels worse than in 1.1.0, please tell us.
+- **🔘 APEX 4 rear buttons M1–M4 in DInput mode** ([#109](https://github.com/ReynArts/ApexSenseBridge/issues/109)). They are decoded and can be mapped with `bridge-triggers --rear-map M1=R1,M2=L1,M3=R3,M4=L3`. Off by default, no Tray setting yet. **Not yet checked on an APEX 4.** See [Touchpad Shortcuts](#touchpad-shortcuts).
+- **A clearer log on APEX 5** when the controller comes back without its LT/RT stream ([#116](https://github.com/ReynArts/ApexSenseBridge/issues/116)); diagnostic only.
 
 ### All controllers
+
+- **🔈 DualSense speaker and microphone routing** ([#101](https://github.com/ReynArts/ApexSenseBridge/issues/101)). Sounds a game sends to the DualSense speaker (a gun reload in Returnal, for example) can be played on any Windows audio device, and a microphone of your choice can feed the DualSense microphone. Off by default. Based on work by flippo2kk ([#129](https://github.com/ReynArts/ApexSenseBridge/pull/129)). The speaker was checked with a test sound; **neither is checked in a game yet, and the microphone has not been checked at all.** See [Audio Routing](#audio-routing).
+- **🧠 The Tray uses far less memory and the game list stays in place.** Covers are decoded smaller, cached and loaded only when visible, and closing the dashboard frees its window (about 460 MB down to 93 MB in an offscreen test with 226 games, related to [#84](https://github.com/ReynArts/ApexSenseBridge/issues/84)). The list only scrolls when the selected row is out of view. By draviken ([#122](https://github.com/ReynArts/ApexSenseBridge/pull/122), [#123](https://github.com/ReynArts/ApexSenseBridge/pull/123)); not yet checked by hand in the Tray.
+- **🛡️ Isolation errors say what failed** ([#91](https://github.com/ReynArts/ApexSenseBridge/issues/91), based on a patch by Cormor in [#115](https://github.com/ReynArts/ApexSenseBridge/pull/115)). A Flydigi Space Station virtual gamepad (GeniTech) that is not started is ignored, a started one is named, and HidHide's class filters are checked before the controller is hidden. Checked with unit tests only.
 
 - **⚡ Lower input latency.** The virtual-controller backend is now VIIPER v0.9.0: a new controller state reaches Windows as soon as the bridge sends it, instead of waiting for the next 1 ms tick.
 - **🎚️ Change settings during a game.** Trigger strength, vibration strength, grip mute and the touchpad profile apply at once from the Tray sliders. A first version of an [Xbox Game Bar widget](#3-xbox-game-bar-widget-optional) does the same with the controller alone.
@@ -93,7 +112,8 @@ content instead of being folded down. See
 ### Good to know when upgrading
 
 - **Releases are still signed with a self-signed certificate** until the SignPath Foundation certificate is issued. Windows does not trust it, so SmartScreen may warn on first launch; verify the download against `SHA256SUMS.txt`.
-- **Not in 1.2.0:** DualSense speaker and microphone routing to a Windows audio device, and free-form touchpad input, are planned (see the [roadmap](ROADMAP.md)).
+- **APEX 5:** the gyroscope and accelerometer axes changed (see above). Games should now read your aim correctly; if they do not, tell us with `test-gyro` output.
+- **APEX 4:** `--rear-map` is off by default, so nothing changes until you pass it.
 
 ---
 
@@ -112,53 +132,11 @@ Native game haptics now reach the grip voice coils at the full 2000 samples per 
 - **APEX 5:** the bridge follows DualSense per-zone force curves and rhythms (graded or gapped profiles, Galloping, Machine) instead of one constant resistance, and the Bow effect releases at its end zone. On by default; the **Trigger effect emulation** switch turns it off.
 - **APEX 4:** trigger behaviour is unchanged in 1.1.0.
 
-### Trigger Effect Studio (APEX 6 Pro)
-
-The Tray can record the actual trigger effects a game sends and turn them into
-per-game, editable trigger profiles. Open **Студия эффекта триггера** from a
-game's **Параметры** page in the game list.
-
-- **Record from the game.** **Записать телеметрию** starts the bridge if needed;
-  reproduce the action in the game and stop. Only trigger effects on the
-  trigger(s) physically pressed during the recording are listed, with the game
-  process, effect ID bytes, type, zone range and strength. The history contains
-  only recorded effects; saved triggers live in **Игры и триггеры**.
-- **Every recorded type is editable and keeps its type.** Feedback uses a
-  vibration band plus up to eight click effects (twelve presets); Weapon is a
-  list of shots at trigger positions with strength and character; Bow keeps its
-  draw from start to end and release snap; Vibration and Rhythm keep their
-  native vibration or pulse train, with editable range, strength level and
-  frequency taken from the recording. Moving the start or end by a percent
-  shifts the band/range instead of changing the effect's character.
-- **Preview faithfully.** **Воспроизвести на контроллере** plays the raw recorded
-  bytes while nothing is edited, and the edited custom effect after an edit or
-  with a saved profile. Playing stops an active bridge; **Стоп** leaves it off.
-- **Timeline, tracks and multi-track playback.** **Редактировать все записанные
-  эффекты** opens the recording timeline in order with each effect's checkbox
-  and its own timeline track on the right. Check several effects and press
-  **Воспроизвести выбранные** to mix them as separate tracks (each keeps its
-  type, range, strength and frequency); **Сохранить все изменения** saves
-  profiles for every recorded effect of the game.
-- **Per-game profiles and import/export.** Profiles are matched by game,
-  trigger side, effect mode and raw effect ID (or to both triggers of the game
-  with **Применять к обоим триггерам**), and apply after the bridge restarts.
-  **Восстановить эффекты триггера** removes the game's profiles and returns the
-  original game effects. In **Игры и триггеры**, **Экспорт игры / Экспорт всех**
-  save a `.ini` config for the selected game or all games; **Импорт в игру /
-  Импорт всех** load such a config into the selected game or into the games
-  named in the file (affected games are replaced as a whole).
-
-The engine options behind the studio are `--trigger-log`,
-`--trigger-profiles`, `--trigger-game`, `--bytes`, `--trigger-profile` and
-`--mix-profiles`.
-
 ### APEX 6 Pro
 
 - **💡 Lightbar sync** is now available on the APEX 6 Pro and the onboard profile selector is unlocked.
-- **🔌 Active onboard profile on the Flydigi Charging Dock 2 Pro.** A connected CD2 dock (USB `37D7:6001`) shows the active APEX 5 / APEX 6 Pro onboard profile (1–4) as one large cyan-to-blue LED digit. A hidden helper updates it within about a second while no bridge is running; during a bridge session the engine follows profile changes within a few seconds, including temporary per-game slots. Turn it off in **Параметры → Зарядная док-станция → Показывать активный профиль на зарядной док-станции** (on by default). The dock is driven over its vendor HID interface and can be used while Space Station is open; choosing another dock lighting effect in Space Station replaces the digit until the next profile change, bridge start or Tray restart. See [Charging dock profile digit](#charging-dock-profile-digit-flydigi-charging-dock-2-pro).
 - **🎯 Weapon snaps that no longer get cut.** Games set and clear a trigger effect about sixteen times a second; a clear used to cut a snap in progress and the trigger position was forgotten, so many presses never crossed the break point. A clear no longer cuts a snap, and the position memory survives a new effect.
 - **🧭 Gyroscope and accelerometer.** A bridge session now forwards the motion sensors to the virtual DualSense. The session switches on the controller's raw-data routing when it starts, waits up to 1.5 s for the first motion report and restores the routing when it ends; if no report arrives, it starts without motion and prints a warning. `test-gyro` works on the APEX 6 Pro.
-- **🖐️ Touchpad from the sticks (APEX 6 / 6 Pro).** Choose one or several modifier buttons (**LM**, **RM**, **M1–M4**, **FN** quick profile switch, **TURBO**; all are selected by default), hold a selected button and move the left or right stick to drive a virtual DualSense touchpad contact. Pressing the stick (L3/R3) while holding a selected button also presses the touchpad. **По центру** (default) gives each stick its own full-pad contact starting at the middle (left stick = touch 1, right stick = touch 2) and both sticks can be used simultaneously; **По сторонам** gives the left stick the left half and the right stick the right half (two independent contacts). While the touchpad is active, the same stick is hidden from the game: its axes are centred and L3/R3 are not reported, so the camera does not move and a stick press only clicks the touchpad. Configure in **Параметры → Тачпад стиками (APEX 6)** or with `--touchpad-stick-mode off|center|split` and `--touchpad-stick-buttons LIST|all|none`. The gamepad test window draws the live contacts and X/Y coordinates and lights up the touchpad artwork itself while it is pressed. Holding a modifier alone does not touch the pad.
 - **🔋 Real battery level and charge state** reach the virtual DualSense instead of a fixed 100 %, refreshed every 15 seconds with self-timing safeguards. A controller that reports nothing keeps showing 100 %.
 - **🗂️ Onboard profile slots 1–4** (`bridge-triggers --apex-profile`, `test-profile-switch`). The original slot is restored and verified when the session ends, and after a crash by the watchdog. `test-profile-switch` compares the slot checksums before and after and fails if they changed.
 - **🎯 Trigger effects translated into vibration by meaning.** The APEX 6 Pro triggers only vibrate, so each DualSense effect becomes a vibration that follows what the effect means instead of a flat buzz: one burst when the trigger crosses the break point for weapon effects, a draw that builds up to a release burst for Bow, smooth transitions between zones for progressive resistance and vibration, and a rhythm for Machine and Galloping. They are tuned by feel, not calibrated against a real DualSense, and they reproduce vibration rather than mechanical resistance.
@@ -189,7 +167,7 @@ The engine options behind the studio are `--trigger-log`,
 - **APEX 6 Pro:** the 2 kHz haptics mode is on by default. Turn it off with the **2 kHz grip haptics** switch in the Tray settings, or pass `--apex6-rate 1000`, if you prefer the previous 1 kHz stream.
 - **APEX 4:** `ASB_APEX4_RUMBLE_MS=25` restores the previous rumble spacing without rebuilding.
 - **Known limitation (APEX 6 Pro):** the firmware drives both triggers from a single signal, so when a game plays two different effects on the two triggers at the same time, the bridge plays the sum of both effects on both triggers (each trigger feels a blend). One effect on one trigger, or the same effect on both, is unaffected. A better solution is on the [roadmap](ROADMAP.md).
-- **Not covered yet:** the APEX 6 Pro does not ride out a power cycle (the bridge stops and the voluntary recovery applies). See the [roadmap](ROADMAP.md).
+- **Not covered in 1.1.0:** the APEX 6 Pro did not ride out a power cycle (the bridge stopped and the voluntary recovery applied); 1.2.0 adds it, see [What's New in 1.2.0](#whats-new-in-120).
 
 ---
 
@@ -235,9 +213,6 @@ the 2 kHz mode was on and attach the logs.
 - **🎯 APEX 6 Pro Native Voice-Coil Haptics:** Full support for the APEX 6 Pro and official Phantom Blade Zero `0x98` variant. Features synchronized 1 kHz trigger carrier clocks, native Bow effect `0x22`, preserved quiet native PCM, experimental companding gain (`--apex6-haptic-gain 100..200`), and an opt-in 2 kHz grip stream (`--apex6-rate 2000` or the Tray switch).
 - **🧭 APEX 4 Native Gyroscope Decoding:** Direct 16-bit hardware gyro parsing with customizable sensitivity (25–400%) and independent yaw correction slider.
 - **🛡️ Intelligent HidHide Diagnostics:** Diagnoses access conflicts when DSX, DS4Windows, or BetterJoy hold the HidHide driver open and explicitly lists conflicting processes.
-- **🛡️ Pre-existing HidHide configuration is taken over safely:** if cloaking is already enabled (for example a manual setup in HidHide Client) or inverse mode is active, the bridge snapshots that configuration, uses its own isolation for the session and restores the original active/inverse state and lists on stop, rollback, watchdog recovery or the next start after a crash or reboot. A manual cloak that hides the physical controller is preserved after the session, so turn cloaking off or unhide the controller in HidHide Client if the physical APEX should work outside bridge sessions.
-- **🌐 Space Station web app during a bridge:** WebHID-capable browsers (Firefox, Edge, Chrome, Brave, Opera, Vivaldi, Chromium, LibreWolf, Waterfox, Floorp and standard installs including Yandex Browser) are added to HidHide's temporary whitelist for the session, so the Flydigi Space Station web app still sees the controller while the bridge hides it from games. Refresh the page after starting the bridge; the whitelist is restored on stop. A reboot or logoff with the bridge active now stops the bridge synchronously so HidHide and the temporary APEX profile are restored before Windows shuts down. Details: [Space Station web app cannot see the controller during a bridge](#space-station-web-app-cannot-see-the-controller-during-a-bridge) and [XInput Code 28 after rebooting with the bridge active](#xinput-device-shows-a-problem-code-code-28-after-rebooting-with-the-bridge-active).
-- **🔌 Charging-dock profile digit:** the active APEX 5 / APEX 6 Pro onboard profile (1–4) is drawn as one large LED digit on a Flydigi Charging Dock 2 Pro, both outside and inside bridge sessions; the toggle is in **Параметры → Зарядная док-станция**.
 - **🕹️ Death Stranding 2 Touchpad Remapping:** Dedicated profile mapping `View/Back` to right-touchpad click (Likes, Communication) and `LB + Menu` to left-touchpad click (Photo Mode).
 - **🛡️ Guided Disconnection Recovery & Zombie Reaper:** Automatic bridge recovery guidance on controller disconnect or sleep, plus automatic orphan child process termination on startup timeout.
 - **🏎️ Built-In libVIIPER v0.9.0 Backend & Kernel USBip 0.9.8.0:** Attestation-signed Microsoft kernel driver with loopback-only communication and measured sub-2 ms report forwarding.
@@ -251,11 +226,11 @@ See the [changelog](CHANGELOG.md) for the development history and the
 
 | Controller | Connection Modes | Hardware Verification Status | Special Features |
 |---|---|---|---|
-| **Flydigi APEX 6 Pro** | 2.4 GHz Dongle / Wired USB | ✅ Verified in Hardware (Standard & PBZ `0x98`), including the 1.1.0 additions | Four voice-coil actuators, native DualSense PCM haptics & companding gain, trigger effects translated into vibration by meaning, 12 weapon presets, gyroscope & accelerometer, battery level, onboard profile slots 1–4 |
+| **Flydigi APEX 6 Pro** | 2.4 GHz Dongle / Wired USB | ✅ Verified in Hardware (Standard & PBZ `0x98`), including the 1.1.0 additions | Four voice-coil actuators, native DualSense PCM haptics & companding gain, trigger effects translated into vibration by meaning, 12 weapon presets, gyroscope & accelerometer, battery level, onboard profile slots 1–4, survives a controller power cycle (1.2.0) |
 | **Flydigi APEX 5** | 2.4 GHz Dongle / Wired USB | ✅ Fully Verified in Hardware & Gameplay | Full FORCEADAPT Trigger Resistance with per-zone & rhythmic emulation, Audio Haptics, 0–200% Grip Rumble Gain, Onboard Profiles 1–4 switching, survives a controller power cycle |
-| **Flydigi APEX 4** | 2.4 GHz Dongle / Wired USB (DInput) | ✅ Fully Verified in Hardware & Gameplay | Direct 16-bit Native Gyroscope with 25–400% sensitivity & yaw correction, FORCEADAPT Resistance, 0–200% Grip Rumble Gain, 32-byte/64-byte interface auto-detection |
+| **Flydigi APEX 4** | 2.4 GHz Dongle / Wired USB (DInput) | ✅ Fully Verified in Hardware & Gameplay | Direct 16-bit Native Gyroscope with 25–400% sensitivity & yaw correction, FORCEADAPT Resistance, 0–200% Grip Rumble Gain, 32-byte/64-byte interface auto-detection, rear buttons M1–M4 with `--rear-map` (1.2.0, not yet checked) |
 
-The APEX 6 Pro does not yet ride out a controller power cycle.
+Since 1.2.0 the APEX 6 Pro also keeps its virtual DualSense through a controller power cycle; that has not been checked on a real controller yet.
 
 ---
 
@@ -294,14 +269,13 @@ APEX Controller ──► Native XInput ──► Game (ApexSenseBridge is compl
 
 Supported DualSense Game:
 APEX Controller ──► ApexSenseBridge (C++20 Engine) ──► Virtual DualSense ──► Game
-                      └── HidHide isolates every physical Apex HID interface
+                      └── HidHide isolates physical gamepad
                           (Space Station M/K macros remain whitelisted)
 ```
 
 - **Zero In-Game Injection:** No process injection, DLL hijacking, or memory tampering. All translation operates strictly via OS-level HID/controller interfaces and standard Windows APIs.
 - **Sub-2 ms Latency:** Measured 0.67–1.54 ms p99 report forwarding on the validated APEX 5 setup at ~800–900 Hz. This measures bridge forwarding, not total input-to-display latency.
 - **Fail-Closed Isolation:** If physical controller isolation cannot be guaranteed, the session halts safely to prevent confusing dual-input states.
-- **Single-controller handoff:** When the bridge starts in **Force continuous activation** after a game or Steam already opened the physical controller, HidHide hides all of its HID collections and an elevated helper reconnects the controller's USB port. Steam drops the old physical controller cleanly and opens the virtual DualSense as controller 0; the bridge waits for the physical pad to return under isolation before creating the virtual controller, so feedback and vibration start cleanly. When the bridge stops, HidHide is restored first. For a manual bridge the engine leaves the shutdown USB reconnect to the Tray: once the game is foreground and has settled, the Tray runs the elevated `reconnect-physical-controller` helper once so the running game receives a single clean physical-controller arrival. The Tray does not minimize the game. Once the game window is foreground after a manual bridge start, it replays a window-size minimize/restore message pair and briefly pulses focus through an off-screen transparent helper window (the game is held topmost during the pulse so a fullscreen or borderless game does not reveal windows behind it), then returns focus to the game; this rebinds DualSense haptic audio without a visible minimize or window switch. The helper asks for administrator approval at start and once for the Tray's deferred stop reconnect, unless the Tray is already elevated.
 
 ---
 
@@ -362,7 +336,7 @@ automatic Playnite registration, Start-menu shortcuts and Windows uninstallation
 4. If the game only detects controllers at startup, close it, enable **Force continuous activation**, wait for **Bridge active**, then launch it again. Turn continuous activation off when finished.
 
 > [!TIP]
-> **Steam shows two controllers or double inputs?** Steam or the game may have opened the physical controller before the bridge hid it. In **Force continuous activation** the bridge reconnects the physical USB port before creating the virtual DualSense and again when stopping, so a running game switches to the virtual controller and back to the physical pad after a short reconnect. For a manual bridge, vibration is initialized without a visible minimize: once the game is foreground after starting the bridge, the Tray replays a window-size transition and a brief masked focus pulse; after stopping it performs one reconnect when the game returns to the foreground. A fullscreen game stays above other windows during the pulse. Keep Steam Input disabled for the game. If the game still keeps the old Xbox layout, exit Steam completely, start **Force continuous activation**, wait for **Bridge ready**, then reopen Steam. See [Troubleshooting](TROUBLESHOOTING.md#issue-e-steam-shows-both-the-physical-controller-and-the-virtual-dualsense).
+> **Steam shows two controllers or double inputs?** Steam may have opened the physical controller before the bridge hid it. Exit Steam completely, start the bridge (for example with **Force continuous activation**) and wait for **Bridge ready**, then reopen Steam and keep Steam Input disabled for the game. See [Troubleshooting](TROUBLESHOOTING.md#issue-e-steam-shows-both-the-physical-controller-and-the-virtual-dualsense).
 
 `ApexSenseBridge.exe` is the engine and CLI diagnostic tool. Opening it without
 a command also opens the Tray app.
@@ -423,7 +397,7 @@ Its manual session can be stopped from the home toggle or tray.
 
 The home page shows session phase, owner (Tray or Playnite), game, controller,
 profile and refusal/stop reason. Per-model controller-feel settings live in Tray
-preferences: trigger strength (0–100%), grip vibration strength (0–200%) and
+preferences: trigger strength (0–100%, up to 200% on the APEX 6 Pro), grip vibration strength (0–200%) and
 audio-haptic threshold (0–95%). They apply on
 the next Tray session, except trigger and vibration strength, which also apply at once to a running Tray session; 100% preserves original strength and 0% mutes the effect.
 Standard rumble is not gated by the audio threshold.
@@ -436,13 +410,14 @@ without the Tray's per-model profile, the engine still caps an APEX 6 identity
 at 100%.
 On the APEX 6 Pro the same slider also reaches 200%, but only after you accept a
 warning: each time you move it from 100% or less to above 100%, the Tray asks
-you to Continue or Cancel. Above 100% the bridge applies a linear digital gain
-to the grip signal and clips it at the protocol's ±127 limit, so high levels add
-energy and distortion rather than a cleaner, stronger sensation. Intensities
+you to Continue or Cancel. Above 100% the bridge amplifies the grip signal and eases it
+into the protocol's ±127 limit with a soft knee, so weak and medium effects get
+stronger while the strongest ones, already near the limit, barely change. Intensities
 that are too high can, over time, wear out the motors or reduce the precision of
 the vibrations: start with a modest increase and stop if the grips get hot or
-noisy. Triggers stay capped at 100%, and the Game Bar widget stays at 100% for
-the APEX 6 Pro.
+noisy. The trigger strength slider works the same way on the APEX 6 Pro, up to 200%
+behind the same warning: weak and medium effects get stronger, while the strongest
+shots do not change. The Game Bar widget stays at 100% for the APEX 6 Pro.
 Connect a single supported controller and wait for its verified identity before
 editing hardware settings. Controls lock on disconnect, failed identification
 or ambiguous detection. APEX 4, APEX 5 and APEX 6 profiles are saved separately
@@ -470,9 +445,12 @@ audio endpoints:
 
 - **Speaker audio routing** captures the virtual DualSense speaker with Windows
   WASAPI loopback and plays it on a selected playback device (or the Windows
-  default at session start). Gain runs from 0 to 2x; 0 mutes the route. The game
-  must send audio to the DualSense speaker/headphone endpoint for this route to
-  carry sound; the normal game output device is not redirected.
+  default at session start). Gain runs from 0 to 2x (1x by default); 0 mutes the
+  route. The bridge adds about 30 ms of buffering. The game must send audio to
+  the DualSense speaker for this route to carry sound; the normal game output is
+  not redirected. It also helps when you choose the DualSense as the output
+  device of a game to get its haptics: you then hear that sound on the selected
+  device.
 - **Microphone routing** sends a selected recording device (or the Windows
   default at session start) to the virtual DualSense microphone. The real
   microphone is opened only while an application is capturing from the virtual
@@ -487,57 +465,27 @@ audio endpoints:
   `--microphone-device <endpoint id>`. `ApexSenseBridge.exe audio-devices --json`
   lists usable playback and recording endpoints.
 
-### Charging Dock Profile Digit (Flydigi Charging Dock 2 Pro)
+### Touchpad With a Stick (APEX 6 Pro)
 
-With a Flydigi Charging Dock 2 Pro connected (USB `37D7:6001`), the dock's 162
-LEDs show the active APEX 5 / APEX 6 Pro onboard profile (slot 1–4) as one
-large cyan-to-blue digit on a dark background. The setting is
-**Параметры → Зарядная док-станция → Показывать активный профиль на зарядной
-док-станции**; it is enabled by default, saved in `tray_settings.json` and
-hidden when the detected controller has no profile slots (APEX 4 or no
-controller). No setup is needed beyond a working dock and controller; the
-bridge writes one custom lighting frame (brightness 60) over the dock's vendor
-HID interface and does not require Space Station or the Flydigi service to be
-closed.
+Hold a button and move a stick to touch the virtual DualSense touchpad anywhere,
+in any game, without a per-game profile. Press the stick to click the touchpad.
 
-Outside a bridge session, a hidden `ApexSenseBridge.exe dock-profile-sync`
-helper started by the Tray polls the active profile about once a second and
-updates the digit. **On APEX 5, while the Flydigi Space Station 4 desktop app is
-running**, the helper does not query the controller periodically, because Space
-Station's service reflects every `0xA1` profile-status reply in its UI and the
-page keeps showing its loading spinner. Instead it watches
-`C:\Program Files\Flydigi Space Station\Logs\service_log_*.txt` for
-`ApplyOnboardConfig` entries and takes the applied `cfgId` for the digit; an
-apply without `cfgId` or the initial helper start triggers one read, and a
-10 s fallback read is used only when the log cannot be found. With the web
-Space Station in a browser, or when profiles are switched on the controller
-itself, the normal 1 s polling applies. On **APEX 6 Pro** the helper keeps the
-normal 1 s polling even when Space Station 4 is open: APEX 6 profile replies do
-not make the service refresh the page (measured 0 % spinner) and its slot
-switches are not written to the `ApplyOnboardConfig` log. This keeps the Space
-Station desktop page stable on APEX 5 while still following profile changes
-made in it (hardware profile switches with the APEX 5 desktop app open update
-when the app closes or the helper is restarted).
-
-During a bridge session the helper releases the controller and the engine
-polls the active profile every 4 s, including a temporary per-game APEX slot
-and the restored slot at the end. The helper also pauses briefly while Tray
-runs an identity probe or another diagnostic command uses the controller, so
-those commands keep working. A dock that is unplugged and replugged gets the
-digit again when it returns.
-
-If you choose another lighting effect or custom material for the dock in
-Flydigi Space Station, Space Station replaces the digit; the next profile
-change, bridge start or Tray restart brings the digit back. Toggle the setting
-off and on to redraw it immediately. The helper writes
-`%LOCALAPPDATA%\ApexSenseBridge\logs\dock_profile.log` (`Space Station desktop
-detected; watching its service log...` confirms the event-driven mode);
-engine-side updates also appear in `tray_bridge.log` as `dock_profile:
-bridge: ...`.
+- Tray settings, controller section: **Touchpad with a stick** chooses *Off*
+  (default), *Right stick*, *Both sticks* or *One half per stick*, and **Button to
+  hold** chooses FN (default), LM, RM, M1–M4 or TURBO.
+- With *Right stick*, the left stick keeps moving your character. While the button
+  is held, the sticks used for the touchpad and their clicks are hidden from the
+  game, so avoid a rear button you already use in Space Station.
+- It takes effect on the next bridge session. Command line:
+  `--touchpad-stick-mode off|right|center|split` and
+  `--touchpad-stick-buttons FN,LM,...`.
+- It needs the controller's vendor stream, so it is available on the APEX 6 Pro
+  only.
 
 ### Disconnection Recovery
 
-**Switching the controller off and on.** On an APEX 4 or APEX 5, turning the
+**Switching the controller off and on.** On an APEX 4, an APEX 5 or, since 1.2.0,
+an APEX 6 Pro, turning the
 controller off, letting it fall asleep or unplugging it during a session does
 not end the session. The virtual DualSense stays connected with neutral input,
 so the game never sees a controller disappear, does not need to be restarted
@@ -547,9 +495,12 @@ controller, then re-checks it, hides it again if Windows gave it new device
 identifiers (another USB port, cable instead of receiver), restores the profile
 and input routing the session needs, and replays the game's last trigger effect
 and RGB colour. Rumble is deliberately not replayed. The Tray shows
-"Waiting for controller" meanwhile. If the controller does not return in time,
-is lost more than six times within 10 minutes, or is an APEX 6 Pro, the bridge
-stops as before and the voluntary recovery below applies.
+"Waiting for controller" meanwhile. On the APEX 6 Pro the controller counts as
+disconnected after three seconds without a report from its vendor stream, its
+onboard slot and motion stream are restored, and a trigger effect that was playing
+comes back with the game's next trigger command. If the controller does not return
+in time or is lost more than six times within 10 minutes, the bridge stops as
+before and the voluntary recovery below applies.
 
 After a confirmed runtime disconnection that the bridge cannot ride out, Tray pauses automatic activation for
 the interrupted session. The home page offers a voluntary **Resume bridge**
@@ -591,75 +542,16 @@ the Xbox `LB + Menu` shortcut is corroborated by
 Rear buttons M1–M4 are not independent controls in a standard DualSense input
 report. Assign them in Flydigi Space Station to a standard controller button
 (forwarded to the game like any other button) or to a keyboard/mouse input
-(produced by Space Station itself, which must then be running).
+(produced by Space Station itself, which must then be running). The exception is
+the **APEX 4 in DInput mode** (1.2.0), which reports M1–M4 only as raw bits:
+`bridge-triggers --rear-map M1=R1,M2=L1,M3=R3,M4=L3` maps each of them to a
+DualSense button, a D-pad direction or a full L2/R2. It is off by default, there is
+no Tray setting yet and it has not been checked on an APEX 4.
 ApexSenseBridge keeps the verified mapping service authorized through HidHide
 during an active session. A game, emulator or PC port that reads only the
 DualSense ignores keyboard/mouse mappings, so use a gamepad-button mapping
 there. A step-by-step check is in
 [Troubleshooting](TROUBLESHOOTING.md#rear-buttons-m1m4-do-nothing-in-an-emulator-or-pc-port).
-
-### Touchpad from the Sticks (APEX 6 / 6 Pro)
-
-The APEX 6 raw operator report carries the six expansion buttons and the
-**FN** / **TURBO** keys, which the ordinary mapped HID collection does not
-expose separately. ApexSenseBridge can use them as a temporary touchpad:
-
-- Hold a selected button and move the left or right stick. A contact starts at
-  its anchor when the stick leaves the deadzone, follows the stick across the
-  panel, and lifts when the stick returns to centre or the button is released.
-  Holding the button without moving a stick does not produce a touch — so
-  ordinary profile switching or TURBO usage does not tap the touchpad.
-- **Кнопки активации:** in the same settings card, choose **one or several**
-  buttons from **LM, RM, M1, M2, M3, M4, FN, TURBO** with the toggle chips.
-  All eight are selected by default; at least one stays selected while the
-  mode is not **Выкл**. Click a chip again to exclude that button. The
-  equivalent CLI option is
-  `--touchpad-stick-buttons M1,M2,M3,M4,LM,RM,FN,TURBO` (any subset, or
-  `all` / `none`).
-- **Нажатие тачпада:** while holding a selected button, press a stick
-  (**L3** or **R3**). The virtual DualSense receives a touchpad click
-  (`TouchpadClick`) for as long as the stick is pressed. If the stick is
-  centred, a contact is placed at the anchor (centre; in **По сторонам** L3
-  belongs to the left contact and R3 to the right); if the stick is already
-  deflected, the click happens at the current contact. While the modifier is
-  held, the normal L3/R3 press is not reported to the game (see below). Without
-  a held modifier, pressing a stick never clicks the touchpad.
-- **Без конфликта со стиком:** while a selected button is held and the mode is
-  not **Выкл**, the same sticks belong to the touchpad, so the game receives
-  **centred stick axes** (`lx/ly/rx/ry = 128`) and **no L3/R3**. Moving the
-  stick drives the touchpad without turning the camera, and pressing it clicks
-  the touchpad without triggering a normal stick click. Other buttons (face,
-  shoulders, d-pad, etc.) are still reported normally. Release the modifier —
-  the raw stick axes and L3/R3 return immediately; without a held modifier they
-  behave as usual. The stick visualisation in **Тест геймпада** shows the
-  game-facing view, so the stick pads stay centred while you drive the
-  touchpad.
-- **Режим:** **Параметры → Тачпад стиками (APEX 6)** cycles through
-  **По центру → По сторонам → Выкл** (saved in `tray_settings.json`, applied
-  at the next bridge start). The equivalent CLI option is
-  `--touchpad-stick-mode off|center|split`.
-  - **По центру** (default): two independent touch points, both starting in the
-    middle and able to travel across the whole pad. The left stick drives
-    touch 1 and the right stick drives touch 2; both sticks can be used
-    simultaneously.
-  - **По сторонам**: two independent points. The left stick starts at the left
-    side and stays in the left half; the right stick starts at the right side
-    and stays in the right half. Either stick can be used alone (then only that
-    contact is active); using both gives a two-finger touch.
-  - **Выкл**: the extra buttons no longer affect the touchpad.
-- **Визуальная проверка:** open **Тест геймпада** while the bridge is active.
-  The live DualSense view draws a warm dot for touch 1 and a cyan dot for touch
-  2 on the touchpad artwork, and shows the same X/Y coordinates (0–1920 ×
-  0–943) in the line below the controller. Hold a modifier and move a stick:
-  the dot should start at its anchor (center for both sticks in **По центру**,
-  or the side for **По сторонам**), follow the stick and disappear on release. No dot means the game receives no touchpad contact.
-  Pressing L3/R3 while holding a modifier lights up the touchpad artwork itself
-  (the panel's blue glow) and adds **«нажатие тачпада»** to the readout line;
-  releasing it turns the highlight off. At rest the touchpad stays plain.
-- Only APEX 6 / 6 Pro has this raw expansion-button stream; APEX 4 and APEX 5
-  keep their existing inputs and touchpad gesture profiles. A per-game
-  **touchpad gesture profile** still works independently; while a stick
-  contact is active, its touch fields take precedence for that frame.
 
 ---
 

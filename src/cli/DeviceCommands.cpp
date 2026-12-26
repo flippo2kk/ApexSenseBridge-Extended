@@ -63,7 +63,6 @@ bool parseTestStrength(std::string_view text, unsigned& strength) {
     return false;
 }
 
-
 std::string dpadDescription(std::uint8_t dpad) {
     dpad &= 0x0F;
     if (dpad == 0) return "neutral";
@@ -131,7 +130,7 @@ int runInputStatus(asb::flydigi::Apex5Device& device,
         return 3;
     }
     if (device.identity() && device.identity()->isApex6()) {
-        input->setApex6DeviceType(device.identity()->deviceType());
+        input->setApex6Identity(device.identity()->deviceType(), device.identity()->apex6Firmware().main);
     }
     const std::string warning = error;
 
@@ -609,7 +608,129 @@ int commandIdentify(int argc, char** argv) {
     return 0;
 }
 
+int commandFirmwareInfo(int argc, char** argv) {
+    bool json = false;
+    for (int i = 1; i < argc; ++i) {
+        if (std::string(argv[i]) == "--json") json = true;
+    }
+
+    std::string error;
+    auto device = openSelected(argc, argv, error);
+    if (!device) {
+        if (json) {
+            std::cout << "{\"ok\":false,\"error\":\"device_unavailable\"}\n";
+        } else {
+            std::cerr << "Firmware information failed: " << error << '\n';
+        }
+        return 3;
+    }
+
+    const auto& identity = device->identity();
+    const bool isApex6 = identity->isApex6();
+    const bool isApex5 = identity->isApex5();
+    if (!isApex6 && !isApex5) {
+        if (json) {
+            std::cout << "{\"ok\":false,\"error\":\"unsupported_model\"}\n";
+        } else {
+            std::cerr << "Firmware information is currently available for APEX 5 and APEX 6 Pro only.\n";
+        }
+        return 4;
+    }
+
+    const auto firmware = identity->apex6Firmware();
+    const std::uint16_t mainRaw = isApex6 ? firmware.main : identity->firmwareVersion();
+    const auto hex16 = [](std::uint16_t value) {
+        std::ostringstream text;
+        text << std::hex << std::uppercase << std::setw(4) << std::setfill('0') << value;
+        return text.str();
+    };
+    // Flydigi's firmware versions are four hexadecimal nibbles separated by
+    // dots: 0x9086 is displayed as 9.0.8.6 and 0x7045 as 7.0.4.5 (the main
+    // version shown by Space Station and expected by /pc/Update/firmware).
+    const auto dotted = [](std::uint16_t value) {
+        std::ostringstream text;
+        for (int shift = 12; shift >= 0; shift -= 4) {
+            if (shift != 12) text << '.';
+            text << ((value >> shift) & 0xFU);
+        }
+        return text.str();
+    };
+    const char* model = isApex6 ? "apex6" : "apex5";
+    if (json) {
+        std::cout << "{\"ok\":true,\"model\":\"" << model << "\""
+                  << ",\"deviceType\":" << static_cast<unsigned int>(identity->deviceType())
+                  << ",\"features\":" << static_cast<unsigned int>(identity->features())
+                  << ",\"connection\":\"" << (identity->isWired() ? "wired" : "dongle") << "\""
+                  << ",\"hasBattery\":" << (identity->hasBatteryLevel() ? "true" : "false")
+                  << ",\"batteryLevel\":" << static_cast<unsigned int>(identity->batteryLevel())
+                  << ",\"batteryPercent\":" << static_cast<unsigned int>(identity->batteryPercent())
+                  << ",\"charging\":" << (identity->isCharging() ? "true" : "false")
+                  << ",\"chargingStatus\":" << static_cast<unsigned int>(identity->chargingStatus())
+                  << ",\"firmware\":{"
+                  << "\"main\":" << mainRaw << ",\"mainHex\":\"" << hex16(mainRaw) << "\""
+                  << ",\"mainVersion\":\"" << dotted(mainRaw) << "\""
+                  << ",\"ledVersion\":\"" << (isApex6 ? dotted(firmware.screen) : std::string()) << "\""
+                  << ",\"receiver\":" << static_cast<unsigned int>(isApex6 ? firmware.receiver : 0)
+                  << ",\"receiverHex\":\"" << hex16(isApex6 ? firmware.receiver : 0) << "\""
+                  << ",\"si\":" << static_cast<unsigned int>(isApex6 ? firmware.si : 0)
+                  << ",\"siHex\":\"" << hex16(isApex6 ? firmware.si : 0) << "\""
+                  << ",\"trigger\":" << static_cast<unsigned int>(isApex6 ? firmware.trigger : 0)
+                  << ",\"triggerHex\":\"" << hex16(isApex6 ? firmware.trigger : 0) << "\""
+                  << ",\"screen\":" << static_cast<unsigned int>(isApex6 ? firmware.screen : 0)
+                  << ",\"screenHex\":\"" << hex16(isApex6 ? firmware.screen : 0) << "\""
+                  << ",\"adc\":" << static_cast<unsigned int>(isApex6 ? firmware.adc : 0)
+                  << ",\"adcHex\":\"" << hex16(isApex6 ? firmware.adc : 0) << "\""
+                  << ",\"sstar\":" << static_cast<unsigned int>(isApex6 ? firmware.sstar : 0)
+                  << ",\"sstarHex\":\"" << hex16(isApex6 ? firmware.sstar : 0) << "\""
+                  << "}}\n";
+    } else {
+        std::cout << "Model: " << (isApex6 ? "APEX 6 Pro" : "APEX 5")
+                  << "\nFirmware main=" << dotted(mainRaw) << " (0x" << hex16(mainRaw) << ")";
+        if (isApex6) {
+            std::cout << " led=" << dotted(firmware.screen)
+                      << " receiver=0x" << hex16(firmware.receiver)
+                      << " si=0x" << hex16(firmware.si)
+                      << " trigger=0x" << hex16(firmware.trigger)
+                      << " screen=0x" << hex16(firmware.screen)
+                      << " adc=0x" << hex16(firmware.adc)
+                      << " sstar=0x" << hex16(firmware.sstar);
+        }
+        std::cout << '\n';
+    }
+    return 0;
+}
+
+namespace {
+
+// XInput motor state is separate from the vendor haptic stream. A launcher
+// (for example Steam's vibration test) can leave XInput motors latched; clear
+// both paths when the user asks to stop the vibration.
+void zeroXInputRumbleForClear() noexcept {
+#ifdef _WIN32
+    HMODULE library = LoadLibraryW(L"xinput1_4.dll");
+    if (library == nullptr) library = LoadLibraryW(L"xinput1_3.dll");
+    if (library == nullptr) return;
+    struct Vibration {
+        std::uint16_t left;
+        std::uint16_t right;
+    };
+    using SetState = DWORD(WINAPI*)(DWORD, Vibration*);
+    const auto setState = reinterpret_cast<SetState>(
+        GetProcAddress(library, "XInputSetState"));
+    if (setState != nullptr) {
+        for (DWORD index = 0; index < 4; ++index) {
+            Vibration vibration{};
+            (void)setState(index, &vibration);
+        }
+    }
+    FreeLibrary(library);
+#endif
+}
+
+} // namespace
+
 int commandClear(int argc, char** argv) {
+    zeroXInputRumbleForClear();
     std::string error;
     auto device = openSelected(argc, argv, error);
     if (!device) {
@@ -622,6 +743,7 @@ int commandClear(int argc, char** argv) {
             return 4;
         }
         std::cout << "Apex 6 trigger and grip haptics stopped.\n";
+        zeroXInputRumbleForClear();
         return 0;
     }
     std::string triggerError;
@@ -636,6 +758,7 @@ int commandClear(int argc, char** argv) {
         return 4;
     }
     std::cout << "LT and RT reset to Normal; grip rumble stopped.\n";
+    zeroXInputRumbleForClear();
     return 0;
 }
 
@@ -797,7 +920,7 @@ int runApex6TestTrigger(asb::flydigi::Apex5Device& device,
         std::cout << "Apex 6 trigger test: Normal requested, no effect to play.\n";
         return 0;
     }
-    asb::dualsense::Apex6HapticBridge bridge(device, {}, g_apex6TestRouteGrips, 100, 100, 100, g_apex6TestGripDuck, 100,
+    asb::dualsense::Apex6HapticBridge bridge(device, {}, g_apex6TestRouteGrips, strength, 100, 100, g_apex6TestGripDuck, 100,
                                              g_apex6TestSampleRate);
     bridge.updateTriggerPositions(0, 0);
     const bool dual = mode == "dual";
@@ -2363,7 +2486,7 @@ int commandTestGyro(int argc, char** argv) {
         return fail(3, "APEX input source unavailable: " + error);
     }
     if (device->identity() && device->identity()->isApex6()) {
-        input->setApex6DeviceType(device->identity()->deviceType());
+        input->setApex6Identity(device->identity()->deviceType(), device->identity()->apex6Firmware().main);
     }
     if (session &&
         (!session->publish(asb::platform::SessionPhase::Ready, 0, "Motion diagnostic ready", error) ||

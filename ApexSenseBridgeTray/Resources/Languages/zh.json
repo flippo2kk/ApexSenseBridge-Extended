@@ -26,8 +26,6 @@
   "Loc_HidHideBusy": "HidHide 正被其他应用程序占用（{0}）。请关闭该程序或禁用其 HidHide 集成，然后点击“重试”。",
   "Loc_HidHideBusyUnknown": "HidHide 正被其他应用程序占用。请关闭所有使用 HidHide 的程序（DSX、DS4Windows…），然后点击“重试”。如果没有运行，请重启 Windows。",
   "Loc_RefusedIsolation": "无法验证 HidHide 隔离。",
-  "Loc_HidHideFilterMissing": "HidHide 已安装，但未注册为控制器筛选器，因此无法隐藏 APEX。请修复或重新安装 HidHide，然后重启 Windows。",
-  "Loc_SpaceStationProxyUnverified": "无法验证飞智空间站（Flydigi Space Station）的虚拟手柄驱动，因此未隐藏 APEX。请重新安装空间站，或在设备管理器（系统设备）中删除“GeniTech Virtual Gamepad Device”，然后重试。",
   "Loc_GameExecutable": "游戏可执行文件（可选）",
   "Loc_GameExecutableHint": "关联游戏的实际 .exe 文件以提高检测可靠性。已学习的文件也显示在此列表中。",
   "Loc_ExecutableAutomatic": "自动检测",
@@ -38,12 +36,11 @@
   "Loc_ControllerEffects": "手柄反馈",
   "Loc_ControllerCalibrationLocked": "请连接一只兼容手柄，等待识别完成后再修改设置。",
   "Loc_ControllerCalibrationReady": "{0}：此型号的独立设置。扳机强度和振动强度也会立即应用于正在运行的 Tray 会话，其他设置将在下一次会话生效。",
+  "Loc_TriggerLimit": "扳机振动上限",
+  "Loc_TriggerLimitHint": "100% 以内仅限制峰值。超过 100% 时，增益和峰值上限同步提高，最高 200%。游戏设置优先于全局设置。",
   "Loc_TriggerStrength": "扳机力度",
   "Loc_VibrationStrength": "振动力度",
   "Loc_VibrationStrengthHint": "APEX 4/5：0 至 200%，默认 100%。APEX 6 Pro：0 至 200%，超过 100% 时会出现确认提示。超过 100% 会在电机指令范围内增强现有握把振动（强度较高时信号会被削波），但无法恢复被阈值过滤的音频。扳机阻力独立控制，Space Station 的强度设置仍会影响效果。会话运行中实时生效；建议从小幅增加开始。",
-  "Loc_VibrationExtendedWarning": "强度过高可能长期损耗电机，或降低振动的精确度。",
-  "Loc_VibrationExtendedConfirm": "超过 100% 可能长期损耗电机，或降低振动的精确度：信号会被放大，直到在手柄的上限处被削波。请先小幅增加，如果握把发烫或有噪音请立即停止。仍要继续吗？",
-  "Loc_Continue": "继续",
   "Loc_Apex4GyroStrength": "Apex 4 陀螺仪灵敏度",
   "Loc_Apex4GyroYawStrength": "Apex 4 偏航修正",
   "Loc_VibrationThreshold": "触觉激活阈值",
@@ -63,6 +60,11 @@
   "Loc_AppSubtitle": "DualSense → 飞智 APEX 4 / 八爪鱼 5 桥接工具",
   "Loc_AlreadyRunning": "ApexSenseBridge Tray 已在系统托盘中运行。",
   "Loc_StartupError": "启动错误：",
+  "Loc_WindowMinimize": "最小化",
+  "Loc_WindowMaximize": "最大化",
+  "Loc_WindowRestore": "还原",
+  "Loc_SectionLighting": "RGB 灯光",
+  "Loc_SectionTouchpad": "触摸板",
   "Loc_Close": "关闭",
   "Loc_BtnClose": "关闭",
   "Loc_Hide": "隐藏",
@@ -73,10 +75,57 @@
   "Loc_TrayTooltipStandby": "ApexSenseBridge - 待机中",
   "Loc_TrayOpen": "打开界面...",
   "Loc_TrayAutoDetect": "自动检测游戏",
+  "Loc_TrayStatusFirmwarePause": "已暂停以更新手柄固件",
+  "Loc_TrayTooltipFirmwarePause": "ApexSenseBridge · 已暂停以更新固件",
+  "Loc_TrayFirmwarePause": "暂停以更新手柄固件",
+  "Loc_TrayFirmwarePauseHint": "停止桥接和后台助手，无需退出 Tray 即可更新手柄固件。Flydigi FirmwareConsole 启动时会自动启用，并在 Space Station 桌面应用打开期间于各刷写阶段之间保持暂停。对于网页版或其他工具，请手动勾选并在刷写后取消勾选。",
+  "Loc_NotificationFirmwarePauseTitle": "手柄固件更新模式",
+  "Loc_NotificationFirmwarePauseBody": "检测到 Flydigi 固件更新（FirmwareConsole）：桥接和后台助手已停止，手柄可用于刷写。Tray 继续运行，并在 Space Station 桌面应用打开期间于各阶段之间保持暂停。完成后关闭 Space Station，一切会自动恢复。",
+  "Loc_NotificationFirmwarePauseManualBody": "桥接和后台助手已停止，手柄可用。请刷写固件，然后取消勾选 Tray 菜单中的“暂停以更新手柄固件”以恢复。",
+  "Loc_NotificationFirmwareResumeTitle": "Tray 已恢复活动",
+  "Loc_NotificationFirmwareResumeBody": "固件模式已结束：手柄检测和后台助手已恢复。",
+  "Loc_TrayFirmwareUpdate": "固件更新…",
+  "Loc_BtnFirmwareUpdate": "固件更新…",
+  "Loc_BtnHeaderFirmwareUpdate": "更新",
+  "Loc_HeaderBatteryTitle": "电池电量",
+  "Loc_HeaderBatteryHint": "手柄电池电量。仅当此窗口处于活动状态时刷新：在焦点上、每 15 分钟以及单击此图标时刷新。",
+  "Loc_HeaderBatteryTooltip": "电量：{0}%。单击刷新。",
+  "Loc_HeaderBatteryChargingTooltip": "电池：{0}% · 正在充电。单击刷新。",
+  "Loc_HeaderBatteryFullTooltip": "电池：{0}% · 已充满。单击刷新。",
+  "Loc_HeaderBatteryUnavailableTooltip": "电池电量不可用。单击刷新。",
+  "Loc_HeaderBatteryRefreshing": "正在刷新电池电量...",
+  "Loc_FirmwareUpdateHint": "通过 Flydigi 检查手柄固件更新，然后在 Space Station 或浏览器中继续。 ApexSenseBridge将首先完全关闭。",
+  "Loc_FirmwareUpdateTitle": "手柄固件更新",
+  "Loc_FirmwareUpdateSubtitle": "ApexSenseBridge · Flydigi 更新检查",
+  "Loc_FirmwareUpdateChecking": "检查手柄固件版本...",
+  "Loc_FirmwareUpdateCheckingHint": "将当前版本与 Flydigi 的服务器进行比较。",
+  "Loc_FirmwareUpdateAvailableTitle": "固件更新可用",
+  "Loc_FirmwareUpdateAvailableBody": "更新后，ApexSenseBridge 将完全关闭：桥接、后台助手和托盘。在浏览器中打开Space Station或网页版并开始固件更新。完成后，再次启动 ApexSenseBridge。",
+  "Loc_FirmwareUpdateNotesTitle": "固件 {0} 中的新增内容（Flydigi 注释）：",
+  "Loc_FirmwareUpdateOpenSpaceStation": "关闭 ASB 并打开 Space Station",
+  "Loc_FirmwareUpdateOpenBrowser": "关闭ASB并在浏览器中打开",
+  "Loc_FirmwareUpdateRetry": "重新检查",
+  "Loc_FirmwareUpdateClose": "关闭",
+  "Loc_FirmwareUpdateCancel": "取消",
+  "Loc_FirmwareUpdateUpToDateTitle": "固件已是最新版本",
+  "Loc_FirmwareUpdateUpToDateBody": "已安装最新的可用固件：{0}。无需更新。",
+  "Loc_FirmwareUpdateBridgeActiveTitle": "桥接正在运行",
+  "Loc_FirmwareUpdateBridgeActiveBody": "桥接运行时无法检查或更新固件。关闭桥接器并单击“重新检查”。",
+  "Loc_FirmwareUpdateNoControllerTitle": "找不到手柄",
+  "Loc_FirmwareUpdateNoControllerBody": "连接 Flydigi APEX 5 或 APEX 6 Pro，然后单击“重新检查”。",
+  "Loc_FirmwareUpdateUnsupportedTitle": "无法检查固件",
+  "Loc_FirmwareUpdateUnsupportedBody": "Flydigi APEX 5 和 APEX 6 Pro 支持自动固件检查。",
+  "Loc_FirmwareUpdateErrorTitle": "无法检查更新",
+  "Loc_FirmwareUpdateErrorBody": "无法获取固件信息。检查您的互联网连接，然后单击“重新检查”。",
+  "Loc_FirmwareUpdateScreenPart": "屏幕/照明组件更新：{0}",
   "Loc_TrayCheckUpdates": "检查更新...",
   "Loc_TrayControlPanel": "控制面板...",
   "Loc_TrayLanguage": "语言 (Language)",
   "Loc_TrayExit": "退出",
+
+  "Loc_TrayRestartFailed": "无法重新启动 ApexSenseBridge：",
+
+  "Loc_TrayRestart": "重新启动",
   "Loc_NotificationActivated": "ApexSenseBridge 已激活",
   "Loc_NotificationGameProfile": "{0}\n配置: {1}",
   "Loc_NotificationGame": "游戏",
@@ -117,8 +166,15 @@
   "Loc_ControllerBridgedOneOfMany": "正在桥接 {0}。已连接 {1} 个 APEX 手柄或接收器；ApexSenseBridge 一次只能桥接一个手柄。",
   "Loc_ControllerTestMultiple": "已连接 {0} 个 APEX 手柄或接收器。请在仪表盘顶部栏的手柄标签中选择要测试的手柄，然后重试。",
   "Loc_ControllerPickerTitle": "手柄",
-  "Loc_ControllerPickerHint": "选择要配置的手柄",
+  "Loc_ControllerPickerHint": "选择桥接手柄",
   "Loc_ControllerPickerNotResponding": "无响应",
+  "Loc_ControllerPickerSwitch": "选择手柄以自动切换正在运行的桥接。",
+  "Loc_ControllerPickerSingleMode": "选择一个手柄以切换到单桥接。",
+  "Loc_ControllerPickerActive": "桥接已启用",
+  "Loc_ControllerPickerSelected": "已选为桥接手柄",
+  "Loc_ControllerPickerDualActive": "双桥接模式",
+  "Loc_ControllerPickerUnverified": "型号未验证",
+  "Loc_ControllerPickerDisconnected": "所选手柄已断开连接。",
   "Loc_ControllerPickerLocked": "桥接会话正在运行。请先停止，再选择其他手柄。",
   "Loc_StatusUnknown": "未知",
   "Loc_StatusUnavailable": "不可用",
@@ -131,6 +187,16 @@
   "Loc_CriteriaAdaptive": "支持自适应扳机的游戏",
   "Loc_CriteriaHaptic": "支持触觉反馈的游戏",
   "Loc_SectionConfig": "设置",
+  "Loc_SeasonTheme": "界面主题",
+  "Loc_SeasonAutoHint": "自动模式会匹配手柄的联名款式。使用标准版或未连接手柄时，主题随季节变化。",
+  "Loc_SeasonAuto": "自动",
+  "Loc_SeasonWinter": "冬季",
+  "Loc_SeasonSpring": "春季",
+  "Loc_SeasonSummer": "夏季",
+  "Loc_SeasonAutumn": "秋季",
+  "Loc_SeasonOff": "关闭",
+  "Loc_ShowRecentGames": "最近添加的游戏",
+  "Loc_ShowRecentGamesHint": "在主页显示最近添加的游戏并加载封面。",
   "Loc_SectionSystemPreferences": "系统与偏好",
   "Loc_Notifications": "桌面通知",
   "Loc_NotificationsHint": "桥接激活时显示 Windows 通知气泡",
@@ -138,12 +204,19 @@
   "Loc_VersionStatsHint": "检查更新时仅发送应用版本和随机安装 ID，不保存 IP 地址。",
   "Loc_SyncLightbar": "DualSense 灯条同步 (RGB)",
   "Loc_SyncLightbarHint": "根据游戏中 DualSense 灯条色彩事件同步手柄 LED 灯带",
-  "Loc_LightbarBrightness": "Lightbar brightness",
-  "Loc_LightbarBrightnessHint": "Brightness of the synchronized LEDs (0 to 100%, default 100%). The color follows the game; brightness is set by this slider, while the Space Station value is still reported but no longer caps it. Applies to the next session.",
+  "Loc_LightbarBrightness": "灯条亮度",
+  "Loc_LightbarBrightnessHint": "游戏 RGB 同步、默认 RGB 和每个游戏颜色的灯条亮度（0 到 100%，默认 100%）。立即适用，包括在运行桥接中；仍会报告 Space Station 亮度值，但不再对其进行限制。",
   "Loc_ZoneEmulation": "扳机效果模拟",
   "Loc_ZoneEmulationHint": "在 APEX 5 上还原 DualSense 扳机的分区力度、震动和节奏类效果。关闭后恢复之前的行为",
   "Loc_Apex6Rate2kHz": "2 kHz 握把触觉（实验性）",
   "Loc_Apex6Rate2kHzHint": "以每秒 2000 个采样（而非 1000 个）向 APEX 6 Pro 握把发送触觉反馈。需要内置的 libVIIPER；在较长的持续效果期间可能出现轻微卡顿。默认关闭。",
+  "Loc_SectionExperimental": "测试版",
+  "Loc_DualBridge": "双桥接",
+  "Loc_DualBridgeTooltip": "同时桥接两个连接的 APEX 手柄。在此测试版本中默认启用。在双模式下禁用音频路由、充电底座同步、APEX 配置文件切换和触发跟踪日志； RGB 灯条同步仍然遵循每个型号的校准。",
+  "Loc_DualBridgeHint": "同时启动两个桥接。需要任意受支持组合中的两个连接的 APEX 手柄（两个 APEX 5、两个 APEX 6 Pro 或一个 APEX 5 和一个 APEX 6 Pro）；如果仅连接一个手柄，桥接器会等待第二个手柄，并在两个手柄都在线时自动启动。每个桥接手柄都显示为其自己的虚拟 DualSense。当两个桥接器运行时，音频路由、充电座同步、APEX 板载配置文件切换和触发跟踪日志将被禁用； RGB 灯条同步仍然遵循每个型号的校准。在此测试版本中默认开启；关闭开关即可返回单桥接。",
+  "Loc_DualRumbleMirror": "将振动同步至两个手柄（双桥接）",
+  "Loc_DualRumbleMirrorTooltip": "如果游戏只向第一个手柄发送振动，第二个手柄会同步振动。在本地双人游戏中，玩家 1 的振动也可能出现在玩家 2 的手柄上。如不需要，请关闭此选项。",
+  "Loc_DualRumbleMirrorHint": "在双桥接模式下，当一个虚拟 DualSense 收到振动而另一个没有收到时，第二个实体手柄会同步振动。适用于 Fortnite 等仅向主手柄发送振动的游戏。在本地双人游戏中，玩家 1 的振动也可能出现在第二个手柄上。关闭此选项可停止振动同步。",
   "Loc_ManualBridge": "强制常驻激活",
   "Loc_ManualBridgeHint": "无需等待游戏启动，始终保持桥接处于激活状态",
   "Loc_PreparedLaunch": "启动游戏 (.exe)",
@@ -202,6 +275,8 @@
   "Loc_UpdateAvailableBadge": "v{0} 可用！",
   "Loc_UpdateDialogTitle": "ApexSenseBridge · 检查更新",
   "Loc_UpdateDialogAvailableTitle": "ApexSenseBridge · 发现新版本",
+
+  "Loc_UpdateHighlightsTitle": "最新消息",
   "Loc_UpdatePrompt": "ApexSenseBridge 有新版本可用！\n\n当前版本: v{0}\n最新版本: v{1}\n\n是否立即前往下载？",
   "Loc_UpdateUpToDate": "当前已是最新版本 (v{0})。",
   "Loc_UpdateError": "检查更新出错：",
@@ -413,6 +488,21 @@
   "Loc_RgbPresetsTitle": "灯光预设",
   "Loc_BtnApplyRgb": "应用颜色",
   "Loc_BtnRestoreRgb": "恢复配置文件",
+  "Loc_DefaultRgb": "默认 RGB",
+  "Loc_DefaultRgbHint": "当游戏不发送自己的 RGB 或发送黑色时使用的灯条颜色。在桥接内和桥接外均可工作；可以关闭。颜色变化会立即生效，包括在桥接运行时。",
+  "Loc_DefaultRgbColor": "默认颜色",
+  "Loc_DefaultRgbColorHint": "默认灯条颜色",
+  "Loc_DefaultRgbChooseColor": "改变颜色...",
+  "Loc_GameRgb": "此游戏的自定义 RGB 颜色",
+  "Loc_GameRgbHint": "当该游戏不发送自己的 RGB 或发送黑色时，该游戏的灯条颜色。覆盖默认颜色；当游戏传输颜色时，灯条会跟随游戏。无论在桥接上还是在桥接下都可以工作。颜色变化会立即生效，包括在桥接运行时。",
+  "Loc_GameRgbColor": "游戏颜色",
+  "Loc_GameRgbChooseColor": "选择颜色...",
+  "Loc_RgbColorWindowTitle": "RGB 颜色选择器",
+  "Loc_RgbColorWindowHint": "选择手柄灯条颜色",
+  "Loc_RgbColorRed": "红色",
+  "Loc_RgbColorGreen": "绿色",
+  "Loc_RgbColorBlue": "蓝色",
+  "Loc_RgbColorHexInvalid": "输入颜色 #RRGGBB",
   "Loc_TestingRgbStatus": "正在发送 RGB 颜色指令...",
   "Loc_RgbTestSuccess": "RGB 颜色指令已成功应用！",
   "Loc_RgbTestFailed": "应用 RGB 颜色失败。",
@@ -454,7 +544,7 @@
   "Loc_ResetToDefault": "恢复默认值",
   "Loc_GameTuningCustomize": "自定义此游戏的设置",
   "Loc_GameTuningUseGlobal": "默认设置",
-  "Loc_GameTuningHint": "仅为此游戏覆盖扳机强度、振动强度和触觉阈值。点击“默认设置”可恢复全局值。如果该游戏的会话正在运行，扳机强度和振动强度会立即生效；触觉阈值在会话启动时生效。",
+  "Loc_GameTuningHint": "仅替换本游戏的触发强度、振动强度和触觉阈值； “默认设置”恢复全局值。触发和振动强度立即应用于正在运行的游戏（游戏开始时手动桥接也会拾取这些值）；触觉阈值在会话开始时应用。即使全局滑块为 0 或全局振动开关关闭，大于 0 的值也会在该游戏中触发振动和/或握力隆隆声。",
   "Loc_ExecutableUseAutomatic": "恢复自动检测",
   "Loc_ReportCategoryBug": "缺陷",
   "Loc_ReportCategoryFeature": "功能或改进",
@@ -476,6 +566,9 @@
   "Loc_ReportSending": "正在发送报告…",
   "Loc_ReportRelayFailed": "无法发送报告({0})。改为保存为文件吗?",
   "Loc_ReportRelaySkipped": "部分附件过大(图片超过 8 MB,日志超过 10 MB),未发送。",
+  "Loc_DockProfileSync": "在充电底座上显示活动配置文件",
+  "Loc_DockProfileSection": "充电座",
+  "Loc_DockProfileSyncHint": "绘制活动的 Apex 板载配置文件 (1–4)，或手柄关闭时的关闭配置文件，作为 Flydigi Charging Dock 2 Pro 上的预设。打开预设编辑器以更改亮度、像素和颜色、加载配置文件的 GIF/图像动画、添加自定义预设并调整动画。",
   "Loc_SectionAudioRouting": "音频路由",
   "Loc_SpeakerAudioRouting": "扬声器音频路由",
   "Loc_EnableAudioRouting": "启用音频路由",
@@ -492,410 +585,915 @@
   "Loc_MicrophoneRoutingHint": "将所选录音设备的声音发送到虚拟 DualSense 的麦克风。应用打开控制器麦克风时才开始采集。",
   "Loc_AudioDeviceUnavailable": "保存的设备未连接",
   "Loc_AudioDevicesFailed": "无法加载音频设备",
-  "Loc_AppNameBase": "ApexSenseBridge",
-  "Loc_AppNameSuffix": "Extended",
-  "Loc_SectionExperimental": "BETA",
-  "Loc_DualBridge": "Dual bridge",
-  "Loc_DualBridgeTooltip": "Bridge two connected APEX controllers at once. On by default in this beta build. Audio routing, charging-dock sync, APEX profile switching and the trigger trace log are disabled in dual mode; RGB lightbar sync still follows each model's calibration.",
-  "Loc_DualBridgeHint": "Starts two bridges at once. Needs two connected APEX controllers in any supported combination (two APEX 5, two APEX 6 Pro, or an APEX 5 and an APEX 6 Pro); if only one controller is connected, the bridge waits for the second and starts automatically when both are online. Each bridged controller appears as its own virtual DualSense. Audio routing, charging-dock sync, APEX onboard profile switching and the trigger trace log are disabled when two bridges run; RGB lightbar sync still follows each model's calibration. On by default in this beta build; turn the toggle off to return to a single bridge.",
-  "Loc_DualRumbleMirror": "Mirror rumble to both controllers (dual)",
-  "Loc_DualRumbleMirrorTooltip": "If a game sends rumble only to the first controller, the second one mirrors it. In local two-player games player 1's rumble may also play on player 2's pad; turn off if unwanted.",
-  "Loc_DualRumbleMirrorHint": "In dual bridge mode, when one virtual DualSense receives rumble and the other does not, the second physical controller mirrors it. Helps games such as Fortnite that rumble only the primary controller. In local two-player games player 1's rumble may also appear on the second pad; turn this off to disable mirroring.",
-  "Loc_DockProfileSync": "Show active profile on charging dock",
-  "Loc_DockProfileSection": "Charging dock",
-  "Loc_DockProfileSyncHint": "Draws the active Apex onboard profile (1–4), or the Off profile when the gamepad is powered off, as a preset on the Flydigi Charging Dock 2 Pro. Open the preset editor to change brightness, pixels and colors, load GIF/image animations for profiles, add custom presets and tune animation.",
-  "Loc_NavTriggerStudioTitle": "APEX 6 Pro Trigger Effect Editor",
-  "Loc_NavTriggerStudioSubtitle": "Record a game effect, tune vibration and effects, play it on the selected trigger or both.",
-  "Loc_BtnTriggerStudio": "Open",
-  "Loc_BtnTriggerStudioOpen": "Trigger Effect Editor",
-  "Loc_TriggerStudioTitle": "APEX 6 Pro Trigger Effect Editor",
-  "Loc_TriggerStudioSubtitle": "Record trigger effects per game, tune vibration and effects, and play them live; custom effects are stored as game profiles.",
-  "Loc_TriggerStudioFlowHint": "1. Click Record — the bridge starts automatically; press the trigger in the game. 2. Stop recording: the read effects appear in history with the game process name and effect ID. 3. Tune vibration/effects, rename and save — the modified trigger appears in «Games & triggers». 4. «Edit all recorded effects» opens the timeline: check several to see their tracks on the right and play them together with «Play selected». 5. Play on controller runs on the recorded trigger; enable “Apply to both triggers” for L + R. The bridge stops automatically and Stop leaves it off. 6. Restart the bridge to apply the game's profile. «Restore trigger effects» returns the original game effects.",
-  "Loc_TriggerStudioRecordSection": "Telemetry recording",
-  "Loc_TriggerStudioRecordStart": "● Record telemetry",
-  "Loc_TriggerStudioRecordStop": "■ Stop recording",
-  "Loc_TriggerStudioRecordHint": "Click Record — the bridge starts automatically. Reproduce the trigger effect in the game; the game process and effect ID are assigned when you stop. Use «Edit all recorded effects» to tune every recorded effect in order.",
-  "Loc_TriggerStudioRecording": "Recording… switch to the game and press the trigger.",
-  "Loc_TriggerStudioNotActive": "The bridge is not active. Enable Force continuous activation first, then start recording.",
-  "Loc_TriggerStudioNoEvents": "No trigger effects were recorded. Make sure the bridge was started by this version and the trigger was pressed in the game.",
-  "Loc_TriggerStudioRecordedFormat": "Recorded effects: {0}",
-  "Loc_TriggerStudioSelectEffect": "Select a recorded effect to tune it.",
-  "Loc_TriggerStudioOccurrencesFormat": "triggered {0}×",
-  "Loc_TriggerStudioRawEffect": "Raw effect",
-  "Loc_TriggerStudioNotFeedback": "Only Feedback effects (resistance / vibration) can be edited. This recorded effect can be viewed only.",
-  "Loc_TriggerStudioVisualTitle": "Trigger travel",
-  "Loc_TriggerStudioLegendGameZone": "Game zone",
-  "Loc_TriggerStudioLegendVibration": "Vibration",
-  "Loc_TriggerStudioLegendClick": "Effect",
-  "Loc_TriggerStudioStart": "Vibration starts, %",
-  "Loc_TriggerStudioEnd": "Vibration ends, %",
-  "Loc_TriggerStudioClick": "Click threshold, %",
-  "Loc_TriggerStudioMedium": "Medium vibration, %",
-  "Loc_TriggerStudioBurst": "Click strength, %",
-  "Loc_TriggerStudioFrequency": "Vibration frequency, Hz",
-  "Loc_TriggerStudioShape": "Click character",
-  "Loc_TriggerStudioShape0": "Button (tick + thock)",
-  "Loc_TriggerStudioShape1": "Shot",
-  "Loc_TriggerStudioShape2": "Short tick",
-  "Loc_TriggerStudioShape3": "Soft thud",
-  "Loc_TriggerStudioShape4": "Crisp click",
-  "Loc_TriggerStudioShape5": "Deep thock",
-  "Loc_TriggerStudioShape6": "Double click",
-  "Loc_TriggerStudioShape7": "Sharp snap",
-  "Loc_TriggerStudioShape8": "Knock",
-  "Loc_TriggerStudioShape9": "Smooth press",
-  "Loc_TriggerStudioShape10": "Clack",
-  "Loc_TriggerStudioShape11": "Pop",
-  "Loc_TriggerStudioEffectPosition": "Position, %",
-  "Loc_TriggerStudioEffectCharacter": "Effect character",
-  "Loc_TriggerStudioEffectStrength": "Strength, %",
-  "Loc_TriggerStudioEffectsTitle": "Effects",
-  "Loc_TriggerStudioEffectsLabel": "Effects",
-  "Loc_TriggerStudioAddEffect": "+ Add effect",
-  "Loc_TriggerStudioRemoveEffect": "Remove effect",
-  "Loc_TriggerStudioEffectLimit": "Maximum 8 effects per profile.",
-  "Loc_TriggerStudioNoEffects": "No effects — only the vibration band will play. Use “+ Add effect” to add a click.",
-  "Loc_TriggerStudioEffectsHint": "An effect fires when the trigger crosses its position. Remove a row to disable it; add as many as you need.",
-  "Loc_TriggerStudioBothTriggersNote": "The effect applies to the recorded trigger of the selected game; preview without the checkbox also plays only on that trigger. Enable “Apply to both triggers” to cover every trigger effect of that game and preview on L + R. Restart the bridge to apply.",
-  "Loc_TriggerStudioTabRecord": "Recording",
-  "Loc_TriggerStudioTabGames": "Games & triggers",
-  "Loc_TriggerStudioGameLabel": "Game process",
-  "Loc_TriggerStudioGamesHint": "Modified triggers are stored per game. Select a game and a trigger to view or edit it.",
-  "Loc_TriggerStudioNameLabel": "Name",
-  "Loc_TriggerStudioGameInfoFormat": "Game: {0} · Effect ID: {1}",
-  "Loc_TriggerStudioUnknownGame": "not detected",
-  "Loc_TriggerStudioApplyBoth": "Apply to both triggers (L + R)",
-  "Loc_TriggerStudioNoModifiedForGame": "No modified triggers for {0} yet.",
-  "Loc_TriggerStudioNoModifiedYet": "No modified triggers yet.",
-  "Loc_TriggerStudioModifiedCountFormat": "{0} · modified triggers: {1}",
-  "Loc_TriggerStudioNoGameSelected": "Select a game first.",
-  "Loc_TriggerStudioRestoreHint": "Removes custom trigger effects for the selected game and restores the original game effects.",
-  "Loc_TriggerStudioRestoredFormat": "Trigger effects for {0} restored to the original. Restart the bridge to apply.",
-  "Loc_TriggerStudioNoProfileToDelete": "This trigger has no saved profile.",
-  "Loc_TriggerStudioEditAll": "✎ Edit all recorded effects",
-  "Loc_TriggerStudioEditAllHint": "Opens the recording timeline: all recorded effects in order, each one editable.",
-  "Loc_TriggerStudioBackToRecording": "← Back to recording",
-  "Loc_TriggerStudioTimelineTitle": "Recorded actions",
-  "Loc_TriggerStudioTimelineHint": "Recorded effects in the order they appeared. Select an effect to edit it; check several boxes to see their tracks on the right and play them together; «Save all changes» saves every recorded effect for this game.",
+  "Loc_NavTriggerStudioTitle": "APEX 6 Pro 扳机效果编辑器",
+  "Loc_NavTriggerStudioSubtitle": "录制游戏效果、调整振动和效果、在选定的扳机上播放或两者兼而有之。",
+  "Loc_BtnTriggerStudio": "打开",
+  "Loc_BtnTriggerStudioOpen": "扳机效果编辑器",
+  "Loc_TriggerStudioTitle": "扳机编辑器",
+  "Loc_TriggerStudioSubtitle": "记录、调整和在游戏之间传输扳机效果",
+  "Loc_TriggerStudioFlowHint": "1. 点击录制——桥接自动启动；在游戏中按下扳机。 2. 停止录制：读取的效果会出现在历史记录中，并带有游戏进程名称和效果ID。 3. 调整振动/效果，重命名并保存 - 修改后的扳机出现在“游戏与扳机”中。 4. “编辑所有录制的效果”打开时间线：选中几个以在右侧查看它们的曲目，然后使用“播放选中效果”将它们一起播放。 5. 在手柄上播放在录制的扳机上运行；为 L + R 启用“应用于两个扳机”。桥接会自动停止，按“停止”后仍保持关闭。 6. 重新启动桥接以应用游戏的配置文件。 《恢复原来的效果》返回原来的游戏效果。",
+  "Loc_TriggerStudioRecordSection": "遥测记录",
+  "Loc_TriggerStudioRecordStart": "● 记录遥测数据",
+  "Loc_TriggerStudioRecordStop": "■ 停止录制",
+  "Loc_TriggerStudioRecordHint": "单击“录制”— 桥接自动启动。再现游戏中的扳机效果；游戏进程和效果ID会在你停止时分配。使用“编辑所有录制的效果”按顺序调整每个录制的效果。",
+  "Loc_TriggerStudioRecording": "录音…切换到游戏并按下扳机。",
+  "Loc_TriggerStudioNotActive": "桥接未激活。先启用强制连续激活，然后开始录制。",
+  "Loc_TriggerStudioNoEvents": "未记录扳机效果。确保桥接已在此版本启动，并且在游戏中按下了扳机。",
+  "Loc_TriggerStudioRecordedFormat": "录制的效果：{0}",
+  "Loc_TriggerStudioRecordedMultiStageHint": "一个触发端可以接收多种不同的游戏效果（例如制动阶段）；它们不重复并且单独记录。",
+  "Loc_TriggerStudioSelectEffect": "选择录制的效果进行调整。",
+  "Loc_TriggerStudioOccurrencesFormat": "触发了 {0}×",
+  "Loc_TriggerStudioRawEffect": "原始效果",
+  "Loc_TriggerStudioNotFeedback": "只能编辑 Feedback 效果（阻力/振动）。该录制效果只能查看。",
+  "Loc_TriggerStudioVisualTitle": "扳机行程",
+  "Loc_TriggerStudioLegendGameZone": "游戏区",
+  "Loc_TriggerStudioLegendVibration": "振动",
+  "Loc_TriggerStudioLegendClick": "效果",
+  "Loc_TriggerStudioStart": "区域启动",
+  "Loc_TriggerStudioEnd": "区域结束",
+  "Loc_TriggerStudioClick": "点击阈值，%",
+  "Loc_TriggerStudioMedium": "振动力度",
+  "Loc_TriggerStudioBurst": "点击强度，%",
+  "Loc_TriggerStudioFrequency": "频率",
+"Loc_TriggerStudioVibrationBoost": "振动增强",
+  "Loc_TriggerStudioVibrationBoostHint": "Boost 是中等振动和喀哒声的乘数：100% 按配置，1000% = x10。低于 85 Hz 的频率呈现为 85 Hz 载波脉冲：较低频率的脉冲较慢，而不是更安静。",
+
+  "Loc_TriggerStudioPresets": "快速预设",
+
+
+  "Loc_TriggerStudioPresetsHint": "调整内置效果或保存自定义预设。",
+
+
+
+  "Loc_TriggerStudioPresetChipHint": "拖到时间线上或双击：“{0}”（如手柄测试中的 1:1）。",
+
+
+
+
+  "Loc_TriggerStudioPresetAdded": "添加预设“{0}”。",
+
+
+
+
+
+  "Loc_TriggerStudioPresetAddedVibration": "添加预设“{0}”：振动/斜坡模式 1:1，带手柄测试；部分保持可编辑和可拖动。",
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetAddedEffect": "已添加预设“{0}”：“射击”效果位置 {1}%，强度 {2}%（与手柄测试一致）。",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetPreviewing": "预设“{0}”现在正在手柄上播放 - 扣动扳机。选择另一个或关闭窗口 (✕) 以停止。",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioRemoveVibrationMenu": "删除部分",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetDragDropHint": "发布：“{0}”→ {1}%",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetCloseHint": "关闭预设窗口",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetPopupTitle": "扳机预设",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescClub": "钝性冲击反馈",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescAxe": "严重的斩击冲击",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescDagger": "快速近距离推力",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescBlade": "快速切割动作",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescSword": "干净利落的反弹",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescSniperRifle": "强劲而沉稳的冲击",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescShotgun": "重型爆发后坐力",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescPistol": "干脆的单发射击",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescLightMachineGun": "持续压制火力",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescSubmachineGun": "快速重复射击",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescRifle": "稳定自动射击",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescMachineGun": "快速重复射击",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetStrengthHint": "效果强度（100% = 原生测试最大值）",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetPositionHint": "沿扳机行程的效果开始位置（0–100%；内部原始 0–255）",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetModesTitle": "附加模式",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetStrength": "强度",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetFreqHigh": "高",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetFreqMedium": "中",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetFreqLow": "低",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetFrequency": "扳机频率",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetTravelLong": "长",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetTravelMedium": "中",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetTravelShort": "短",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetTravel": "扳机行程",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetCardsHint": "选择武器 - 预设立即在手柄上播放；移动强度/频率和声音实时更新。拖动到时间轴上或双击。",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetRegularHint": "选择触发响应预设",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetRegular": "常规",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetModeHint": "选择常规响应或触发触觉。",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetModeTitle": "扳机模式",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetAddedWeaponHint": "“{0}” — 详细的本机预设（强度 {1}%）；位置和强度可在效果行中编辑。",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetAddedWeapon": "添加预设“{0}”：武器、启动 {1}% ({2}/255)、强度 {3}% — 手柄测试为 1:1。",
+
+
+
+
+
+  "Loc_TriggerStudioPresetNeedsFeedback": "此预设仅适用于 Feedback 配置文件（阻力/制动）。",
+
+
+
+
+
+
+  "Loc_TriggerStudioVibrationSegmentLimit": "达到振动部分限制 (16)。",
+
+  "Loc_TriggerStudioVibrationSegments": "振动部分",
+
+  "Loc_TriggerStudioVibrationSegmentItemFormat": "{0}：{1}–{2}% · {3}% · {4} Hz",
+
+  "Loc_TriggerStudioVibrationSegmentTimelineFormat": "{0}–{1}% · {2}% · {3} Hz",
+
+  "Loc_TriggerStudioVibrationAdd": "+ 部分",
+
+  "Loc_TriggerStudioVibrationRemove": "移除",
+
+  "Loc_TriggerStudioVibrationSegmentsHint": "沿扳机行程的多个振动部分（最多 16 个）：选取一个部分并编辑其开始、结束、中等振动和频率。例如，一种振动为 30–60%，另一种振动为 60–100%。如果部分重叠，则听到较强的部分；数字和颜色从左到右排列。",
+  "Loc_TriggerStudioShape": "段落感类型",
+  "Loc_TriggerStudioShape0": "按键（轻触 + 重击）",
+  "Loc_TriggerStudioShape1": "射击",
+  "Loc_TriggerStudioShape2": "短促段落感",
+  "Loc_TriggerStudioShape3": "轻柔冲击",
+  "Loc_TriggerStudioShape4": "清脆段落感",
+  "Loc_TriggerStudioShape5": "沉重段落感",
+  "Loc_TriggerStudioShape6": "双重段落感",
+  "Loc_TriggerStudioShape7": "尖锐弹跳",
+  "Loc_TriggerStudioShape8": "敲击",
+  "Loc_TriggerStudioShape9": "平滑按压",
+  "Loc_TriggerStudioShape10": "咔哒",
+  "Loc_TriggerStudioShape11": "弹响",
+  "Loc_TriggerStudioEffectPosition": "位置，%",
+  "Loc_TriggerStudioEffectCharacter": "效果类型",
+  "Loc_TriggerStudioEffectStrength": "强度，%",
+  "Loc_TriggerStudioEffectsTitle": "效果",
+  "Loc_TriggerStudioEffectsLabel": "效果",
+  "Loc_TriggerStudioAddEffect": "+ 添加效果",
+  "Loc_TriggerStudioRemoveEffect": "删除效果",
+  "Loc_TriggerStudioEffectLimit": "每个配置文件最多 8 个效果。",
+  "Loc_TriggerStudioNoEffects": "无效果。从“预设”添加武器或模式。",
+  "Loc_TriggerStudioEffectsHint": "武器预设并在其位置点击开火。删除一行即可删除效果。",
+  "Loc_TriggerStudioBothTriggersNote": "默认情况下，配置文件适用于记录的扳机。启用此选项可以在任一扳机上接受此类命令。全局配置文件始终需要匹配的完整 ID。",
+  "Loc_TriggerStudioTabRecord": "录制",
+  "Loc_TriggerStudioTabGames": "游戏与扳机",
+  "Loc_TriggerStudioGameLabel": "游戏进程",
+  "Loc_TriggerStudioGamesHint": "修改后的扳机按游戏存储。选择游戏和扳机来查看或编辑它。",
+  "Loc_TriggerStudioNameLabel": "名称",
+  "Loc_TriggerStudioGameInfoFormat": "游戏：{0} · 效果 ID：{1}",
+  "Loc_TriggerStudioUnknownGame": "未检测到",
+  "Loc_TriggerStudioApplyBoth": "两个扳机（L + R）",
+  "Loc_TriggerStudioNoModifiedForGame": "尚未修改 {0} 的扳机。",
+  "Loc_TriggerStudioNoModifiedYet": "选择“导入到游戏”以从 INI 文件添加游戏。",
+  "Loc_TriggerStudioModifiedCountFormat": "{0} · 效果 {1}",
+  "Loc_TriggerStudioNoGameSelected": "首先选择一个游戏。",
+  "Loc_TriggerStudioRestoreHint": "删除所选游戏的自定义扳机效果并恢复原始游戏效果。",
+  "Loc_TriggerStudioRestoredFormat": "{0} 的扳机效果已恢复为原始状态。重新启动桥接即可应用。",
+  "Loc_TriggerStudioNoProfileToDelete": "该扳机没有保存的配置文件。",
+  "Loc_TriggerStudioEditAll": "✎ 编辑所有录制的效果",
+  "Loc_TriggerStudioEditAllHint": "打开录制时间线：所有录制的效果按顺序排列，每一个都可编辑。",
+  "Loc_TriggerStudioBackToRecording": "← 返回录音",
+  "Loc_TriggerStudioTimelineTitle": "记录的动作",
+  "Loc_TriggerStudioTimelineHint": "按效果出现的顺序记录效果。选择一种效果进行编辑；选中几个复选框即可在右侧查看它们的曲目并一起播放； “保存所有更改”保存该游戏的每个录制效果。",
   "Loc_TriggerStudioTimelineEntryFormat": "#{0} · +{1} s · {2}",
-  "Loc_TriggerStudioSaveAll": "💾 Save all changes",
-  "Loc_TriggerStudioSaveAllHint": "Saves a custom trigger profile for every recorded effect of this game.",
-  "Loc_TriggerStudioSavedAllFormat": "Saved effects: {0}. Restart the bridge to apply them.",
-  "Loc_TriggerStudioWeaponEffectsTitle": "Shots",
-  "Loc_TriggerStudioWeaponEffectsHint": "Each row is a shot at its trigger position. Change position, strength and shot character; add as many shots as needed.",
-  "Loc_TriggerStudioWeaponNoEffects": "No shots — the effect will be silent. Use “+ Add effect” to add a shot.",
-  "Loc_TriggerStudioWeaponNoEffectsShort": "No shots",
-  "Loc_TriggerStudioShot": "Shot",
-  "Loc_TriggerStudioShots": "Shots",
-  "Loc_TriggerStudioShotSummaryFormat": "Shot {0}% · strength {1}%",
-  "Loc_TriggerStudioShotsSummaryFormat": "Shots: {0}",
-  "Loc_TriggerStudioPlaySelected": "▶ Play selected",
-  "Loc_TriggerStudioPlaySelectedFormat": "▶ Play selected ({0})",
-  "Loc_TriggerStudioSelectAll": "Select all",
-  "Loc_TriggerStudioClearSelection": "Clear selection",
-  "Loc_TriggerStudioSelectForPlayback": "Select for joint playback",
-  "Loc_TriggerStudioSelectedTracks": "Selected effect tracks",
-  "Loc_TriggerStudioSelectedTracksHint": "Each checked effect has its own timeline here and is played together with the others.",
-  "Loc_TriggerStudioSimulatingSelected": "Playing the selected effects together on the APEX 6 Pro — press either trigger.",
-  "Loc_TriggerStudioExportGame": "⤓ Export game",
-  "Loc_TriggerStudioExportAll": "⤓ Export all",
-  "Loc_TriggerStudioImportGame": "⤒ Import into game",
-  "Loc_TriggerStudioImportAll": "⤒ Import all",
-  "Loc_TriggerStudioExportGameHint": "Save the vibration config of the selected game to a file.",
-  "Loc_TriggerStudioExportAllHint": "Save the vibration configs of all games to one file.",
-  "Loc_TriggerStudioImportGameHint": "Load a vibration config file and apply all its effects to the selected game (replaces its current config).",
-  "Loc_TriggerStudioImportAllHint": "Load a vibration config file and apply the effects to the games named in the file (replaces those games' configs).",
-  "Loc_TriggerStudioExportDialogTitle": "Export vibration config",
-  "Loc_TriggerStudioImportDialogTitle": "Import vibration config",
-  "Loc_TriggerStudioConfigExportedFormat": "Exported effects: {0} → {1}",
-  "Loc_TriggerStudioConfigImportedFormat": "Imported effects: {0} ({1})",
-  "Loc_TriggerStudioConfigImportFailed": "Import failed: {0}",
-  "Loc_TriggerStudioConfigNoSelectedGame": "Select a game first.",
-  "Loc_TriggerStudioConfigNoProfiles": "No saved trigger effects for export.",
-  "Loc_TriggerStudioConfigEmptyFile": "No saved trigger effects found in the file.",
-  "Loc_TriggerStudioConfigInvalidFile": "Could not read the config file.",
-  "Loc_TriggerStudioAppliedEntry": "L + R · Custom effect",
-  "Loc_TriggerStudioRestoredEntry": "L + R · Original effects (restored)",
-  "Loc_TriggerStudioRestoredSummary": "original game trigger effects",
-  "Loc_TriggerStudioAppliedHint": "L + R — one shared effect",
-  "Loc_TriggerStudioRestoredNote": "Original game trigger effects are restored for both triggers. Restart the bridge to apply them. Record an effect or press Delete profile to create a custom effect again.",
-  "Loc_TriggerStudioRestore": "⟲ Restore trigger effects",
-  "Loc_TriggerStudioRestored": "Original trigger effects restored. Restart the bridge to apply them.",
-  "Loc_TriggerStudioBandSummaryFormat": "vibration {0}–{1}%",
-  "Loc_TriggerStudioEffectsCountFormat": "effects: {0}",
-  "Loc_TriggerStudioNoEffectsShort": "no effects",
+  "Loc_TriggerStudioSaveAll": "💾 保存所有更改",
+  "Loc_TriggerStudioSaveAllHint": "为该游戏的每个录制效果保存自定义触发配置文件。",
+  "Loc_TriggerStudioSavedAllFormat": "保存的效果：{0}。重新启动桥接以应用它们。",
+  "Loc_TriggerStudioWeaponEffectsTitle": "射击效果",
+  "Loc_TriggerStudioWeaponEffectsHint": "武器预设并在设定位置射击。改变位置和力量；删除一行即可将其删除。",
+  "Loc_TriggerStudioWeaponNoEffects": "无效果。从“预设”添加武器。",
+  "Loc_TriggerStudioWeaponNoEffectsShort": "无射击效果",
+  "Loc_TriggerStudioShot": "射击",
+  "Loc_TriggerStudioShots": "射击效果",
+  "Loc_TriggerStudioShotSummaryFormat": "射击 {0}% · 强度 {1}%",
+  "Loc_TriggerStudioShotsSummaryFormat": "射击效果：{0}",
+  "Loc_TriggerStudioPlaySelected": "▶ 播放选中效果",
+  "Loc_TriggerStudioPlaySelectedFormat": "▶ 播放选中效果（{0}）",
+  "Loc_TriggerStudioSelectAll": "全选",
+  "Loc_TriggerStudioClearSelection": "清除选择",
+  "Loc_TriggerStudioSelectForPlayback": "选择联合播放",
+  "Loc_TriggerStudioSelectedTracks": "选定的效果轨道",
+  "Loc_TriggerStudioSelectedTracksHint": "每个选中的效果在这里都有自己的时间线，并与其他效果一起播放。",
+  "Loc_TriggerStudioSimulatingSelected": "在 APEX 6 Pro 上一起播放选定的效果 — 按下任一扳机。",
+  "Loc_TriggerStudioExportGame": "导出游戏",
+  "Loc_TriggerStudioExportAll": "全部导出",
+  "Loc_TriggerStudioImportGame": "导入游戏",
+  "Loc_TriggerStudioImportAll": "全部导入",
+  "Loc_TriggerStudioExportGameHint": "使用您选择的进程名称导出该游戏效果的副本。",
+  "Loc_TriggerStudioExportAllHint": "将所有游戏的振动配置保存到一个文件中。",
+  "Loc_TriggerStudioImportGameHint": "从 INI 文件添加游戏或将其效果传输到另一个进程。",
+  "Loc_TriggerStudioImportAllHint": "加载振动配置文件并将效果应用于文件中指定的游戏（替换这些游戏的配置）。",
+  "Loc_TriggerStudioExportDialogTitle": "导出效果",
+  "Loc_TriggerStudioImportDialogTitle": "导入效果",
+  "Loc_TriggerStudioConfigExportedFormat": "导出效果：{0} → {1}",
+  "Loc_TriggerStudioConfigImportedFormat": "导入效果：{0} ({1})",
+  "Loc_TriggerStudioConfigImportFailed": "导入失败：{0}",
+  "Loc_TriggerStudioConfigNoSelectedGame": "首先选择一个游戏。",
+  "Loc_TriggerStudioConfigNoProfiles": "没有保存用于导出的扳机效果。",
+  "Loc_TriggerStudioConfigEmptyFile": "文件中未找到已保存的扳机效果。",
+  "Loc_TriggerStudioConfigInvalidFile": "无法读取配置文件。",
+  "Loc_TriggerStudioAppliedEntry": "L + R · 自定义效果",
+  "Loc_TriggerStudioRestoredEntry": "L + R·原始效果（恢复）",
+  "Loc_TriggerStudioRestoredSummary": "原创游戏扳机效果",
+  "Loc_TriggerStudioAppliedHint": "L + R — 一个共享效果",
+  "Loc_TriggerStudioRestoredNote": "两个扳机都恢复了原始游戏扳机效果。重新启动桥接以应用它们。录制效果或按删除配置文件再次创建自定义效果。",
+  "Loc_TriggerStudioRestore": "恢复原来的效果",
+  "Loc_TriggerStudioRestored": "恢复原来的扳机效果。重新启动桥接以应用它们。",
+  "Loc_TriggerStudioBandSummaryFormat": "振动 {0}–{1}%",
+  "Loc_TriggerStudioEffectsCountFormat": "效果：{0}",
+  "Loc_TriggerStudioNoEffectsShort": "无效果",
   "Loc_TriggerStudioLivePositionFormat": "L: {0}% · R: {1}%",
-  "Loc_TriggerStudioSimulate": "▶ Play on controller",
-  "Loc_TriggerStudioStopPlayback": "■ Stop",
-  "Loc_TriggerStudioPlaybackStopping": "Stopping…",
-  "Loc_TriggerStudioPlaybackStopped": "Playback stopped.",
-  "Loc_TriggerStudioActivatingBridge": "Activating the bridge for recording…",
-  "Loc_TriggerStudioBridgeActivationFailed": "Could not activate the bridge: {0}",
-  "Loc_TriggerStudioBridgeActivationFailedGeneric": "the bridge did not start",
-  "Loc_TriggerStudioStoppingBridgeForPlay": "Stopping the bridge for playback…",
-  "Loc_TriggerStudioRestoringBridge": "Restoring the bridge…",
-  "Loc_TriggerStudioBridgeActiveAgain": "Playback stopped. The bridge is active again.",
-  "Loc_TriggerStudioSave": "Save profile",
-  "Loc_TriggerStudioDelete": "Delete profile",
-  "Loc_TriggerStudioSaved": "Profile saved for the selected game. Restart the bridge to apply it.",
-  "Loc_TriggerStudioDeleted": "Profile deleted. Restart the bridge to apply the original effect.",
-  "Loc_TriggerStudioSimulateStopBridge": "Stop the bridge to play the effect on the controller.",
-  "Loc_TriggerStudioSimulating": "Playing on the APEX 6 Pro — press either trigger through the effect positions.",
-  "Loc_TriggerStudioSimulatingNative": "Playing the recorded effect exactly as in the game — press either trigger.",
-  "Loc_TriggerStudioSimulateDone": "Preview finished.",
-  "Loc_TriggerStudioSimulateFailed": "Preview failed: {0}",
-  "Loc_TriggerStudioSimulateFailedGeneric": "could not run the preview",
-  "Loc_TriggerStudioSideLeft": "Left trigger",
-  "Loc_TriggerStudioSideRight": "Right trigger",
-  "Loc_TriggerStudioTypeFeedback": "Feedback (resistance)",
-  "Loc_TriggerStudioTypeVibration": "Vibration",
-  "Loc_TriggerStudioTypeWeapon": "Weapon",
-  "Loc_TriggerStudioTypeBow": "Bow",
-  "Loc_TriggerStudioTypeRhythm": "Rhythm",
-  "Loc_TriggerStudioTypeOther": "Other",
-  "Loc_TriggerStudioZoneOneFormat": "zone {0} ({1}–{2}%)",
-  "Loc_TriggerStudioZoneRangeFormat": "zones {0}–{1} ({2}–{3}%)",
-  "Loc_TriggerStudioStrengthFormat": "strength {0}",
-  "Loc_DockPresetEditor": "Preset editor…",
-  "Loc_DockPresetEditorTitle": "Charging dock presets",
-  "Loc_DockPresetEditorSubtitle": "Five standard presets: the active profile digits 1–4 and Off for a powered-off controller. Edit brightness, pixels and colors, load a GIF/image animation for any profile, add custom presets and assign them to profiles 1–4 or Off.",
-  "Loc_DockPresets": "Presets",
+  "Loc_TriggerStudioSimulate": "▶ 在手柄上播放",
+  "Loc_TriggerStudioStopPlayback": "■ 停止",
+  "Loc_TriggerStudioPlaybackStopping": "停止...",
+  "Loc_TriggerStudioPlaybackStopped": "播放停止。",
+  "Loc_TriggerStudioActivatingBridge": "激活录音桥接...",
+  "Loc_TriggerStudioBridgeActivationFailed": "无法激活桥接：{0}",
+  "Loc_TriggerStudioBridgeActivationFailedGeneric": "桥接未启动",
+  "Loc_TriggerStudioStoppingBridgeForPlay": "停止桥接播放...",
+  "Loc_TriggerStudioRestoringBridge": "恢复桥接...",
+  "Loc_TriggerStudioBridgeActiveAgain": "播放停止。桥接再次活跃起来。",
+  "Loc_TriggerStudioSave": "保存配置",
+  "Loc_TriggerStudioDelete": "删除配置",
+  "Loc_TriggerStudioSaved": "为所选游戏保存的配置文件。重新启动桥接以应用它。",
+  "Loc_TriggerStudioDeleted": "配置已删除。重新启动桥接以应用原始效果。",
+  "Loc_TriggerStudioSimulateStopBridge": "停止桥接器以在手柄上播放效果。",
+  "Loc_TriggerStudioSimulating": "在 APEX 6 Pro 上播放 — 在效果位置按下任一扳机。",
+  "Loc_TriggerStudioSimulatingNative": "完全按照游戏中的方式播放录制的效果 - 按下任一扳机。",
+  "Loc_TriggerStudioSimulateDone": "预览完成。",
+  "Loc_TriggerStudioSimulateFailed": "预览失败：{0}",
+  "Loc_TriggerStudioSimulateFailedGeneric": "无法运行预览",
+  "Loc_TriggerStudioSideLeft": "左扳机",
+  "Loc_TriggerStudioSideRight": "右扳机",
+  "Loc_TriggerStudioTypeFeedback": "Feedback（阻力）",
+  "Loc_TriggerStudioTypeVibration": "振动",
+  "Loc_TriggerStudioTypeWeapon": "武器",
+  "Loc_TriggerStudioTypeBow": "弓",
+  "Loc_TriggerStudioTypeRhythm": "节奏",
+  "Loc_TriggerStudioTypeOther": "其他",
+  "Loc_TriggerStudioZoneOneFormat": "区域 {0} ({1}–{2}%)",
+  "Loc_TriggerStudioZoneRangeFormat": "区域 {0}–{1} ({2}–{3}%)",
+  "Loc_TriggerStudioStrengthFormat": "强度{0}",
+  "Loc_HidHideFilterMissing": "HidHide 已安装，但未注册为控制器筛选器，因此无法隐藏 APEX。请修复或重新安装 HidHide，然后重启 Windows。",
+  "Loc_SpaceStationProxyUnverified": "无法验证飞智空间站（Flydigi Space Station）的虚拟手柄驱动，因此未隐藏 APEX。请重新安装空间站，或在设备管理器（系统设备）中删除“GeniTech Virtual Gamepad Device”，然后重试。",
+  "Loc_VibrationExtendedWarning": "强度过高可能长期损耗电机，或降低振动的精确度。",
+  "Loc_VibrationExtendedConfirm": "超过 100% 可能长期损耗电机，或降低振动的精确度：信号会被放大，直到在手柄的上限处被削波。请先小幅增加，如果握把发烫或有噪音请立即停止。仍要继续吗？",
+  "Loc_Continue": "继续",
+  "Loc_DockPresetEditor": "预设编辑器…",
+  "Loc_DockPresetEditorTitle": "充电座预设",
+  "Loc_DockPresetEditorSubtitle": "五个标准预设：活动配置文件数字 1-4 和关闭（用于关闭手柄）。编辑亮度、像素和颜色，为任何配置文件加载 GIF/图像动画，添加自定义预设并将它们分配给配置文件 1-4 或关闭。",
+  "Loc_DockPresets": "快速预设",
   "Loc_DockPresetCount": "{0} / {1}",
-  "Loc_DockPresetAdd": "Add",
-  "Loc_DockPresetDuplicate": "Duplicate",
-  "Loc_DockPresetDelete": "Delete",
-  "Loc_DockPresetReset": "Reset",
-  "Loc_DockPresetResetHint": "Restore the standard digit or Off symbol, or clear a custom preset to one empty frame",
-  "Loc_DockPresetAssign": "Show for profile",
-  "Loc_DockPresetUnassigned": "Not assigned",
-  "Loc_DockPresetAssignHint": "The active profile slot picks this preset; the Off profile is shown when the controller is powered off or not connected. If the Off profile has no preset assigned, the dock keeps the last preset shown. Assigning a preset to a slot replaces the previous preset there; one preset can be assigned to several slots.",
-  "Loc_DockPresetName": "Name",
-  "Loc_DockPresetStandardHint": "The first five presets are standard (profile digits 1–4 and Off) and cannot be deleted; animation and imported files can be used in any preset. The others are yours.",
-  "Loc_DockPresetPixels": "Pixels",
-  "Loc_DockPresetPaintHint": "Left click paints, right click erases; drag to paint several LEDs",
-  "Loc_DockPresetBrightness": "Brightness (100% = dock maximum)",
-  "Loc_DockPresetBrush": "Brush color",
+  "Loc_DockPresetAdd": "添加",
+  "Loc_DockPresetDuplicate": "重复",
+  "Loc_DockPresetDelete": "删除",
+  "Loc_DockPresetReset": "恢复常态",
+  "Loc_DockPresetResetHint": "恢复标准数字或关闭符号，或将自定义预设清除为一个空框",
+  "Loc_DockPresetAssign": "显示配置",
+  "Loc_DockPresetUnassigned": "未分配",
+  "Loc_DockPresetAssignHint": "活动配置文件槽选择此预设；当手柄关闭或未连接时，将显示关闭配置文件。如果关闭配置文件没有分配预设，充电座将保留最后显示的预设。将预设分配给插槽会替换该插槽中先前的预设；一个预设可以分配给多个插槽。",
+  "Loc_DockPresetName": "姓名",
+  "Loc_DockPresetStandardHint": "前五个预设是标准预设（配置文件数字 1-4 和关闭），无法删除；动画和导入的文件可以在任何预设中使用。其他的都是你的。",
+  "Loc_DockPresetPixels": "像素",
+  "Loc_DockPresetPaintHint": "左键单击绘制·右键单击擦除·Alt + 单击进行采样",
+  "Loc_DockPresetBrightness": "亮度",
+  "Loc_DockPresetBrush": "画笔颜色",
   "Loc_DockPresetHex": "HEX",
-  "Loc_DockPresetFill": "Fill frame",
-  "Loc_DockPresetClear": "Clear frame",
-  "Loc_DockPresetInsertDigit": "Insert digit or Off",
-  "Loc_DockPresetPixelHint": "Each LED stores its own color. Paint any pixel with the brush; the digit and Off buttons help you start from a standard drawing.",
-  "Loc_DockPresetAnimation": "Animation",
-  "Loc_DockPresetAnimationInfo": "{0} frames · {1} ms",
-  "Loc_DockPresetAnimationInfoStatic": "1 frame · {0} ms",
-  "Loc_DockPresetAnimationHint": "Frames and animation work in every preset, including the five standard ones: add frames, paint each one, or load a GIF/PNG/JPG/BMP file. The dock loops all frames; a long GIF is shortened to 48 frames while keeping its length.",
-  "Loc_DockPresetStandardAnimationHint": "A standard preset has one frame. Duplicate it or add a custom preset to animate.",
-  "Loc_DockPresetPreviewHint": "The canvas shows the colour the dock will show: 100 % is the dock's maximum brightness (protocol value 60), and colours are converted from linear light to sRGB. The RGB fields and palette set the visible colour; the dock and preview convert it to linear drive.",
-  "Loc_DockPresetReplaceColor": "Replace color",
-  "Loc_DockPresetReplaceTooltip": "Select a group of colours on the canvas and replace it with the brush colour.",
-  "Loc_DockPresetReplaceHint": "Click selects a colour group; right click removes it.",
-  "Loc_DockPresetReplaceTolerance": "Colour tolerance",
-  "Loc_DockPresetReplaceAll": "All lit",
-  "Loc_DockPresetReplaceAllTooltip": "Select every lit LED in the current frame (all colours except off).",
-  "Loc_DockPresetReplaceClear": "Clear selection",
-  "Loc_DockPresetReplaceApply": "Replace with brush color",
-  "Loc_DockPresetReplaceApplyTooltip": "Replace all selected LEDs with the current brush colour.",
-  "Loc_DockPresetReplaceSelected": "Selected LEDs: {0}",
-  "Loc_DockPresetReplaceNone": "No colours selected",
-  "Loc_DockPresetReplaceSelectFirst": "Select a colour group or use \"All lit\" first.",
-  "Loc_DockPresetReplaceDone": "Replaced LEDs: {0}",
-  "Loc_DockPresetReplaceModeOn": "Colour replacement: select a colour group on the canvas, then replace it with the brush colour.",
-  "Loc_DockPresetFrameName": "Frame {0}",
-  "Loc_DockPresetPlay": "Play",
-  "Loc_DockPresetStop": "Stop",
-  "Loc_DockPresetAddFrame": "Add frame",
-  "Loc_DockPresetDeleteFrame": "Delete frame",
-  "Loc_DockPresetFrameDelay": "Frame delay",
-  "Loc_DockPresetMs": "ms",
-  "Loc_DockPresetShowOnDock": "Show on dock",
-  "Loc_DockPresetSave": "Save",
-  "Loc_DockPresetClose": "Close",
-  "Loc_DockPresetReady": "Select a preset to edit it.",
-  "Loc_DockPresetUnsaved": "Unsaved changes",
-  "Loc_DockPresetUnsavedQuestion": "Save the preset changes before closing?",
-  "Loc_DockPresetSaved": "Saved. The dock helper applies the active profile's or Off preset when the editor closes.",
-  "Loc_DockPresetSaveFailed": "Could not save presets: ",
-  "Loc_DockPresetUploading": "Uploading the preset to the dock…",
-  "Loc_DockPresetUploaded": "The preset is shown on the dock.",
-  "Loc_DockPresetUploadFailed": "Could not start the engine.",
-  "Loc_DockPresetUploadTimeout": "The dock upload timed out.",
-  "Loc_DockPresetEngineMissing": "ApexSenseBridge.exe was not found.",
-  "Loc_DockPresetBadgeStandard": "standard",
-  "Loc_DockPresetBadgeCustom": "custom",
-  "Loc_DockPresetBadgeSlot": "profile {0}",
-  "Loc_DockPresetBadgeNone": "not assigned",
-  "Loc_DockPresetDefaultName": "Preset {0}",
-  "Loc_DockPresetNewName": "Custom preset {0}",
-  "Loc_DockPresetCopySuffix": "(copy)",
-  "Loc_DockPresetUnnamed": "(no name)",
-  "Loc_DockPresetLimit": "At most {0} presets.",
-  "Loc_DockPresetFrameLimit": "At most {0} frames.",
-  "Loc_DockPresetResetQuestion": "Reset the selected preset to its default?",
-  "Loc_DockPresetImport": "Load animation…",
-  "Loc_DockPresetImportTooltip": "Replace the selected preset's frames with an animated GIF, or a PNG/JPG/BMP image. After loading you can move and scale the GIF to center it. Standard presets 1–4 belong to profiles 1–4 and Off belongs to the powered-off controller; assign custom presets to a profile or Off. Long GIFs are shortened to 48 frames.",
-  "Loc_DockPresetImportDialogTitle": "Choose an animation or image file",
-  "Loc_DockPresetImportFilter": "Animations and images (*.gif;*.png;*.jpg;*.jpeg;*.bmp)|*.gif;*.png;*.jpg;*.jpeg;*.bmp|Animated GIF (*.gif)|*.gif|Images (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp|All files (*.*)|*.*",
-  "Loc_DockPresetImportReplaceQuestion": "Replace the frames of preset \"{0}\" with \"{1}\"?\n\n{2} frames × {3} ms will replace the current frames.",
-  "Loc_DockPresetImported": "Imported {0}: {1} frames × {2} ms (source: {3} frames, {4}×{5} px).",
-  "Loc_DockPresetImportedDownsampled": "Shortened from {0} to {1} frames to fit the 48-frame dock limit.",
-  "Loc_DockPresetImportAssigned": "Preset {0} is shown for profile {1}.",
-  "Loc_DockPresetImportUnassigned": "Assign the preset to a profile (1–4 or Off) to show it on the dock.",
-  "Loc_DockPresetImportFailed": "Could not import the file: ",
-  "Loc_DockPresetImportEmpty": "The file contains no usable frames.",
-  "Loc_DockPresetSourcePosition": "GIF position:",
-  "Loc_DockPresetMoveSource": "Move GIF",
-  "Loc_DockPresetCenterSource": "Center",
-  "Loc_DockPresetZoom": "Scale",
-  "Loc_DockPresetSourceMoveHint": "The loaded GIF can be moved: turn on «Move GIF» and drag on the matrix, or change X/Y/Scale. «Center» restores the centred cover fit; painting a pixel switches back to manual LED editing.",
-  "Loc_DockPresetSourceMoveActiveHint": "Move mode: left-drag on the matrix moves the GIF; turn off «Move GIF» to paint LEDs again.",
-  "Loc_DockPresetSourceMissingHint": "The source file of this GIF was not found; the saved frames are shown and the GIF position cannot be changed. Load the file again to move it.",
-  "Loc_DockPresetExport": "Export profile…",
-  "Loc_DockPresetImportProfile": "Import profile…",
-  "Loc_DockPresetExportTooltip": "Save the selected preset/profile (all frames, animation, brightness, delay and its assigned profile) to a shareable file for a friend. The local GIF source path is not included.",
-  "Loc_DockPresetImportProfileTooltip": "Import a preset/profile file shared by a friend as a new preset. If the file carries a profile (1–4 or Off), you can assign the imported preset to it.",
-  "Loc_DockPresetExportDialogTitle": "Export profile",
-  "Loc_DockPresetImportProfileDialogTitle": "Import profile",
-  "Loc_DockPresetExportFilter": "Charging dock preset (*.asbdockpreset)|*.asbdockpreset|JSON (*.json)|*.json|All files (*.*)|*.*",
-  "Loc_DockPresetImportProfileFilter": "Charging dock preset (*.asbdockpreset;*.json)|*.asbdockpreset;*.json|JSON (*.json)|*.json|All files (*.*)|*.*",
-  "Loc_DockPresetExported": "Exported preset «{0}» ({1} frames × {2} ms) to {3}.",
-  "Loc_DockPresetExportFailed": "Could not export the preset: ",
-  "Loc_DockPresetImportFileFailed": "Could not import the preset: ",
-  "Loc_DockPresetImportFileQuestion": "Import preset «{0}» ({1} frames × {2} ms) as a new preset?",
-  "Loc_DockPresetImportProfileFreeQuestion": "Import preset «{0}» ({1} frames × {2} ms)?\n\nYes — add it as a new preset and show it for profile {3}.\nNo — add it as a new preset without a profile.\nCancel — do not import.",
-  "Loc_DockPresetImportProfileBusyQuestion": "Import preset «{0}» ({1} frames × {2} ms)?\n\nYes — add it as a new preset and show it for profile {3}; the current preset «{4}» will stay in the list but will no longer be shown on the dock.\nNo — add it as a new preset without a profile.\nCancel — do not import.",
-  "Loc_DockPresetImportedFile": "Imported preset «{0}»: {1} frames × {2} ms.",
-  "Loc_DockPresetImportedSuffix": "(imported)",
-  "Loc_DockPresetRgbTooltip": "sRGB colour 0-255. The editor converts it to the linear values the dock uses; the preview shows the result on the dock.",
-  "Loc_DockPresetToolBrush": "Brush",
-  "Loc_DockPresetToolLine": "Line",
-  "Loc_DockPresetToolRect": "Rect",
-  "Loc_DockPresetToolEllipse": "Oval",
-  "Loc_DockPresetToolTip": "Drawing tool: brush, line, rectangle or oval. Shapes are filled with the brush colour; right click draws the shape in black (erases).",
-  "Loc_DockPresetBrushSize": "Size",
-  "Loc_DockPresetBrushSizeTooltip": "Brush/figure thickness 1-5 (1 LED, 5 LEDs, etc.). Applies to the brush and to lines and expands rectangles/ovals.",
-  "Loc_DockPresetUndoTooltip": "Undo the last action (Ctrl+Z)",
-  "Loc_DockPresetRedoTooltip": "Redo the undone action (Ctrl+Y)",
-  "Loc_DockPresetAddFrameTooltip": "Add a copy of the current frame — the basis of frame-by-frame animation. Then edit the copy without touching the previous frame.",
-  "Loc_DockPresetOnion": "Onion Skin",
-  "Loc_DockPresetOnionTooltip": "Show the previous frame dimly on the LEDs that are off in the current frame. Helps draw the next animation frame.",
-  "Loc_DockPresetShapeHint": "Drag on the canvas to draw the shape with the brush colour; right click draws it in black (erase)",
-  "Loc_DockPresetUndone": "Action undone.",
-  "Loc_DockPresetRedone": "Action redone.",
-  "Loc_DockPresetNothingToUndo": "Nothing to undo.",
-  "Loc_DockPresetNothingToRedo": "Nothing to redo.",
-  "Loc_TestTabAudio": "Audio",
-  "Loc_AudioTestIntro": "Test DualSense audio output and the microphone. With an active bridge the test goes through the virtual DualSense and audio routing; otherwise it uses the selected Windows device directly.",
-  "Loc_AudioTestOutputTitle": "Audio output",
-  "Loc_AudioTestOutputDesc": "A short three-note chime: left channel, right channel, then both. With a bridge it is sent to the virtual DualSense speaker and reaches your selected speakers or headphones through audio routing.",
-  "Loc_AudioTestOutputButton": "Play test tone",
-  "Loc_AudioTestOutputRunning": "Playing the test tone…",
-  "Loc_AudioTestOutputSuccess": "Test tone played: {0}",
-  "Loc_AudioTestOutputSuccessBridge": "Test tone sent to the virtual DualSense. It should be audible on the selected output device.",
-  "Loc_AudioTestOutputFailed": "Could not play the test tone.",
-  "Loc_AudioTestOutputDirect": "Direct → {0}",
-  "Loc_AudioTestOutputDirectBridgeOff": "Direct → {0} (speaker routing is off in settings)",
-  "Loc_AudioTestOutputViaBridge": "Via active bridge → {0} (gain {1}%)",
-  "Loc_AudioTestDefaultDevice": "Windows default device",
-  "Loc_AudioTestMicTitle": "Microphone",
-  "Loc_AudioTestMicDesc": "Speak into the selected microphone. With a bridge the level comes from the virtual DualSense microphone, so the whole microphone → bridge → DualSense chain is checked; otherwise the selected microphone is captured directly.",
-  "Loc_AudioTestMicButton": "Test microphone (4 s)",
-  "Loc_AudioTestMicRunning": "Testing the microphone: speak into it…",
-  "Loc_AudioTestMicSuccess": "Microphone signal received (peak {0:F1} dB, RMS {1:F1} dB).",
-  "Loc_AudioTestMicSilence": "No microphone signal detected (peak {0:F1} dB). Check the selected microphone and routing.",
-  "Loc_AudioTestMicFailed": "Could not test the microphone.",
-  "Loc_AudioTestMicDirect": "Direct → {0}",
-  "Loc_AudioTestMicDirectBridgeOff": "Direct → {0} (microphone routing is off in settings)",
-  "Loc_AudioTestMicViaBridge": "Via active bridge → {0}",
-  "Loc_AudioTestMicPeakLabel": "Peak: {0:F1} dB",
-  "Loc_AudioTestHint": "Audio routing is configured in Preferences → Audio. Routing changes take effect after the bridge restarts.",
-  "Loc_ControllerTestBridgeModeSummary": "Bridge → DualSense",
-  "Loc_ControllerTestBridgeInputReady": "Bridge mode: live input and tests run through the virtual DualSense.",
-  "Loc_ControllerTestBridgeLatencyUnavailable": "Launch-latency measurement is unavailable while a bridge session is active. Live input, triggers, vibration, RGB, 6-axis motion and audio all work through the active bridge.",
-  "Loc_TriggerTestSuccessBridgePreset": "Trigger effect sent through the bridge (the weapon preset used the standard DualSense translation).",
-  "Loc_AudioTestDeviceUnavailable": "selected device not found",
-  "Loc_AudioTestOutputSuccessBridgeDeviceMissing": "Test tone was sent to the virtual DualSense, but the selected output device is not currently available. Reconnect it or choose an available device in settings.",
-  "Loc_AudioTestMicMissing": "The selected microphone is not currently available. Reconnect it or choose an available device in settings.",
-  "Loc_DockPresetSlotOff": "Off",
-  "Loc_DockPresetDefaultOffName": "Off",
-  "Loc_DockPresetInsertOff": "Off",
-  "Loc_TouchpadStick": "Stick touchpad (APEX 5 / 6)",
-  "Loc_TouchpadStickHint": "Hold a selected button and move the left or right stick to drive a DualSense touchpad contact. Center — two independent contacts starting at the centre: the left stick drives touch 1 and the right stick drives touch 2; both sticks can be used at the same time. Sides — the left stick controls the left half and the right stick the right half. On APEX 5 TURBO is reported as a short pulse: press it and move a stick immediately; it stays active while the stick is deflected.",
-  "Loc_TouchpadStickTooltip": "Hold a selected button and move the left or right stick to drive a DualSense touchpad contact. Center — two independent contacts starting at the centre: the left stick drives touch 1 and the right stick drives touch 2; both sticks can be used at the same time. Sides — the left stick controls the left half and the right stick the right half. On APEX 5 TURBO is reported as a short pulse: press it and move a stick immediately; it stays active while the stick is deflected.",
-  "Loc_TouchpadStickModeCenter": "Center",
-  "Loc_TouchpadStickModeSplit": "Sides",
-  "Loc_TouchpadStickModeOff": "Off",
-  "Loc_TouchpadLiveIdle": "Touchpad: hold a selected button and move the L/R stick; L3/R3 clicks",
-  "Loc_TouchpadLiveOne": "Touch {0}: X {1} · Y {2}",
-  "Loc_TouchpadLiveBoth": "Touch 1: X {0} · Y {1}    Touch 2: X {2} · Y {3}",
-  "Loc_TouchpadStickButtons": "Touchpad activation buttons",
-  "Loc_TouchpadStickButtonsHint": "Choose one or several buttons. Pressing the stick (L3/R3) while holding a selected button presses the touchpad. Changes apply to the active bridge immediately.",
-  "Loc_TouchpadLiveClick": "Touchpad: pressed",
-  "Loc_TouchpadLiveClickSuffix": " · touchpad click",
-  "Loc_UpdateDialogSubtitle": "Update center",
-  "Loc_UpdateDialogOk": "OK",
-  "Loc_UpdateDialogUpdateNow": "Update",
-  "Loc_UpdateDialogLater": "Later",
-  "Loc_StartupCheck": "Check for updates at startup",
-  "Loc_StartupCheckHint": "Quietly check GitHub when the Tray starts and notify if a new version is available. Manual checks remain available.",
-  "Loc_Autostart": "Start with Windows",
-  "Loc_AutostartHint": "Add the Tray to Windows startup. The program opens in the notification area when you sign in.",
-  "Loc_AutostartTitle": "Startup",
-  "Loc_AutostartError": "Could not change the startup setting: {0}",
-  "Loc_SettingsSubtitle": "Settings",
-  "Loc_PortableUpdateSubtitle": "Program update",
-  "Loc_PortableUpdateWaiting": "Waiting for the Tray to close…",
-  "Loc_PortableUpdateDownloading": "Downloading update v{0}…",
-  "Loc_PortableUpdateVerifying": "Verifying the checksum…",
-  "Loc_PortableUpdateExtracting": "Extracting the update…",
-  "Loc_PortableUpdateApplying": "Applying the update…",
-  "Loc_PortableUpdateDone": "Done! Starting the new version…",
-  "Loc_PortableUpdateFailed": "Could not install the update: {0}",
-  "Loc_PortableUpdateProgress": "{0} of {1} MB",
-  "Loc_PortableUpdateErrorTitle": "Update not installed",
-  "Loc_PortableUpdateChecksumMismatch": "The downloaded archive checksum does not match. The update was cancelled.",
-  "Loc_PortableUpdateInvalidPackage": "The update archive is damaged or has an invalid structure.",
-  "Loc_PortableUpdateVersionMismatch": "The version in the archive does not match the expected one.",
-  "Loc_PortableUpdateTimeout": "The Tray did not close in time — the update was cancelled.",
-  "Loc_ErrNoApexHid": "Could not identify APEX: no APEX 4/5/6 vendor HID interface found. For Apex 4, use USB or the 2.4 GHz dongle in DInput mode; for Apex 5, wake the controller.",
-  "Loc_ErrSeveralApexControllers": "Several APEX controllers are connected ({0} interfaces). ApexSenseBridge drives only one at a time — disconnect extra controllers or enable Dual bridge.",
-  "Loc_ErrSeveralApexControllersGeneric": "Several APEX controllers are connected. ApexSenseBridge drives only one at a time — disconnect extra controllers or enable Dual bridge.",
-  "Loc_ErrNoApexDualBridge": "No APEX 4/5/6 controller found for the dual bridge. Connect two APEX gamepads.",
-  "Loc_ErrApexEnumerationFailed": "Could not enumerate APEX controllers: {0}",
-  "Loc_ErrApexIdentity": "APEX identity check failed: {0}",
-  "Loc_ErrDualStartCancelled": "Dual bridge startup was cancelled.",
-  "Loc_ErrDualTooManyControllers": "Dual bridge supports one or two APEX controllers; found {0}. Disconnect extra controllers.",
-  "Loc_ErrEngineUnexpectedExit": "The engine stopped unexpectedly.",
-  "Loc_ErrExternalSessionActive": "An ApexSenseBridge session managed by Playnite or another application is already active. The Tray leaves it untouched.",
-  "Loc_ErrEngineMissing": "ApexSenseBridge.exe was not found. Install or repair ApexSenseBridge.",
-  "Loc_ErrBridgeStartFailed": "Could not start the bridge.",
-  "Loc_ErrStartCancelled": "Startup was cancelled.",
-  "Loc_ErrStopNotConfirmed": "Could not confirm that the engine stopped.",
-  "Loc_SessionWaitingSecondController": "Waiting for a 2nd controller",
-  "Loc_SessionWaitingSecondControllerHint": "Connect a second APEX gamepad — the dual bridge will start automatically when both controllers are connected.",
-  "Loc_SessionWaitingControllerHint": "Connect an APEX gamepad — the bridge will start automatically.",
-  "Loc_SessionActionTitle": "Bridge activation",
-  "Loc_SessionErrorTitle": "Could not start the bridge",
-  "Loc_StartBridgeAtStartup": "Start bridge",
-  "Loc_StartBridgeAtStartupHint": "Automatically enable Force continuous activation when the Tray starts — including after signing in to Windows when Start with Windows is enabled.",
-  "Loc_ManualBridgeDisabled": "Manual bridge disabled.",
-  "Loc_DualBridgeDisabled": "Dual bridge disabled.",
-  "Loc_RestartingManualBridgeDual": "Restarting the manual bridge in dual mode…",
-  "Loc_ErrBridgeStartupInterrupted": "Bridge startup was interrupted. Try again.",
-  "Loc_ErrBridgeCleanupInterrupted": "Bridge shutdown was interrupted. Try again.",
-  "Loc_ErrPhysicalApexDidNotReturn": "The physical APEX did not return after the reconnect: {0}",
-  "Loc_ErrIsolationRefreshFailed": "controller isolation could not be refreshed: {0}",
-  "Loc_ErrRecoveryMarkerMismatch": "The controller recovery marker no longer belongs to this session; refusing to change HidHide for the reconnected controller.",
-  "Loc_ErrRecoveryMarkerInvalid": "The controller recovery marker contains invalid values.",
-  "Loc_ErrIsolationOwnedByAnother": "Another ApexSenseBridge process owns the active controller isolation.",
-  "Loc_ErrControllerNotVisibleYet": "the controller is not visible yet",
-  "Loc_ErrReturningControllerDifferentSerial": "the returning controller has a different serial number",
-  "Loc_ErrReturningControllerModelMismatch": "the returning controller does not match the original Apex model",
-  "Loc_ErrHidHideInactiveDuringReconnect": "HidHide is no longer active or was switched to inverse mode during the session; ApexSenseBridge will not re-enable it to hide the reconnected controller.",
+  "Loc_DockPresetFill": "填充帧",
+  "Loc_DockPresetClear": "透明帧",
+  "Loc_DockPresetInsertDigit": "插入数字或关闭",
+  "Loc_DockPresetPixelHint": "每个 LED 都存储自己的颜色。用画笔绘制任意像素；数字和关闭按钮可帮助您从标准绘图开始。",
+  "Loc_DockPresetAnimation": "动画",
+  "Loc_DockPresetAnimationInfo": "{0} 帧 · {1} 毫秒",
+  "Loc_DockPresetAnimationInfoStatic": "1 帧 · {0} 毫秒",
+  "Loc_DockPresetAnimationHint": "帧和动画适用于每个预设，包括五个标准预设：添加帧、绘制每个预设或加载 GIF/PNG/JPG/BMP 文件。充电座循环所有帧；长 GIF 被缩短为 48 帧，同时保持其长度。",
+  "Loc_DockPresetStandardAnimationHint": "标准预设具有一帧。复制它或添加自定义预设来制作动画。",
+  "Loc_DockPresetPreviewHint": "画布显示充电座将显示的颜色：100% 是充电座的最大亮度（协议值 60），颜色从线性光转换为 sRGB。 RGB 字段和调色板设置可见颜色；充电座和预览将其转换为线性驱动器。",
+  "Loc_DockPresetReplaceColor": "更换颜色",
+  "Loc_DockPresetReplaceTooltip": "在画布上选择一组颜色并将其替换为画笔颜色。",
+  "Loc_DockPresetReplaceHint": "单击选择颜色组；右键单击将其删除。",
+  "Loc_DockPresetReplaceTolerance": "色差",
+  "Loc_DockPresetReplaceAll": "全部点亮",
+  "Loc_DockPresetReplaceAllTooltip": "选择当前帧中每个亮起的 LED（除关闭之外的所有颜色）。",
+  "Loc_DockPresetReplaceClear": "清除选择",
+  "Loc_DockPresetReplaceApply": "替换为画笔颜色",
+  "Loc_DockPresetReplaceApplyTooltip": "将所有选定的 LED 替换为当前画笔颜色。",
+  "Loc_DockPresetReplaceSelected": "选定的 LED：{0}",
+  "Loc_DockPresetReplaceNone": "未选择颜色",
+  "Loc_DockPresetReplaceSelectFirst": "首先选择颜色组或使用“全部点亮”。",
+  "Loc_DockPresetReplaceDone": "更换的 LED：{0}",
+  "Loc_DockPresetReplaceModeOn": "颜色替换：在画布上选择一个颜色组，然后将其替换为画笔颜色。",
+  "Loc_DockPresetFrameName": "第 {0} 帧",
+  "Loc_DockPresetPlay": "播放",
+  "Loc_DockPresetStop": "停止",
+  "Loc_DockPresetAddFrame": "添加帧",
+  "Loc_DockPresetDeleteFrame": "删除帧",
+  "Loc_DockPresetFrameDelay": "帧延迟",
+  "Loc_DockPresetMs": "毫秒",
+  "Loc_DockPresetShowOnDock": "在充电座上显示",
+  "Loc_DockPresetSave": "保存",
+  "Loc_DockPresetMaximize": "最大化或还原窗口",
+  "Loc_DockPresetClose": "关闭",
+  "Loc_DockPresetReady": "保存并关闭编辑器以将更改应用到 Dock。",
+  "Loc_DockPresetUnsaved": "未保存的更改",
+  "Loc_DockPresetUnsavedQuestion": "关闭前保存预设更改吗？",
+  "Loc_DockPresetSaved": "已保存。当编辑器关闭时，停靠助手应用活动配置文件的或关闭预设。",
+  "Loc_DockPresetSaveFailed": "无法保存预设： ",
+  "Loc_DockPresetUploading": "正在将预设上传到充电座...",
+  "Loc_DockPresetUploaded": "预设显示在充电座上。",
+  "Loc_DockPresetUploadFailed": "无法启动发动机。",
+  "Loc_DockPresetUploadTimeout": "充电座上传超时。",
+  "Loc_DockPresetEngineMissing": "未找到 ApexSenseBridge.exe。",
+  "Loc_DockPresetBadgeStandard": "标准",
+  "Loc_DockPresetBadgeCustom": "定制",
+  "Loc_DockPresetBadgeSlot": "配置 {0}",
+  "Loc_DockPresetBadgeNone": "未分配",
+  "Loc_DockPresetDefaultName": "预设 {0}",
+  "Loc_DockPresetNewName": "自定义预设 {0}",
+  "Loc_DockPresetCopySuffix": "（副本）",
+  "Loc_DockPresetUnnamed": "（无名）",
+  "Loc_DockPresetLimit": "最多 {0} 个预设。",
+  "Loc_DockPresetFrameLimit": "最多 {0} 帧。",
+  "Loc_DockPresetResetQuestion": "将所选预设重置为默认值？",
+  "Loc_DockPresetImport": "加载动画...",
+  "Loc_DockPresetImportTooltip": "在替换当前帧之前预览并定位 GIF、PNG、JPG 或 BMP 文件。动画最多支持 48 帧。",
+  "Loc_DockPresetImportDialogTitle": "选择动画或图像文件",
+  "Loc_DockPresetImportFilter": "动画和图像 (*.gif;*.png;*.jpg;*.jpeg;*.bmp)|*.gif;*.png;*.jpg;*.jpeg;*.bmp|GIF 动画 (*.gif)|*.gif|图片 (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp|所有文件 (*.*)|*.*",
+  "Loc_DockPresetImportReplaceQuestion": "将预设“{0}”的帧替换为“{1}”？\n\n{2} 帧 × {3} 毫秒将替换当前帧。",
+  "Loc_DockPresetImported": "导入的 {0}：{1} 帧 × {2} 毫秒（来源：{3} 帧，{4}×{5} 像素）。",
+  "Loc_DockPresetImportedDownsampled": "从 {0} 帧缩短为 {1} 帧，以适应 48 帧停靠限制。",
+  "Loc_DockPresetImportAssigned": "显示配置文件 {1} 的预设 {0}。",
+  "Loc_DockPresetImportUnassigned": "将预设分配给配置文件（1–4 或关闭）以将其显示在 Dock 上。",
+  "Loc_DockPresetImportFailed": "无法导入文件： ",
+  "Loc_DockPresetImportEmpty": "文件不包含可用的帧。",
+  "Loc_DockPresetSourcePosition": "位置",
+  "Loc_DockPresetMoveSource": "移动图像",
+  "Loc_DockPresetCenterSource": "中心",
+  "Loc_DockPresetZoom": "缩放",
+  "Loc_DockPresetSourceMoveHint": "加载的 GIF 可以移动：打开“移动 GIF”并在矩阵上拖动，或更改 X/Y/比例。 “中心”恢复中心盖配合；绘制像素切换回手动 LED 编辑。",
+  "Loc_DockPresetSourceMoveActiveHint": "移动方式：在矩阵上左键拖动移动GIF；关闭“Move GIF”以再次绘制 LED。",
+  "Loc_DockPresetSourceMissingHint": "找不到该 GIF 的源文件；显示已保存的帧，并且无法更改 GIF 位置。再次加载文件以移动它。",
+  "Loc_DockPresetExport": "导出配置文件...",
+  "Loc_DockPresetImportProfile": "导入配置文件...",
+  "Loc_DockPresetExportTooltip": "将选定的预设/配置文件（所有帧、动画、亮度、延迟及其指定的配置文件）保存到可与朋友共享的文件中。不包括本地 GIF 源路径。",
+  "Loc_DockPresetImportProfileTooltip": "将朋友共享的预设/配置文件导入为新预设。如果文件带有配置文件（1–4 或关闭），您可以将导入的预设分配给它。",
+  "Loc_DockPresetExportDialogTitle": "导出配置文件",
+  "Loc_DockPresetImportProfileDialogTitle": "导入配置文件",
+  "Loc_DockPresetExportFilter": "充电座预设 (*.asbdockpreset)|*.asbdockpreset|JSON (*.json)|*.json|所有文件 (*.*)|*.*",
+  "Loc_DockPresetImportProfileFilter": "充电座预设 (*.asbdockpreset;*.json)|*.asbdockpreset;*.json|JSON (*.json)|*.json|所有文件 (*.*)|*.*",
+  "Loc_DockPresetExported": "已将预设 «{0}»（{1} 帧 × {2} 毫秒）导出到 {3}。",
+  "Loc_DockPresetExportFailed": "无法导出预设： ",
+  "Loc_DockPresetImportFileFailed": "无法导入预设： ",
+  "Loc_DockPresetImportFileQuestion": "导入预设 «{0}»（{1} 帧 × {2} 毫秒）作为新预设？",
+  "Loc_DockPresetImportProfileFreeQuestion": "导入预设 «{0}»（{1} 帧 × {2} 毫秒）？\n\n是 — 将其添加为新预设并在配置文件 {3} 中显示。\n否 — 将其添加为不带配置文件的新预设。\n取消 — 不导入。",
+  "Loc_DockPresetImportProfileBusyQuestion": "导入预设 «{0}»（{1} 帧 × {2} 毫秒）？\n\n是 — 将其添加为新预设并在配置文件 {3} 中显示；当前预设“{4}”将保留在列表中，但不再显示在 Dock 上。\n否 — 将其添加为不带配置文件的新预设。\n取消 — 不导入。",
+  "Loc_DockPresetImportedFile": "导入的预设 «{0}»：{1} 帧 × {2} 毫秒。",
+  "Loc_DockPresetImportedSuffix": "（已导入）",
+  "Loc_DockPresetRgbTooltip": "sRGB 颜色 0-255。编辑器将其转换为充电座使用的线性值；预览会在 Dock 上显示结果。",
+  "Loc_DockPresetToolBrush": "画笔",
+  "Loc_DockPresetToolLine": "直线",
+  "Loc_DockPresetToolRect": "矩形",
+  "Loc_DockPresetToolEllipse": "椭圆",
+  "Loc_DockPresetToolTip": "绘图工具：画笔、线条、矩形或椭圆形。形状用画笔颜色填充；右键单击以黑色绘制形状（擦除）。",
   "Loc_DockPresetToolMove": "移动全部",
   "Loc_DockPresetToolMoveTooltip": "移动当前帧中所有点亮的像素。在画布任意位置按住左键拖动：移动会吸附到 LED 网格，并在矩阵边缘停止。右键单击可取消。",
   "Loc_DockPresetMoveHint": "在画布任意位置拖动，即可移动当前帧所有点亮的像素；吸附到 LED 网格；右键取消",
   "Loc_DockPresetMoveDone": "已移动该帧所有点亮的像素。",
   "Loc_DockPresetMoveCancelled": "已取消移动。",
   "Loc_DockPresetMoveClamped": "已到达 LED 矩阵边缘，无法继续移动。",
-  "Loc_DockPresetMoveNoPixels": "没有可移动的点亮像素。"
+  "Loc_DockPresetMoveNoPixels": "没有可移动的点亮像素。",
+  "Loc_DockPresetBrushSize": "尺寸",
+  "Loc_DockPresetBrushSizeTooltip": "画笔/图形厚度 1-5（1 个 LED、5 个 LED 等）。适用于画笔和线条并扩展矩形/椭圆。",
+  "Loc_DockPresetUndoTooltip": "撤消上一个操作 (Ctrl+Z)",
+  "Loc_DockPresetRedoTooltip": "重做撤消的操作 (Ctrl+Y)",
+  "Loc_DockPresetAddFrameTooltip": "复制帧",
+  "Loc_DockPresetOnion": "洋葱皮",
+  "Loc_DockPresetOnionTooltip": "在当前帧中关闭的 LED 上以暗淡方式显示前一帧。帮助绘制下一个动画帧。",
+  "Loc_DockPresetShapeHint": "在画布上拖动，用画笔颜色绘制形状；右键单击将其绘制为黑色（擦除）",
+  "Loc_DockPresetUndone": "操作已撤消。",
+  "Loc_DockPresetRedone": "重做操作。",
+  "Loc_DockPresetNothingToUndo": "没有什么可撤消的。",
+  "Loc_DockPresetNothingToRedo": "无需重做。",
+  "Loc_TestTabAudio": "音频",
+  "Loc_AudioTestIntro": "测试 DualSense 音频输出和麦克风。使用有源桥接器，测试将通过虚拟 DualSense 和音频路由；否则，它将直接使用所选的 Windows 设备。",
+  "Loc_AudioTestOutputTitle": "音频输出",
+  "Loc_AudioTestOutputDesc": "短三音提示音：左声道、右声道，然后两者。通过桥接器，它被发送到虚拟 DualSense 扬声器，并通过音频路由到达您选择的扬声器或耳机。",
+  "Loc_AudioTestOutputButton": "播放测试音",
+  "Loc_AudioTestOutputRunning": "播放测试音...",
+  "Loc_AudioTestOutputSuccess": "播放测试音：{0}",
+  "Loc_AudioTestOutputSuccessBridge": "测试音发送到虚拟 DualSense。应该可以在选定的输出设备上听到声音。",
+  "Loc_AudioTestOutputFailed": "无法播放测试音。",
+  "Loc_AudioTestOutputDirect": "直接 → {0}",
+  "Loc_AudioTestOutputDirectBridgeOff": "直接 → {0}（扬声器路由在设置中关闭）",
+  "Loc_AudioTestOutputViaBridge": "通过运行中的桥接 → {0}（增益 {1}%）",
+  "Loc_AudioTestDefaultDevice": "Windows 默认设备",
+  "Loc_AudioTestMicTitle": "麦克风",
+  "Loc_AudioTestMicDesc": "对着选定的麦克风讲话。使用桥接器时，电平来自虚拟 DualSense 麦克风，因此检查整个麦克风 → 桥接器 → DualSense 链；否则直接捕获所选麦克风。",
+  "Loc_AudioTestMicButton": "测试麦克风（4 秒）",
+  "Loc_AudioTestMicRunning": "测试麦克风：对着它说话……",
+  "Loc_AudioTestMicSuccess": "收到麦克风信号（峰值 {0:F1} dB，RMS {1:F1} dB）。",
+  "Loc_AudioTestMicSilence": "No microphone signal detected (peak {0:F1} dB). Check the selected microphone and routing.",
+  "Loc_AudioTestMicFailed": "无法测试麦克风。",
+  "Loc_AudioTestMicDirect": "直接 → {0}",
+  "Loc_AudioTestMicDirectBridgeOff": "直接 → {0}（麦克风路由在设置中关闭）",
+  "Loc_AudioTestMicViaBridge": "通过运行中的桥接 → {0}",
+  "Loc_AudioTestMicPeakLabel": "峰值：{0:F1} dB",
+  "Loc_AudioTestHint": "音频路由在首选项 → 音频中配置。路由更改在桥接重新启动后生效。",
+  "Loc_ControllerTestBridgeModeSummary": "桥接 → DualSense",
+  "Loc_ControllerTestBridgeInputReady": "桥接模式：通过虚拟 DualSense 运行实时输入和测试。",
+  "Loc_ControllerTestBridgeLatencyUnavailable": "Launch-latency measurement is unavailable while a bridge session is active. Live input, triggers, vibration, RGB, 6-axis motion and audio all work through the active bridge.",
+  "Loc_TriggerTestSuccessBridgePreset": "通过桥接发送扳机效果（武器预设使用标准 DualSense 翻译）。",
+  "Loc_AudioTestDeviceUnavailable": "未找到所选设备",
+  "Loc_AudioTestOutputSuccessBridgeDeviceMissing": "测试音已发送到虚拟 DualSense，但所选输出设备当前不可用。重新连接或在设置中选择可用设备。",
+  "Loc_AudioTestMicMissing": "所选麦克风当前不可用。重新连接或在设置中选择可用设备。",
+  "Loc_DockPresetSlotOff": "关闭",
+  "Loc_DockPresetDefaultOffName": "关闭",
+  "Loc_DockPresetInsertOff": "关闭",
+  "Loc_TouchpadStick": "摇杆触控板（APEX 5 / 6）",
+  "Loc_TouchpadStickHint": "按住选定的按钮并移动左摇杆或右摇杆来驱动 DualSense 触控板触点。中心 — 从中心开始的两个独立触点：左摇杆驱动触摸 1，右摇杆驱动触摸 2；两根棍子可以同时使用。侧面 - 左摇杆控制左半部分，右摇杆控制右半部分。 APEX 5 和 APEX 6 的设置分别存储。在 APEX 5 上，TURBO 被报告为短脉冲：按下它并立即移动摇杆；当操纵杆偏转时，它保持活动状态。手指的敲击仅从中心向外行进：一旦棒开始返回中心，该手指就被视为抬起，并且下一次触摸需要首先将棒带回中心。当两个摇杆相互倾斜时（左摇杆向右，右摇杆向左），每次接触都会从与其自身摇杆倾斜方向相反的板边缘开始，并以相同的角度移动到中心——捏合用于缩小地图，包括对角线。旋转：左摇杆向上+右摇杆向下顺时针旋转；左摇杆向下+右摇杆向上逆时针旋转。触控板运动变得平滑（40 毫秒低通）；初始锚定和手指抬起保持立即。 ",
+  "Loc_TouchpadStickTooltip": "按住选定的按钮并移动左摇杆或右摇杆来驱动 DualSense 触控板触点。中心 — 从中心开始的两个独立触点：左摇杆驱动触摸 1，右摇杆驱动触摸 2；两根棍子可以同时使用。侧面 - 左摇杆控制左半部分，右摇杆控制右半部分。 APEX 5 和 APEX 6 的设置分别存储。在 APEX 5 上，TURBO 被报告为短脉冲：按下它并立即移动摇杆；当操纵杆偏转时，它保持活动状态。按住选定的修饰按钮可启动触控板；移动摇杆来拖动手指，或按下摇杆 (L3/R3) 单击触控板。单击该行可循环“中心”/“侧面”/“关闭”。选择模式下方的一个或多个按钮。立即适用。手指的敲击仅从中心向外行进：一旦棒开始返回中心，该手指就被视为抬起，并且下一次触摸需要首先将棒带回中心。当两个摇杆相互倾斜时（左摇杆向右，右摇杆向左），每次接触都会从与其自身摇杆倾斜方向相反的板边缘开始，并以相同的角度移动到中心——捏合用于缩小地图，包括对角线。旋转：左摇杆向上+右摇杆向下顺时针旋转；左摇杆向下+右摇杆向上逆时针旋转。触控板运动变得平滑（40 毫秒低通）；初始锚定和手指抬起保持立即。 ",
+  "Loc_TouchpadStickModeCenter": "中心",
+  "Loc_TouchpadStickModeSplit": "侧面",
+  "Loc_StickTouchpadMode_right": "右摇杆",
+  "Loc_TouchpadStickModeOff": "关闭",
+  "Loc_TouchpadLiveIdle": "触控板：按住选定的按钮并移动 L/R 摇杆； L3/R3 点击次数",
+  "Loc_TouchpadLiveOne": "触点 {0}：X {1} · Y {2}",
+  "Loc_TouchpadLiveBoth": "触点 1：X {0} · Y {1}    触点 2：X {2} · Y {3}",
+  "Loc_TouchpadStickButtons": "触控板激活按钮",
+  "Loc_TouchpadStickButtonsHint": "选择一个或多个按钮。按住所选按钮的同时按下操纵杆 (L3/R3) 可按下触控板。更改会立即应用到活动桥接。",
+  "Loc_TouchpadStickActivation": "触控板激活",
+  "Loc_TouchpadStickActivationHold": "按住",
+  "Loc_TouchpadStickActivationToggle": "按（切换）",
+  "Loc_TouchpadStickActivationHint": "如何激活摇杆触控板。保持 — 仅当按住所选按钮时才有效。按下（切换）— 点击所选按钮可打开触控板，再次点击可将其关闭；无需按住按钮。单击该行可切换模式。",
+  "Loc_TouchpadLiveClick": "触控板：按下",
+  "Loc_TouchpadLiveClickSuffix": " ·触控板点击",
+  "Loc_UpdateDialogSubtitle": "更新中心",
+  "Loc_UpdateDialogOk": "好的",
+  "Loc_UpdateDialogUpdateNow": "更新",
+  "Loc_UpdateDialogLater": "稍后",
+  "Loc_StartupCheck": "启动时检查更新",
+  "Loc_StartupCheckHint": "托盘启动时安静地检查 GitHub，并通知是否有新版本可用。手动检查仍然可用。",
+  "Loc_Autostart": "随 Windows 启动",
+  "Loc_AutostartHint": "将托盘添加到 Windows 启动。当您登录时，该程序会在通知区域中打开。",
+  "Loc_AutostartTitle": "启动",
+  "Loc_AutostartError": "无法更改启动设置：{0}",
+  "Loc_SettingsSubtitle": "设置",
+  "Loc_PortableUpdateSubtitle": "程序更新",
+  "Loc_PortableUpdateWaiting": "正在等待托盘关闭...",
+  "Loc_PortableUpdateDownloading": "正在下载更新 v{0}...",
+  "Loc_PortableUpdateVerifying": "验证校验和...",
+  "Loc_PortableUpdateExtracting": "正在提取更新...",
+  "Loc_PortableUpdateApplying": "应用更新...",
+  "Loc_PortableUpdateDone": "完成！开始新版本...",
+  "Loc_PortableUpdateFailed": "无法安装更新：{0}",
+  "Loc_PortableUpdateProgress": "{0}，共 {1} MB",
+  "Loc_PortableUpdateErrorTitle": "未安装更新",
+  "Loc_PortableUpdateChecksumMismatch": "下载的存档校验和不匹配。更新被取消。",
+  "Loc_PortableUpdateInvalidPackage": "更新存档已损坏或结构无效。",
+  "Loc_PortableUpdateVersionMismatch": "存档中的版本与预期版本不匹配。",
+  "Loc_PortableUpdateTimeout": "托盘未及时关闭 — 更新已取消。",
+  "Loc_ErrNoApexHid": "无法识别 APEX：未找到 APEX 4/5/6 供应商 HID 接口。对于 Apex 4，在 DInput 模式下使用 USB 或 2.4 GHz 适配器；对于 Apex 5，唤醒手柄。",
+  "Loc_ErrSeveralApexControllers": "多个 APEX 手柄已连接（{0} 接口）。 ApexSenseBridge 一次仅驱动一个 - 断开额外的手柄或启用双桥接。",
+  "Loc_ErrSeveralApexControllersGeneric": "连接了多个 APEX 手柄。 ApexSenseBridge 一次仅驱动一个 - 断开额外的手柄或启用双桥接。",
+  "Loc_ErrNoApexDualBridge": "找不到双桥接的 APEX 4/5/6 手柄。连接两个 APEX 手柄。",
+  "Loc_ErrApexEnumerationFailed": "无法枚举 APEX 手柄：{0}",
+  "Loc_ErrApexIdentity": "APEX 身份检查失败：{0}",
+  "Loc_ErrDualStartCancelled": "双桥接启动已取消。",
+  "Loc_ErrDualTooManyControllers": "双桥接支持1个或2个APEX手柄；找到了{0}。断开额外手柄的连接。",
+  "Loc_ErrEngineUnexpectedExit": "发动机意外停止。",
+  "Loc_ErrExternalSessionActive": "由 Playnite 或其他应用程序管理的 ApexSenseBridge 会话已处于活动状态。托盘保持原样。",
+  "Loc_ErrEngineMissing": "未找到 ApexSenseBridge.exe。安装或修复 ApexSenseBridge。",
+  "Loc_ErrBridgeStartFailed": "无法启动桥接。",
+  "Loc_ErrStartCancelled": "启动已取消。",
+  "Loc_ErrStopNotConfirmed": "无法确认发动机是否已停止。",
+  "Loc_SessionWaitingSecondController": "等待第二个手柄",
+  "Loc_SessionWaitingSecondControllerHint": "连接第二个 APEX 手柄 — 当两个手柄都连接时，双桥接将自动启动。",
+  "Loc_SessionWaitingControllerHint": "连接 APEX 手柄 — 桥接器将自动启动。",
+  "Loc_SessionActionTitle": "桥接激活",
+  "Loc_SessionErrorTitle": "无法启动桥接",
+  "Loc_StartBridgeAtStartup": "启动桥接",
+  "Loc_StartBridgeAtStartupHint": "在托盘启动时自动启用强制连续激活 — 包括在启用“从 Windows 启动”时登录到 Windows 后。",
+  "Loc_ManualBridgeDisabled": "手动桥接已禁用。",
+  "Loc_DualBridgeDisabled": "双桥接已禁用。",
+  "Loc_RestartingManualBridgeDual": "在双模式下重新启动手动桥接...",
+  "Loc_ErrBridgeStartupInterrupted": "桥接启动被中断。再试一次。",
+  "Loc_ErrBridgeCleanupInterrupted": "桥接关闭被中断。再试一次。",
+  "Loc_ErrPhysicalApexDidNotReturn": "重新连接后物理 APEX 未返回：{0}",
+  "Loc_ErrIsolationRefreshFailed": "无法刷新手柄隔离：{0}",
+  "Loc_ErrRecoveryMarkerMismatch": "手柄恢复标记不再属于该会话；拒绝为重新连接的手柄更改 HidHide。",
+  "Loc_ErrRecoveryMarkerInvalid": "手柄恢复标记包含无效值。",
+  "Loc_ErrIsolationOwnedByAnother": "另一个 ApexSenseBridge 进程拥有主动手柄隔离。",
+  "Loc_ErrControllerNotVisibleYet": "手柄尚不可见",
+  "Loc_ErrReturningControllerDifferentSerial": "返回的手柄有不同的序列号",
+  "Loc_ErrReturningControllerModelMismatch": "返回的手柄与原Apex型号不匹配",
+  "Loc_ErrHidHideInactiveDuringReconnect": "HidHide 不再处于活动状态或在会话期间切换到反向模式； ApexSenseBridge 不会重新启用它以隐藏重新连接的手柄。",
+  "Loc_AddCustomGame": "添加您自己的游戏",
+  "Loc_AddCustomGameHint": "添加您自己的游戏：选择其标题和.exe。它获得相同的每个游戏设置，并通过确切的可执行路径检测。",
+  "Loc_CustomGameDialogHint": "输入游戏标题并选择其 .exe。自定义游戏将出现在认证游戏中，并且可以像任何其他游戏一样进行调整。",
+  "Loc_CustomGameTitleLabel": "游戏名称",
+  "Loc_CustomGameTitlePlaceholder": "例如，我的游戏",
+  "Loc_CustomGameExecutableLabel": "游戏可执行文件",
+  "Loc_CustomGameExecutablePlaceholder": ".exe 路径",
+  "Loc_CustomGameBrowse": "浏览...",
+  "Loc_CustomGameAdd": "添加",
+  "Loc_CustomGameTitleRequired": "输入游戏标题。",
+  "Loc_CustomGameExecutableRequired": "选择游戏的.exe 文件。",
+  "Loc_CustomGameExecutableInvalid": "需要 .exe 文件的现有绝对路径。",
+  "Loc_CustomGameDuplicateName": "具有此标题的游戏已在列表中。",
+  "Loc_CustomGameDuplicateExecutable": "该 .exe 已被其他游戏使用。",
+  "Loc_BadgeCustomGame": "自定义游戏",
+  "Loc_CustomGameDelete": "删除自定义游戏",
+  "Loc_CustomGameDeleteConfirm": "删除自定义游戏《{0}》及其设置吗？",
+  "Loc_CustomGameDeleteTitle": "删除自定义游戏",
+  "Loc_CustomGameExecuted": "自定义游戏通过其确切的可执行路径进行检测。",
+  "Loc_LearnedDetailSettingsHint": "Learned 可执行文件中的设置适用于“{0}”，并显示在“认证游戏”选项卡中。",
+  "Loc_TabMyGames": "我的游戏",
+  "Loc_DetectionMethodManual": "手动添加",
+  "Loc_TriggerStudioProfiles": "游戏效果",
+  "Loc_TriggerStudioTransfer": "传输配置",
+  "Loc_TriggerStudioBrowse": "浏览...",
+  "Loc_TriggerStudioGuide": "使用方法",
+  "Loc_TriggerStudioFooter": "重新启动桥接以应用游戏中的更改。",
+  "Loc_TriggerStudioImportHint": "输入进程名称或浏览游戏可执行文件。添加新游戏无需录制。",
+  "Loc_TriggerStudioExportHint": "选择要写入导出副本的进程名称。原版游戏保持不变。",
+  "Loc_TriggerStudioTarget": "目标进程",
+  "Loc_TriggerStudioFileProcess": "文件中的进程名称",
+  "Loc_TriggerStudioSource": "来源·{0}/效果{1}",
+  "Loc_TriggerStudioInvalidProcess": "输入进程名称，例如 game.exe。",
+  "Loc_TriggerStudioReplaceWarning": "导入将替换 {0} ({1}) 的现有效果。",
+  "Loc_TriggerStudioCreateGame": "编辑器会将 {0} 添加到您的游戏中。",
+  "Loc_TriggerStudioExportAs": "每个导出的部分都将使用 game={0}。",
+  "Loc_TriggerStudioReplace": "替换效果",
+  "Loc_TriggerStudioImport": "导入",
+  "Loc_TriggerStudioContinue": "继续",
+  "Loc_TriggerStudioProtectedFile": "选择不同的文件。该文件包含您的活动配置文件。",
+  "Loc_TriggerStudioReplaceAll": "替换这些游戏的所有已保存效果？\n\n{0}",
+  "Loc_PaletteDesign": "∿ 自定义振动",
+  "Loc_PaletteTemplates": "模板",
+  "Loc_PaletteFlat": "稳定",
+  "Loc_PaletteRhythmTitle": "振动编辑器",
+  "Loc_PaletteRhythmHint": "替换振动区域和节奏。点击和武器被保留。",
+  "Loc_PaletteRhythmSummary": "振动 · {0} × {1} 毫秒 · 行程 {2}–{3}% · {4}",
+  "Loc_PaletteRhythmName": "名称",
+  "Loc_PaletteRhythmDuration": "{0} 毫秒",
+  "Loc_PaletteRhythmTotal": "周期 {0} 毫秒",
+  "Loc_PaletteRhythmStep": "第 {0} 步（共 {1} 步）",
+  "Loc_PaletteRhythmHz": "{0} 赫兹",
+  "Loc_PalettePulse": "脉冲",
+  "Loc_PaletteHeartbeat": "心跳",
+  "Loc_PaletteEngine": "发动机",
+  "Loc_PaletteRise": "渐变",
+  "Loc_PaletteWave": "波",
+  "Loc_PaletteSurprise": "随机",
+  "Loc_PaletteReverse": "反向",
+  "Loc_PaletteUndo": "撤消",
+  "Loc_PaletteDraw": "画过条形图。右键单击选择一个步骤而不更改它。",
+  "Loc_PaletteSteps": "步骤",
+  "Loc_PaletteTime": "步长时间",
+  "Loc_PaletteLevel": "步进强度",
+  "Loc_PaletteHz": "步进频率",
+  "Loc_PaletteFrom": "扳机行程起点",
+  "Loc_PaletteTo": "扳机行程终点",
+  "Loc_PalettePower": "区域强度",
+  "Loc_PaletteLoop": "循环",
+  "Loc_PaletteSmooth": "平滑过渡",
+  "Loc_PaletteSilent": "至少为一步设置一个非零级别。",
+  "Loc_PaletteDesignerHelp": "预览停止桥接。在选定区域内扣动扳机。",
+  "Loc_PaletteCopy": "保存副本",
+  "Loc_PaletteClearRhythm": "删除节奏",
+  "Loc_PaletteActiveRhythm": "节奏 · {0} × {1} 毫秒 {2}",
+  "Loc_PaletteRhythmMode": "节奏需要 Feedback 扳机。",
+  "Loc_PaletteEditRhythm": "编辑节奏",
+  "Loc_PaletteBack": "返回",
+  "Loc_PalettePressOnly": "仅按下时",
+  "Loc_PalettePressHint": "释放后效果不会重复。再次按下之前完全松开扳机。",
+  "Loc_PaletteGlobal": "全局",
+  "Loc_PaletteGlobalHint": "保存配置文件并重新启动桥接。所有游戏必须发送相同的完整效果 ID。特定于游戏的配置文件优先。",
+  "Loc_PaletteGlobalOff": "保存配置文件并重新启动桥接以仅在本游戏中使用此效果。",
+  "Loc_PaletteGlobalConflict": "此 ID 已在 {0} 中使用全局效果“{1}”。取消选中全局并首先保存该配置文件。",
+  "Loc_PaletteRangeHint": "拖动任一边缘以调整大小或拖动中间以移动。右键单击删除菜单。",
+  "Loc_PaletteBandLimit": "时间线支持最多 16 个振动区域。",
+  "Loc_PaletteDescResistance": "力随着行程而增加",
+  "Loc_PaletteDescSnap": "进入区域时产生一次冲击",
+  "Loc_PaletteDescPulsation": "设定频率下的振动",
+  "Loc_PaletteDescBow": "逐渐拉弓后释放",
+  "Loc_PaletteNew": "＋ 创建预设",
+  "Loc_PaletteFactory": "内置",
+  "Loc_PaletteMine": "我的预设 · {0}",
+  "Loc_PaletteEmpty": "您的预设将出现在此处",
+  "Loc_PaletteEmptyHint": "在编辑器中调整内置效果或设计模式。将其保存在此处以便在游戏中重复使用。",
+  "Loc_PaletteRate": "频率",
+  "Loc_PaletteStart": "开始",
+  "Loc_PaletteEdit": "编辑",
+  "Loc_PaletteDelete": "删除",
+  "Loc_PaletteSave": "保存",
+  "Loc_PaletteSingle": "选定的效果",
+  "Loc_PaletteFull": "整个扳机",
+  "Loc_PalettePreview": "▶ 预览",
+  "Loc_PaletteStop": "■ 停止",
+  "Loc_PaletteAdd": "添加到时间线",
+  "Loc_PaletteApply": "应用至扳机",
+  "Loc_PalettePatternHint": "替换振动区域、点击声和武器。比赛和球队保持不变。保存配置文件以保留更改。",
+  "Loc_PalettePatternSummary": "区域 {0} · 点击次数 {1} · 武器 {2}",
+  "Loc_PaletteApplied": "应用了“{0}”。保存配置文件以保留您的更改。",
+  "Loc_PaletteLoadFailed": "无法读取 trigger_presets.json。该文件未更改。",
+  "Loc_PaletteEmptyAction": "选择创建预设以保存您的触发设置。",
+  "Loc_PalettePersonalHint": "选择一个预设进行尝试。预览停止桥接。",
+  "Loc_PaletteFactoryHint": "单击以预览并停止桥接。双击或拖动以添加效果。",
+  "Loc_PaletteCreateTitle": "新预设",
+  "Loc_PaletteEditTitle": "编辑预设",
+  "Loc_PaletteDeleteTitle": "删除预设？",
+  "Loc_PaletteDeleteHint": "“{0}”将离开您的库。保存的游戏配置文件将保留其效果。",
+  "Loc_PaletteRenameHint": "不选中此选项将仅更改名称。",
+  "Loc_PaletteUpdatePattern": "用编辑器中的当前设置替换效果",
+  "Loc_PaletteFullHint": "命名编辑器中当前完整的扳机模式。您可以在其他游戏中使用它。",
+  "Loc_PaletteSingleHint": "使用当前设置命名您的“{0}”版本。",
+  "Loc_PaletteDuplicate": "该名称已被使用。",
+  "Loc_PaletteInvalid": "检查名称并向时间线添加至少一种效果。",
+  "Loc_PaletteDeleted": "预设已删除。",
+  "Loc_PaletteSaved": "已保存“{0}”。",
+  "Loc_TriggerStudioPowerHint": "100% 达到步进强度 100% 时的连续振动极限。手柄设置单独应用。",
+  "Loc_DockPresetUnassignAll": "取消分配所有配置文件",
+  "Loc_DockPresetGradient": "渐变",
+  "Loc_DockPresetSwap": "反转颜色顺序",
+  "Loc_DockPresetGradientColor": "渐变 · 颜色 {0}",
+  "Loc_DockPresetGradientEdit": "选择渐变颜色并使用上面的调色板、HEX、RGB 或吸管对其进行编辑。",
+  "Loc_DockPresetGradientApply": "应用",
+  "Loc_DockPresetGradientAdd": "在渐变末尾添加颜色（最多四种颜色）",
+  "Loc_DockPresetGradientRemove": "删除选定的颜色（至少两种颜色）",
+  "Loc_DockPresetGradientAngle": "渐变角度",
+  "Loc_DockPresetGradientHint": "适用于选定或点亮的 LED，或空白帧上的整个网格。调整角度会立即应用渐变。 0° 指向右侧，90° 指向下方。 Shift + 单击从上到下应用。",
+  "Loc_DockPresetPick": "吸取 LED 颜色（Alt + 单击）",
+  "Loc_DockPresetFlip": "水平翻转帧",
+  "Loc_DockPresetBlankFrame": "插入空白框",
+  "Loc_DockPresetEarlier": "向左移动帧",
+  "Loc_DockPresetLater": "向右移动帧",
+  "Loc_DockImportTitle": "导入预览",
+  "Loc_DockImportResult": "充电座预览",
+  "Loc_DockImportOverlay": "覆盖原件",
+  "Loc_DockImportDrag": "拖动移动 · 滚动缩放",
+  "Loc_DockImportOriginal": "原创",
+  "Loc_DockImportFit": "适合",
+  "Loc_DockImportFitHint": "使图像适合三角形显示",
+  "Loc_DockImportCover": "填充",
+  "Loc_DockImportCoverHint": "重置为居中 100% 比例",
+  "Loc_DockImportAdjust": "调整图像",
+  "Loc_DockImportMatrix": "矩阵",
+  "Loc_DockImportMatrixHint": "平均每个 LED 区域并中和阴影中的弱色调。",
+  "Loc_DockImportMono": "黑白",
+  "Loc_DockImportMonoHint": "对单色 GIF 使用相同的红色、绿色和蓝色级别。",
+  "Loc_DockImportClassic": "经典",
+  "Loc_DockImportClassicHint": "使用原始采样，无需面积平均或阴影校正。",
+  "Loc_DockImportShadow": "阴影截止",
+  "Loc_DockImportShadowHint": "关闭低于此级别的 LED。如果您在阴影中看到彩色点，请将其调高。",
+  "Loc_DockImportCenter": "图像居中",
+  "Loc_DockImportPause": "暂停",
+  "Loc_DockImportTarget": "导入会替换“{0}”中的帧。",
+  "Loc_DockImportAccept": "更换帧"
 }

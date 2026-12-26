@@ -9,7 +9,7 @@ using System.Threading;
 
 namespace ApexSenseBridgeTray.Services
 {
-    // Supervises the hidden "ApexSenseBridge.exe dock-profile-sync" helper that
+    // Supervises the hidden ApexSenseBridgeDock helper that
     // mirrors the active onboard Apex profile (1..4) onto the Flydigi Charging
     // Dock 2 Pro as one large LED digit while no bridge session is running. The
     // helper pauses itself while a bridge engine owns the controller; the engine
@@ -139,6 +139,8 @@ namespace ApexSenseBridgeTray.Services
         private bool stopping;
         private bool loggedStartFailure;
         private bool disposed;
+        private bool bridgeSuspended;
+        private bool firmwareSuspended;
 
         public DockProfileSyncService()
         {
@@ -155,8 +157,11 @@ namespace ApexSenseBridgeTray.Services
                 loggedStartFailure = false;
                 if (enabled)
                 {
-                    StartLocked();
-                    restartTimer.Change(3000, 5000);
+                    if (!bridgeSuspended && !firmwareSuspended)
+                    {
+                        StartLocked();
+                        restartTimer.Change(3000, 5000);
+                    }
                 }
                 else
                 {
@@ -170,7 +175,7 @@ namespace ApexSenseBridgeTray.Services
         {
             lock (sync)
             {
-                if (disposed || !enabled || stopping) return;
+                if (disposed || !enabled || stopping || bridgeSuspended || firmwareSuspended) return;
                 if (process != null && !process.HasExited) return;
                 DisposeProcessLocked();
                 StartLocked();
@@ -179,11 +184,12 @@ namespace ApexSenseBridgeTray.Services
 
         private void StartLocked()
         {
+            if (bridgeSuspended || firmwareSuspended) return;
             if (process != null && !process.HasExited) return;
             DisposeProcessLocked();
             try
             {
-                var engine = InstallLocator.ResolveEngine();
+                var engine = InstallLocator.ResolveHelper("ApexSenseBridgeDock.exe");
                 if (string.IsNullOrWhiteSpace(engine) || !File.Exists(engine)) return;
                 Directory.CreateDirectory(TriggerStudioPaths.DataDirectory);
                 try { if (File.Exists(stopFile)) File.Delete(stopFile); } catch { }
@@ -273,6 +279,83 @@ namespace ApexSenseBridgeTray.Services
             if (process == null) return;
             try { process.Dispose(); } catch { }
             process = null;
+        }
+
+        // The bridge engine updates the charging dock itself while it runs, so
+        // the standalone dock helper is redundant (and only paused) during a
+        // session. Stop it on bridge start and start it again when the session
+        // ends; this keeps the process count at Tray + bridge + HID watchdog.
+        public void SuspendForBridge()
+        {
+            lock (sync)
+            {
+                if (disposed || bridgeSuspended) return;
+                bridgeSuspended = true;
+                restartTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                StopLocked();
+                try
+                {
+                    AppLog.WriteLine("tray_detection.log",
+                        "[DockProfileSync] Helper stopped while bridge is active.");
+                }
+                catch { }
+            }
+        }
+
+        public void ResumeAfterBridge()
+        {
+            lock (sync)
+            {
+                if (disposed || !bridgeSuspended) return;
+                bridgeSuspended = false;
+                if (!enabled || firmwareSuspended) return;
+                try
+                {
+                    StartLocked();
+                    restartTimer.Change(3000, 5000);
+                    AppLog.WriteLine("tray_detection.log",
+                        "[DockProfileSync] Resumed after bridge.");
+                }
+                catch { }
+            }
+        }
+
+        public void SuspendForFirmwareUpdate()
+        {
+            lock (sync)
+            {
+                if (disposed || firmwareSuspended) return;
+                firmwareSuspended = true;
+                restartTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                try
+                {
+                    StopLocked();
+                    AppLog.WriteLine("tray_detection.log",
+                        "[FirmwareMode] Dock profile helper stopped.");
+                }
+                catch (Exception ex)
+                {
+                    try { AppLog.WriteLine("tray_detection.log", "[FirmwareMode] Dock suspend failed: " + ex.Message); } catch { }
+                }
+            }
+        }
+
+        public void ResumeAfterFirmwareUpdate()
+        {
+            lock (sync)
+            {
+                if (disposed || !firmwareSuspended) return;
+                firmwareSuspended = false;
+                if (!enabled || bridgeSuspended) return;
+                try
+                {
+                    StartLocked();
+                    restartTimer.Change(3000, 5000);
+                    AppLog.WriteLine("tray_detection.log",
+                        "[FirmwareMode] Dock profile helper resumed.");
+                }
+                catch { }
+            }
         }
 
         public void Dispose()

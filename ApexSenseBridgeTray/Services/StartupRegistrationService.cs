@@ -13,7 +13,7 @@ namespace ApexSenseBridgeTray.Services
     internal static class StartupRegistrationService
     {
         private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        internal const string ValueName = "ApexSenseBridge Extended";
+        internal const string ValueName = "ApexSenseBridge";
 
         public static string CurrentTrayExecutable()
         {

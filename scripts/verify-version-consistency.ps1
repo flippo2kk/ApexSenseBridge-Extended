@@ -294,6 +294,9 @@ if ($CheckArtifacts) {
     foreach ($artifact in @(
         "build-win\Release\ApexSenseBridge.exe",
         "build-win\Release\ApexSenseBridgeControl.exe",
+        "build-win\Release\ApexSenseBridgeDock.exe",
+        "build-win\Release\ApexSenseBridgeRGB.exe",
+        "build-win\Release\ApexSenseBridgeRecovery.exe",
         "build-win\Release\ApexSenseBridgeTray.exe",
         "build-win\Release\ApexSenseBridgeUpdater.exe",
         "playnite\ApexSenseBridge\bin\Release\ApexSenseBridge.dll",
@@ -348,6 +351,9 @@ if ($RequireSignatures) {
     $signedPaths = @(
         "build-win\Release\ApexSenseBridge.exe",
         "build-win\Release\ApexSenseBridgeControl.exe",
+        "build-win\Release\ApexSenseBridgeDock.exe",
+        "build-win\Release\ApexSenseBridgeRGB.exe",
+        "build-win\Release\ApexSenseBridgeRecovery.exe",
         "build-win\Release\ApexSenseBridgeTray.exe",
         "build-win\Release\ApexSenseBridgeUpdater.exe",
         "build-win\Release\viiper.exe",
@@ -390,6 +396,21 @@ if ($RequireSignatures) {
         } elseif ($signature.SignerCertificate.Subject -ne $publisher) {
             Fail "$relativePath is signed by a different publisher"
         }
+    }
+
+    $trayAssembly = [Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes(
+        (Join-Path $projectRoot "build-win\Release\ApexSenseBridgeTray.exe")))
+    $installedEngine = Join-Path $projectRoot "build-win\Release\ApexSenseBridge.exe"
+    $setupArguments = [object[]]@(
+        (Join-Path $projectRoot "dist\ApexSenseBridge-Setup.exe"), $script:Version, $installedEngine, $null)
+    if (-not $trayAssembly.GetType("ApexSenseBridge.Security.ReleaseSecurity", $true).GetMethod(
+            "VerifyInstaller").Invoke($null, $setupArguments)) {
+        Fail "the built Tray would refuse this setup as an update: $($setupArguments[3])"
+    }
+    $packageArguments = [object[]]@($UpdatePackagePath, $script:Version, $installedEngine, $null, $null)
+    if (-not $trayAssembly.GetType("ApexSenseBridge.Security.UpdatePackage", $true).GetMethod(
+            "Verify").Invoke($null, $packageArguments)) {
+        Fail "the built Tray would refuse this update package: $($packageArguments[4])"
     }
 
     $updateBinaryDirectory = Join-Path ([System.IO.Path]::GetTempPath()) ("asb-update-verify-" + [Guid]::NewGuid().ToString("N"))

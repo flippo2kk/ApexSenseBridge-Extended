@@ -37,6 +37,8 @@
 #include <tlhelp32.h>
 #endif
 
+#include "cli/OwnerProcessWatch.h"
+
 namespace asb::cli {
 
 namespace {
@@ -116,17 +118,6 @@ bool consumeEditorPreviewReceiptForPreset(const std::string& receiptFile,
 }
 
 #ifdef _WIN32
-bool processIsRunning(std::uint32_t processId) {
-    if (processId == 0) return true;
-    HANDLE process = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
-                                 FALSE, processId);
-    if (process == nullptr) return false;
-    DWORD exitCode = 0;
-    const bool running = GetExitCodeProcess(process, &exitCode) && exitCode == STILL_ACTIVE;
-    CloseHandle(process);
-    return running;
-}
-
 bool bridgeEngineRunning() {
     // BridgeCommand holds this named mutex for the whole session. Diagnostic
     // ApexSenseBridge.exe probes (identify, list, ...) do not hold it, so they
@@ -138,11 +129,13 @@ bool bridgeEngineRunning() {
     return true;
 }
 
-bool otherApexProcessRunning() {
-    // The helper is one ApexSenseBridge.exe instance (a second helper exits on
-    // the single-instance mutex). Any other instance is a bridge engine, its
-    // watchdog, or a diagnostic command such as identify/test-*; pause while it
-    // talks to the controller so neither side loses HID replies.
+bool otherApexProcessRunning(bool& spaceStationRunning) {
+    spaceStationRunning = false;
+    // The CLI fallback can still host either helper. Ignore this process
+    // and only subtract RGB when it shares the main executable's name.
+    if (bridgeEngineRunning()) return true;
+    const DWORD self = GetCurrentProcessId();
+    bool separateRgb = false;
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE) return false;
     PROCESSENTRY32W entry{};
@@ -150,15 +143,24 @@ bool otherApexProcessRunning() {
     int count = 0;
     for (BOOL more = Process32FirstW(snapshot, &entry); more;
          more = Process32NextW(snapshot, &entry)) {
+        if (entry.th32ProcessID == self) continue;
+        if (_wcsicmp(entry.szExeFile, L"Flydigi Space Station.exe") == 0) spaceStationRunning = true;
+        if (_wcsicmp(entry.szExeFile, L"ApexSenseBridgeRGB.exe") == 0) separateRgb = true;
         if (_wcsicmp(entry.szExeFile, L"ApexSenseBridge.exe") == 0) ++count;
     }
     CloseHandle(snapshot);
-    return count > 1;
+    if (separateRgb || count == 0) return count > 0;
+    HANDLE lightbarIdleMutex = OpenMutexW(
+        SYNCHRONIZE, FALSE, L"Local\\ApexSenseBridge.LightbarIdle.v1");
+    if (lightbarIdleMutex != nullptr) {
+        CloseHandle(lightbarIdleMutex);
+        --count;
+    }
+    return count > 0;
 }
 #else
-bool processIsRunning(std::uint32_t) { return true; }
 bool bridgeEngineRunning() { return false; }
-bool otherApexProcessRunning() { return false; }
+bool otherApexProcessRunning(bool&) { return false; }
 #endif
 
 bool openProfileController(std::optional<asb::flydigi::Apex5Device>& controller,
@@ -494,14 +496,16 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
     auto spaceStationNextFallbackRead = std::chrono::steady_clock::time_point{};
     auto spaceStationNextReadAllowed = std::chrono::steady_clock::time_point{};
     ControllerChargeMonitor chargeMonitor;
+    OwnerProcessWatch ownerWatch(ownerProcessId);
     const auto shouldStop = [&]() {
         if (g_stopRequested.load(std::memory_order_relaxed)) return true;
         if (!stopFile.empty()) {
             std::error_code error;
             if (std::filesystem::exists(stopFile, error)) return true;
         }
-        return !processIsRunning(ownerProcessId);
+        return ownerWatch.exited();
     };
+    bool spaceStationRunning = false;
     const auto pauseRequested = [&]() {
         if (!pauseFile.empty()) {
             std::error_code error;
@@ -511,7 +515,7 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
             std::error_code error;
             if (std::filesystem::exists(editorPauseFile, error)) return true;
         }
-        return otherApexProcessRunning();
+        return otherApexProcessRunning(spaceStationRunning);
     };
     const auto showSlot = [&](int slot, const std::string& source) {
         if (slot < 1 || slot > asb::flydigi::kDockPresetOffSlot) return;
@@ -721,7 +725,7 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
         const bool apex6Controller =
             controller && controller->identity() &&
             controller->identity()->isApex6();
-        if (!apex6Controller && flydigiSpaceStationAppRunning()) {
+        if (!apex6Controller && spaceStationRunning) {
             if (!spaceStationMode) {
                 spaceStationMode = true;
                 primeSpaceStationLog(spaceStationWatch);
@@ -935,6 +939,17 @@ struct BridgeDockProfileSync::Impl {
         bool loggedCharging = false;
         bool loggedOffFallback = false;
         bool loggedEditorPause = false;
+        // Space Station 4's desktop page treats every APEX 5 profile-status
+        // (0xA1) reply as DeviceConnectionChanged and flashes its loading
+        // spinner. While that app is open the in-bridge sync therefore follows
+        // its ApplyOnboardConfig log instead of polling the controller every
+        // 4 seconds (same event-driven mode as the standalone dock helper).
+        bool spaceStationMode = false;
+        SpaceStationLogWatch spaceStationWatch;
+        bool spaceStationPendingRead = false;
+        std::chrono::steady_clock::time_point spaceStationNextFallbackRead{};
+        std::chrono::steady_clock::time_point spaceStationNextReadAllowed{};
+        bool loggedSpaceStationFallback = false;
         const auto shouldStop = [&]() {
             return stop.load(std::memory_order_relaxed);
         };
@@ -1115,6 +1130,83 @@ struct BridgeDockProfileSync::Impl {
                 loggedWaitingDock = false;
                 shownSlot = -1;
                 shownPresetSignature.clear();
+            }
+            // The Space Station 4 desktop page is disturbed by APEX 5 profile
+            // status replies on the shared vendor interface: its service turns
+            // every 0xA1 reply into DeviceConnectionChanged, which the page
+            // renders as a top-right loading spinner/reload. APEX 6 uses a
+            // different profile protocol and keeps the normal polling path.
+            const bool apex6Controller =
+                device.identity() && device.identity()->isApex6();
+            if (!apex6Controller && flydigiSpaceStationAppRunning()) {
+                if (!spaceStationMode) {
+                    spaceStationMode = true;
+                    primeSpaceStationLog(spaceStationWatch);
+                    spaceStationPendingRead = activeSlot < 0;
+                    spaceStationNextFallbackRead =
+                        std::chrono::steady_clock::now() + std::chrono::seconds(10);
+                    spaceStationNextReadAllowed = std::chrono::steady_clock::now();
+                    loggedSpaceStationFallback = false;
+                    appendDockLog(
+                        std::string("bridge: Space Station desktop detected; ") +
+                        (spaceStationWatch.path.empty()
+                             ? "service log not found, slow polling."
+                             : "watching its service log for profile switches."));
+                }
+                if (!spaceStationWatch.path.empty()) {
+                    const auto events = pollSpaceStationLog(spaceStationWatch);
+                    if (events.digit >= 1) activeSlot = events.digit;
+                    if (events.needRead) {
+                        spaceStationPendingRead = true;
+                        spaceStationNextReadAllowed = std::chrono::steady_clock::now();
+                    }
+                } else {
+                    // The log may appear later (Space Station started while the
+                    // bridge was already running).
+                    primeSpaceStationLog(spaceStationWatch);
+                    if (spaceStationWatch.path.empty() &&
+                        std::chrono::steady_clock::now() >= spaceStationNextFallbackRead) {
+                        spaceStationPendingRead = true;
+                        spaceStationNextFallbackRead =
+                            std::chrono::steady_clock::now() + std::chrono::seconds(10);
+                        if (!loggedSpaceStationFallback) {
+                            appendDockLog(
+                                "bridge: Space Station service log not found; polling the "
+                                "active profile every 10 s while the app is open.");
+                            loggedSpaceStationFallback = true;
+                        }
+                    }
+                }
+                if (activeSlot < 0) spaceStationPendingRead = true;
+                if (spaceStationPendingRead &&
+                    std::chrono::steady_clock::now() >= spaceStationNextReadAllowed) {
+                    asb::flydigi::ProfileStatus status{};
+                    std::string error;
+                    if (device.readProfileStatus(status, error)) {
+                        loggedProfileError = false;
+                        activeSlot = profileDigit(status);
+                        spaceStationPendingRead = false;
+                    } else {
+                        if (!loggedProfileError) {
+                            appendDockLog("bridge: profile read failed: " + error);
+                            loggedProfileError = true;
+                        }
+                        spaceStationNextReadAllowed =
+                            std::chrono::steady_clock::now() + std::chrono::seconds(2);
+                    }
+                }
+                if (activeSlot >= 1) showSlot(activeSlot);
+                // The desktop app reacts to profile-status replies from any
+                // client; watch its log instead of polling while it is open.
+                sleepUnlessStopped(200, shouldStop);
+                continue;
+            }
+            if (spaceStationMode) {
+                spaceStationMode = false;
+                spaceStationWatch = {};
+                spaceStationPendingRead = false;
+                appendDockLog(
+                    "bridge: leaving Space Station event-driven mode; resuming periodic profile polling.");
             }
             asb::flydigi::ProfileStatus status{};
             std::string error;

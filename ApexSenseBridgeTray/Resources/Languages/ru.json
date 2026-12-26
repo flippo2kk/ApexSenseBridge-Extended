@@ -26,8 +26,6 @@
   "Loc_HidHideBusy": "HidHide используется другим приложением ({0}). Закройте его или отключите его интеграцию с HidHide, затем нажмите «Повторить».",
   "Loc_HidHideBusyUnknown": "HidHide используется другим приложением. Закройте все приложения, использующие HidHide (DSX, DS4Windows…), затем нажмите «Повторить». Если ничего не запущено, перезагрузите Windows.",
   "Loc_RefusedIsolation": "Не удалось подтвердить изоляцию HidHide.",
-  "Loc_HidHideFilterMissing": "HidHide установлен, но не зарегистрирован как фильтр контроллеров, поэтому не может скрыть APEX. Восстановите или переустановите HidHide, затем перезагрузите Windows.",
-  "Loc_SpaceStationProxyUnverified": "Не удалось проверить драйвер виртуального геймпада Flydigi Space Station, поэтому APEX не был скрыт. Переустановите Space Station или удалите «GeniTech Virtual Gamepad Device» в Диспетчере устройств (Системные устройства), затем повторите попытку.",
   "Loc_GameExecutable": "Исполняемый файл игры (необязательно)",
   "Loc_GameExecutableHint": "Привяжите точный .exe игры для более надёжного обнаружения. Изученные файлы также отображаются в этом списке.",
   "Loc_ExecutableAutomatic": "Автоматическое обнаружение",
@@ -35,15 +33,14 @@
   "Loc_ExecutableLearned": "изучено",
   "Loc_ExecutableMissing": "Файл отсутствует: укажите его новое расположение.",
   "Loc_BrowseExecutable": "Выберите файл .exe…",
-  "Loc_ControllerEffects": "Отдача геймпада",
+  "Loc_ControllerEffects": "Вибрация и триггеры",
   "Loc_ControllerCalibrationLocked": "Подключите поддерживаемый геймпад и дождитесь идентификации, чтобы изменить его настройки.",
-  "Loc_ControllerCalibrationReady": "{0}: настройки сохранены отдельно для этой модели. Сила курков и вибрации применяется сразу и в текущем сеансе Tray; остальные настройки применятся к следующему сеансу.",
+  "Loc_ControllerCalibrationReady": "{0} · Настройки сохраняются отдельно для каждой модели. Сила триггеров и вибрации меняется сразу, остальные параметры — при следующем запуске моста.",
+  "Loc_TriggerLimit": "Лимит вибрации триггеров",
+  "Loc_TriggerLimitHint": "До 100% ограничивает только пики. При лимите 50% вибрация 40% останется прежней, а 90% снизится до 50%. Выше 100% усиливает сигнал и повышает предел пиков. 200% — максимум. Настройка игры заменяет общую.",
   "Loc_TriggerStrength": "Сила триггеров",
   "Loc_VibrationStrength": "Сила вибрации",
   "Loc_VibrationStrengthHint": "APEX 4/5: от 0 до 200%, по умолчанию 100%. APEX 6 Pro: от 0 до 200%, при превышении 100% появляется подтверждение. Выше 100% усиливает вибрацию рукояток до лимита моторов (на высоких уровнях сигнал обрезается); не восстанавливает звук, отсечённый порогом. Сопротивление триггеров настраивается отдельно. Интенсивность Space Station также влияет. Применяется сразу во время сеанса; начните с небольшого увеличения.",
-  "Loc_VibrationExtendedWarning": "Слишком высокая интенсивность со временем может износить моторы или снизить точность вибрации.",
-  "Loc_VibrationExtendedConfirm": "Превышение 100% со временем может износить моторы или снизить точность вибрации: сигнал усиливается до обрезания на пределе геймпада. Начните с небольшого увеличения и остановитесь, если рукоятки нагреваются или шумят. Всё равно продолжить?",
-  "Loc_Continue": "Продолжить",
   "Loc_Apex4GyroStrength": "Чувствительность гироскопа Apex 4",
   "Loc_Apex4GyroYawStrength": "Коррекция рыскания Apex 4",
   "Loc_VibrationThreshold": "Порог активации тактильной отдачи",
@@ -63,6 +60,11 @@
   "Loc_AppSubtitle": "Мост DualSense → Flydigi APEX 4 / APEX 5",
   "Loc_AlreadyRunning": "ApexSenseBridge Tray уже запущен в системном трее.",
   "Loc_StartupError": "Ошибка запуска: ",
+  "Loc_WindowMinimize": "Свернуть",
+  "Loc_WindowMaximize": "Развернуть",
+  "Loc_WindowRestore": "Восстановить",
+  "Loc_SectionLighting": "Подсветка RGB",
+  "Loc_SectionTouchpad": "Тачпад",
   "Loc_Close": "Закрыть",
   "Loc_BtnClose": "Закрыть",
   "Loc_Hide": "Скрыть",
@@ -73,10 +75,57 @@
   "Loc_TrayTooltipStandby": "ApexSenseBridge · Ожидание",
   "Loc_TrayOpen": "Открыть интерфейс...",
   "Loc_TrayAutoDetect": "Автоматическое обнаружение",
+  "Loc_TrayStatusFirmwarePause": "Пауза для прошивки геймпада",
+  "Loc_TrayTooltipFirmwarePause": "ApexSenseBridge · Пауза для прошивки геймпада",
+  "Loc_TrayFirmwarePause": "Пауза для прошивки геймпада",
+  "Loc_TrayFirmwarePauseHint": "Останавливает мост и фоновых помощников, чтобы обновить прошивку геймпада без выхода из Tray. Автоматически включается при запуске Flydigi FirmwareConsole и держит паузу между этапами прошивки, пока открыто приложение Space Station. Для веб-версии или других утилит включите вручную и выключите после прошивки.",
+  "Loc_NotificationFirmwarePauseTitle": "Режим прошивки геймпада",
+  "Loc_NotificationFirmwarePauseBody": "Обновление прошивки Flydigi (FirmwareConsole) обнаружено: мост и фоновые помощники остановлены, контроллер свободен. Tray остаётся работать и не снимает паузу между этапами прошивки, пока открыто приложение Space Station. После завершения закройте Space Station — всё восстановится автоматически.",
+  "Loc_NotificationFirmwarePauseManualBody": "Мост и фоновые помощники остановлены, контроллер свободен. Прошейте геймпад, затем снимите галочку «Пауза для прошивки геймпада» в меню Tray — всё восстановится.",
+  "Loc_NotificationFirmwareResumeTitle": "Tray снова активен",
+  "Loc_NotificationFirmwareResumeBody": "Режим прошивки завершён: обнаружение геймпада и фоновые помощники возобновлены.",
+  "Loc_TrayFirmwareUpdate": "Обновление прошивки...",
+  "Loc_BtnFirmwareUpdate": "Обновление прошивки...",
+  "Loc_BtnHeaderFirmwareUpdate": "Обновление",
+  "Loc_HeaderBatteryTitle": "Заряд аккумулятора",
+  "Loc_HeaderBatteryHint": "Заряд аккумулятора геймпада. Обновляется только когда окно активно: при получении фокуса, раз в 15 минут и по нажатию на этот значок.",
+  "Loc_HeaderBatteryTooltip": "Заряд аккумулятора: {0}%. Нажмите, чтобы обновить.",
+  "Loc_HeaderBatteryChargingTooltip": "Заряд аккумулятора: {0}% · заряжается. Нажмите, чтобы обновить.",
+  "Loc_HeaderBatteryFullTooltip": "Заряд аккумулятора: {0}% · заряжен. Нажмите, чтобы обновить.",
+  "Loc_HeaderBatteryUnavailableTooltip": "Заряд аккумулятора недоступен. Нажмите, чтобы обновить.",
+  "Loc_HeaderBatteryRefreshing": "Обновляем заряд аккумулятора...",
+  "Loc_FirmwareUpdateHint": "Проверить обновление прошивки геймпада через Flydigi и перейти к обновлению в Space Station или браузере. Перед переходом ApexSenseBridge будет полностью закрыт.",
+  "Loc_FirmwareUpdateTitle": "Обновление прошивки геймпада",
+  "Loc_FirmwareUpdateSubtitle": "ApexSenseBridge · проверка обновлений Flydigi",
+  "Loc_FirmwareUpdateChecking": "Проверяем версию прошивки геймпада...",
+  "Loc_FirmwareUpdateCheckingHint": "Сверяем текущую версию с сервером Flydigi.",
+  "Loc_FirmwareUpdateAvailableTitle": "Доступно обновление прошивки",
+  "Loc_FirmwareUpdateAvailableBody": "Для обновления ApexSenseBridge будет полностью закрыт: мост, фоновые помощники и Tray. Откройте Space Station или веб-версию в браузере и запустите прошивку. После завершения запустите ApexSenseBridge снова.",
+  "Loc_FirmwareUpdateNotesTitle": "Что нового в прошивке {0} (описание Flydigi):",
+  "Loc_FirmwareUpdateOpenSpaceStation": "Закрыть ASB и открыть Space Station",
+  "Loc_FirmwareUpdateOpenBrowser": "Закрыть ASB и открыть в браузере",
+  "Loc_FirmwareUpdateRetry": "Проверить ещё раз",
+  "Loc_FirmwareUpdateClose": "Закрыть",
+  "Loc_FirmwareUpdateCancel": "Отмена",
+  "Loc_FirmwareUpdateUpToDateTitle": "Прошивка актуальна",
+  "Loc_FirmwareUpdateUpToDateBody": "Установлена последняя доступная версия прошивки: {0}. Обновление не требуется.",
+  "Loc_FirmwareUpdateBridgeActiveTitle": "Мост включён",
+  "Loc_FirmwareUpdateBridgeActiveBody": "Проверка и обновление прошивки невозможны, пока работает мост. Выключите мост и нажмите «Проверить ещё раз».",
+  "Loc_FirmwareUpdateNoControllerTitle": "Геймпад не найден",
+  "Loc_FirmwareUpdateNoControllerBody": "Подключите Flydigi APEX 5 или APEX 6 Pro и нажмите «Проверить ещё раз».",
+  "Loc_FirmwareUpdateUnsupportedTitle": "Проверка недоступна",
+  "Loc_FirmwareUpdateUnsupportedBody": "Автоматическая проверка прошивки поддерживается для Flydigi APEX 5 и APEX 6 Pro.",
+  "Loc_FirmwareUpdateErrorTitle": "Не удалось проверить обновление",
+  "Loc_FirmwareUpdateErrorBody": "Не удалось получить данные о прошивке. Проверьте подключение к интернету и нажмите «Проверить ещё раз».",
+  "Loc_FirmwareUpdateScreenPart": "Обновление компонента «экран/подсветка»: {0}",
   "Loc_TrayCheckUpdates": "Проверить обновления...",
   "Loc_TrayControlPanel": "Панель управления...",
   "Loc_TrayLanguage": "Язык (Language)",
   "Loc_TrayExit": "Выход",
+
+  "Loc_TrayRestartFailed": "Не удалось перезапустить ApexSenseBridge:",
+
+  "Loc_TrayRestart": "Перезапустить",
   "Loc_NotificationActivated": "ApexSenseBridge активирован",
   "Loc_NotificationGameProfile": "{0}\nПрофиль: {1}",
   "Loc_NotificationGame": "Игра",
@@ -117,21 +166,38 @@
   "Loc_ControllerBridgedOneOfMany": "{0}: используется. Подключено геймпадов или приёмников APEX: {1}; ApexSenseBridge работает только с одним геймпадом одновременно.",
   "Loc_ControllerTestMultiple": "Подключено геймпадов или приёмников APEX: {0}. Выберите геймпад для теста с помощью значка геймпада в верхней панели главного окна и повторите попытку.",
   "Loc_ControllerPickerTitle": "Геймпады",
-  "Loc_ControllerPickerHint": "Выберите геймпад для настройки",
+  "Loc_ControllerPickerHint": "Выберите геймпад для моста",
   "Loc_ControllerPickerNotResponding": "Не отвечает",
+  "Loc_ControllerPickerSwitch": "Выберите геймпад, мост автоматически переподключится к нему.",
+  "Loc_ControllerPickerSingleMode": "Выберите один геймпад, чтобы переключиться на один мост.",
+  "Loc_ControllerPickerActive": "Мост активен",
+  "Loc_ControllerPickerSelected": "Выбран для моста",
+  "Loc_ControllerPickerDualActive": "В режиме двух мостов",
+  "Loc_ControllerPickerUnverified": "Модель не проверена",
+  "Loc_ControllerPickerDisconnected": "Выбранный геймпад больше не подключён.",
   "Loc_ControllerPickerLocked": "Сеанс моста запущен. Остановите его, чтобы выбрать другой геймпад.",
   "Loc_StatusUnknown": "Неизвестно",
   "Loc_StatusUnavailable": "Недоступно",
   "Loc_DashboardProfileHint": "Профиль APEX: {0}",
   "Loc_SectionAutoDetect": "Автоматическое обнаружение",
-  "Loc_SectionDetectionEngine": "Движок обнаружения",
+  "Loc_SectionDetectionEngine": "Обнаружение игр",
   "Loc_EnableDetection": "Включить обнаружение игр",
   "Loc_EnableDetectionHint": "Активирует мост при запуске совместимой игры",
   "Loc_LaunchCriteria": "Запускать мост только для:",
-  "Loc_CriteriaAdaptive": "Игр с адаптивными триггерами",
-  "Loc_CriteriaHaptic": "Игр с тактильной отдачей",
+  "Loc_CriteriaAdaptive": "Игры с адаптивными триггерами",
+  "Loc_CriteriaHaptic": "Игры с тактильной отдачей",
   "Loc_SectionConfig": "Конфигурация",
-  "Loc_SectionSystemPreferences": "Система и параметры",
+  "Loc_SeasonTheme": "Тема оформления",
+  "Loc_SeasonAutoHint": "Авто выбирает тему по изданию геймпада. Для обычных моделей и без подключения тема меняется по сезону.",
+  "Loc_SeasonAuto": "Авто",
+  "Loc_SeasonWinter": "Зима",
+  "Loc_SeasonSpring": "Весна",
+  "Loc_SeasonSummer": "Лето",
+  "Loc_SeasonAutumn": "Осень",
+  "Loc_SeasonOff": "Выкл.",
+  "Loc_ShowRecentGames": "Недавние игры",
+  "Loc_ShowRecentGamesHint": "Показывать на главной недавно добавленные игры и загружать их обложки.",
+  "Loc_SectionSystemPreferences": "Приложение",
   "Loc_Notifications": "Уведомления",
   "Loc_NotificationsHint": "Уведомление Windows при активации моста",
   "Loc_VersionStats": "Анонимная статистика версий",
@@ -139,16 +205,20 @@
   "Loc_SyncLightbar": "Синхронизация подсветки DualSense (RGB)",
   "Loc_SyncLightbarHint": "Синхронизировать светодиоды геймпада с событиями световой полосы DualSense в игре",
   "Loc_LightbarBrightness": "Яркость подсветки",
-  "Loc_LightbarBrightnessHint": "Яркость синхронизированных светодиодов (от 0 до 100%, по умолчанию 100%). Цвет берётся из игры; яркость задаётся этим ползунком, а значение из Space Station сохраняется в отчёте, но больше не ограничивает её. Применяется к следующему сеансу.",
+  "Loc_LightbarBrightnessHint": "Яркость подсветки для синхронизации с игрой, RGB по умолчанию и выбранных цветов для игр (от 0 до 100%, по умолчанию 100%). Применяется сразу, в том числе в работающем мосте; значение яркости из Space Station сохраняется в отчёте, но больше не ограничивает её.",
   "Loc_ZoneEmulation": "Эмуляция эффектов курков",
   "Loc_ZoneEmulationHint": "Воспроизводит на APEX 5 зональное усилие, вибрацию и ритмичные эффекты курков DualSense. Отключите, чтобы вернуться к прежнему поведению",
   "Loc_Apex6Rate2kHz": "Тактильная отдача рукояток на 2 kHz (экспериментально)",
   "Loc_Apex6Rate2kHzHint": "Передаёт тактильную отдачу рукояток APEX 6 Pro с частотой 2000 отсчётов в секунду вместо 1000. Требуется встроенная libVIIPER; при длительных непрерывных эффектах возможны небольшие подтормаживания. По умолчанию отключено.",
+  "Loc_SectionExperimental": "Два геймпада · Бета",
+  "Loc_DualBridge": "Два моста",
+  "Loc_DualBridgeTooltip": "Два подключённых контроллера APEX одновременно. Включено по умолчанию в бета-сборке. В этом режиме отключены маршрутизация звука, синхронизация зарядной док-станции, переключение профилей APEX и журнал срабатываний триггеров; синхронизация RGB-подсветки продолжает работать по калибровке каждой модели.",
+  "Loc_DualBridgeHint": "Подключите два геймпада APEX 5 или APEX 6 Pro в любой комбинации. Оба моста запустятся, когда геймпады будут на связи. Каждый геймпад появится как отдельный DualSense. В этом режиме недоступны маршрутизация звука, синхронизация док-станции, смена профилей и журнал триггеров. Подсветка работает для обоих геймпадов.",
+  "Loc_DualRumbleMirror": "Зеркальная вибрация",
+  "Loc_DualRumbleMirrorTooltip": "Если игра шлёт вибрацию только первому геймпаду, второй повторяет её. В локальной игре на двоих вибрация первого может переходить на второй геймпад; отключите, если это мешает.",
+  "Loc_DualRumbleMirrorHint": "Если игра передаёт вибрацию только одному геймпаду, второй её повторяет. При игре вдвоём можно отключить повтор.",
   "Loc_ManualBridge": "Принудительная постоянная активация",
   "Loc_ManualBridgeHint": "Поддерживает мост активным постоянно без ожидания игры",
-  "Loc_DockProfileSync": "Показывать активный профиль на зарядной док-станции",
-  "Loc_DockProfileSection": "Зарядная док-станция",
-  "Loc_DockProfileSyncHint": "Показывает активный профиль Apex (1–4) или профиль «Выкл» при выключенном геймпаде пресетом на Flydigi Charging Dock 2 Pro. В редакторе можно менять яркость, пиксели и цвета, загружать GIF/анимации для профилей, создавать свои пресеты и настраивать анимацию.",
   "Loc_PreparedLaunch": "Запустить игру (.exe)",
   "Loc_PreparedLaunchHint": "Запускает мост перед выбранной игрой. Он отключается сам примерно через 15 с после закрытия игры.",
   "Loc_PreparedLaunchBusy": "Другой сеанс моста уже активен. Остановите его перед запуском игры.",
@@ -205,6 +275,8 @@
   "Loc_UpdateAvailableBadge": "v{0} доступна!",
   "Loc_UpdateDialogTitle": "ApexSenseBridge · Обновления",
   "Loc_UpdateDialogAvailableTitle": "ApexSenseBridge · Доступно обновление",
+
+  "Loc_UpdateHighlightsTitle": "Главное в обновлении",
   "Loc_UpdatePrompt": "Доступна новая версия ApexSenseBridge!\n\nТекущая версия: v{0}\nНовая версия: v{1}\n\nХотите скачать её прямо сейчас?",
   "Loc_UpdateUpToDate": "Установлена последняя версия ApexSenseBridge (v{0}).",
   "Loc_UpdateError": "Ошибка при проверке обновлений: ",
@@ -318,7 +390,7 @@
   "Loc_NavTestControllerTitle": "Тест геймпада",
   "Loc_NavTestControllerSubtitle": "Диагностика ввода, задержки, триггеров, вибрации и подсветки",
   "Loc_BtnTestController": "Тест",
-  "Loc_SectionControllerDiagnostic": "Диагностика и тестирование геймпада",
+  "Loc_SectionControllerDiagnostic": "Диагностика и обновления",
   "Loc_ControllerDiagnosticDesc": "Проверка задержки ввода, адаптивных триггеров, вибромоторов, подсветки LightSync RGB, гироскопа и маппинга DualSense.",
   "Loc_BtnOpenControllerTest": "Открыть инструмент диагностики",
   "Loc_TrayTestController": "Тест геймпада...",
@@ -416,6 +488,21 @@
   "Loc_RgbPresetsTitle": "Цветовые пресеты",
   "Loc_BtnApplyRgb": "Применить цвет",
   "Loc_BtnRestoreRgb": "Восстановить профиль",
+  "Loc_DefaultRgb": "RGB по умолчанию",
+  "Loc_DefaultRgbHint": "Цвет подсветки, когда игра не передаёт свой RGB или присылает чёрный. Работает в мосте и без него; можно отключить. Изменения цвета применяются сразу, в том числе при работающем мосте.",
+  "Loc_DefaultRgbColor": "Цвет по умолчанию",
+  "Loc_DefaultRgbColorHint": "Цвет подсветки по умолчанию",
+  "Loc_DefaultRgbChooseColor": "Изменить цвет…",
+  "Loc_GameRgb": "Свой цвет RGB для этой игры",
+  "Loc_GameRgbHint": "Цвет подсветки для этой игры, когда она не передаёт свой RGB или присылает чёрный. Заменяет цвет по умолчанию; когда игра передаёт цвет, подсветка меняется вслед за игрой. Работает в мосте и без него. Изменения применяются сразу, в том числе при работающем мосте.",
+  "Loc_GameRgbColor": "Цвет игры",
+  "Loc_GameRgbChooseColor": "Выбрать цвет…",
+  "Loc_RgbColorWindowTitle": "Выбор цвета RGB",
+  "Loc_RgbColorWindowHint": "Выберите цвет подсветки геймпада",
+  "Loc_RgbColorRed": "Красный",
+  "Loc_RgbColorGreen": "Зелёный",
+  "Loc_RgbColorBlue": "Синий",
+  "Loc_RgbColorHexInvalid": "Введите цвет в формате #RRGGBB",
   "Loc_TestingRgbStatus": "Применение цвета RGB...",
   "Loc_RgbTestSuccess": "Цвет RGB отправлен на геймпад!",
   "Loc_RgbTestFailed": "Не удалось применить цвет RGB.",
@@ -457,7 +544,7 @@
   "Loc_ResetToDefault": "Сбросить по умолчанию",
   "Loc_GameTuningCustomize": "Настроить параметры для этой игры",
   "Loc_GameTuningUseGlobal": "Параметры по умолчанию",
-  "Loc_GameTuningHint": "Заменяет силу курков, силу вибрации и порог тактильной отдачи только для этой игры. «Параметры по умолчанию» возвращает общие значения. Сила курков и вибрации применяется сразу, если сессия этой игры запущена; порог тактильной отдачи применяется при запуске сессии.",
+  "Loc_GameTuningHint": "Заменяет силу курков, силу вибрации и порог тактильной отдачи только для этой игры; «Параметры по умолчанию» возвращает общие значения. Сила курков и вибрации применяется сразу для запущенной игры (в том числе в ручном мосте значения подхватываются при запуске игры), порог тактильной отдачи — при запуске сессии. Значения больше 0 включают вибрацию триггеров и/или рукояток для этой игры, даже если общие ползунки равны 0 или общий переключатель вибрации выключен.",
   "Loc_ExecutableUseAutomatic": "Вернуться к автоопределению",
   "Loc_ReportCategoryBug": "Ошибка",
   "Loc_ReportCategoryFeature": "Функция или улучшение",
@@ -479,6 +566,9 @@
   "Loc_ReportSending": "Отправка отчёта…",
   "Loc_ReportRelayFailed": "Не удалось отправить отчёт ({0}). Сохранить его в файл?",
   "Loc_ReportRelaySkipped": "Некоторые вложения были слишком большими (изображения больше 8 МБ, журналы больше 10 МБ) и не были отправлены.",
+  "Loc_DockProfileSync": "Показывать активный профиль на зарядной док-станции",
+  "Loc_DockProfileSection": "Зарядная док-станция",
+  "Loc_DockProfileSyncHint": "Показывает активный профиль Apex (1–4) или профиль «Выкл» при выключенном геймпаде пресетом на Flydigi Charging Dock 2 Pro. В редакторе можно менять яркость, пиксели и цвета, загружать GIF/анимации для профилей, создавать свои пресеты и настраивать анимацию.",
   "Loc_SectionAudioRouting": "Маршрутизация звука",
   "Loc_SpeakerAudioRouting": "Звук динамика",
   "Loc_EnableAudioRouting": "Включить маршрутизацию звука",
@@ -499,17 +589,121 @@
   "Loc_NavTriggerStudioSubtitle": "Запишите эффект из игры, настройте вибрацию и эффекты, воспроизведите на выбранном триггере или обоих.",
   "Loc_BtnTriggerStudio": "Открыть",
   "Loc_BtnTriggerStudioOpen": "Редактор эффектов триггера",
-  "Loc_TriggerStudioTitle": "Редактор эффектов триггера APEX 6 Pro",
-  "Loc_TriggerStudioSubtitle": "Записывайте триггерные эффекты для каждой игры, настраивайте вибрацию и эффекты и воспроизводите вживую; изменения хранятся в профилях игр.",
+  "Loc_TriggerStudioProfiles": "Эффекты игры",
+  "Loc_TriggerStudioTransfer": "Перенос профилей",
+  "Loc_TriggerStudioBrowse": "Обзор…",
+  "Loc_TriggerStudioGuide": "Как пользоваться",
+  "Loc_TriggerStudioFooter": "Чтобы применить изменения в игре, перезапустите мост.",
+  "Loc_TriggerStudioImportHint": "Введите имя процесса или выберите EXE игры. Если игры ещё нет в списке, редактор добавит её без записи.",
+  "Loc_TriggerStudioExportHint": "Укажите процесс, для которого будет сохранена копия эффектов. Исходная игра останется без изменений.",
+  "Loc_TriggerStudioTarget": "Куда импортировать",
+  "Loc_TriggerStudioFileProcess": "Имя процесса в файле",
+  "Loc_TriggerStudioSource": "{0}   ·   Эффектов {1}",
+  "Loc_TriggerStudioInvalidProcess": "Введите имя процесса, например game.exe.",
+  "Loc_TriggerStudioReplaceWarning": "У {0} уже есть эффекты ({1}). Импорт заменит их.",
+  "Loc_TriggerStudioCreateGame": "В списке появится игра {0}.",
+  "Loc_TriggerStudioExportAs": "Во всех секциях файла будет game={0}.",
+  "Loc_TriggerStudioReplace": "Заменить эффекты",
+  "Loc_TriggerStudioImport": "Импортировать",
+  "Loc_TriggerStudioContinue": "Далее",
+  "Loc_TriggerStudioProtectedFile": "Выберите другой файл. Здесь хранятся действующие профили.",
+  "Loc_TriggerStudioReplaceAll": "Заменить сохранённые эффекты для следующих игр?\n\n{0}",
+  "Loc_PaletteDesign": "∿  Своя вибрация",
+  "Loc_PaletteTemplates": "Шаблоны",
+  "Loc_PaletteFlat": "Ровная",
+  "Loc_PaletteRhythmTitle": "Конструктор вибрации",
+  "Loc_PaletteRhythmHint": "Заменит участки вибрации и ритм. Щелчки и оружие сохранятся.",
+  "Loc_PaletteRhythmSummary": "Вибрация   ·   {0} × {1} мс   ·   Ход {2}–{3}%   ·   {4}",
+  "Loc_PaletteRhythmName": "Название",
+  "Loc_PaletteRhythmDuration": "{0} мс",
+  "Loc_PaletteRhythmTotal": "Цикл  {0} мс",
+  "Loc_PaletteRhythmStep": "Шаг {0} из {1}",
+  "Loc_PaletteRhythmHz": "{0} Гц",
+  "Loc_PalettePulse": "Пульс",
+  "Loc_PaletteHeartbeat": "Сердцебиение",
+  "Loc_PaletteEngine": "Мотор",
+  "Loc_PaletteRise": "Разгон",
+  "Loc_PaletteWave": "Волна",
+  "Loc_PaletteSurprise": "Случайный",
+  "Loc_PaletteReverse": "Развернуть",
+  "Loc_PaletteUndo": "Отменить ход",
+  "Loc_PaletteDraw": "Рисуйте мышью по столбцам. Правый клик выбирает шаг без изменения.",
+  "Loc_PaletteSteps": "Шаги",
+  "Loc_PaletteTime": "Длина шага",
+  "Loc_PaletteLevel": "Сила шага",
+  "Loc_PaletteHz": "Частота шага",
+  "Loc_PaletteFrom": "Начало хода",
+  "Loc_PaletteTo": "Конец хода",
+  "Loc_PalettePower": "Сила зоны",
+  "Loc_PaletteLoop": "Повторять",
+  "Loc_PaletteSmooth": "Плавные переходы",
+  "Loc_PaletteSilent": "Задайте силу хотя бы одного шага.",
+  "Loc_PaletteDesignerHelp": "Проверка остановит мост. Удерживайте триггер в заданной зоне.",
+  "Loc_PaletteCopy": "Сохранить копию",
+  "Loc_PaletteClearRhythm": "Убрать ритм",
+  "Loc_PaletteActiveRhythm": "Ритм   ·   {0} × {1} мс  {2}",
+  "Loc_PaletteRhythmMode": "Ритм доступен для триггеров с вибрацией (Feedback).",
+  "Loc_PaletteEditRhythm": "Изменить ритм",
+  "Loc_PaletteBack": "Назад",
+  "Loc_PalettePressOnly": "Только при нажатии",
+  "Loc_PalettePressHint": "При отпускании эффект не повторяется. Полностью отпустите триггер перед следующим нажатием.",
+  "Loc_PaletteGlobal": "Глобально",
+  "Loc_PaletteGlobalHint": "Сохраните профиль и перезапустите мост. Во всех играх эффект сработает только при совпадении полного ID. Настройки конкретной игры имеют приоритет.",
+  "Loc_PaletteGlobalOff": "Сохраните профиль и перезапустите мост, чтобы оставить эффект только для этой игры.",
+  "Loc_PaletteGlobalConflict": "Для этого ID уже назначен глобальный эффект «{1}» в {0}. Сначала снимите там галочку «Глобально» и сохраните профиль.",
+  "Loc_PaletteRangeHint": "Тяните за края, чтобы изменить диапазон, или за середину, чтобы переместить его. Правый клик открывает меню удаления.",
+  "Loc_PaletteBandLimit": "На шкале помещается до 16 участков вибрации.",
+  "Loc_PaletteDescResistance": "Сила растёт по мере нажатия",
+  "Loc_PaletteDescSnap": "Один удар при входе в зону",
+  "Loc_PaletteDescPulsation": "Вибрация с заданной частотой",
+  "Loc_PaletteDescBow": "Плавное натяжение и срыв",
+  "Loc_PaletteNew": "＋  Создать пресет",
+  "Loc_PaletteFactory": "Встроенные",
+  "Loc_PaletteMine": "Мои пресеты  ·  {0}",
+  "Loc_PaletteEmpty": "Здесь будут ваши пресеты",
+  "Loc_PaletteEmptyHint": "Настройте встроенный эффект или соберите свой рисунок на шкале триггера. Сохраните его, чтобы использовать в других играх.",
+  "Loc_PaletteRate": "Частота",
+  "Loc_PaletteStart": "Старт",
+  "Loc_PaletteEdit": "Изменить",
+  "Loc_PaletteDelete": "Удалить",
+  "Loc_PaletteSave": "Сохранить",
+  "Loc_PaletteSingle": "Выбранный эффект",
+  "Loc_PaletteFull": "Весь триггер",
+  "Loc_PalettePreview": "▶  Проверить",
+  "Loc_PaletteStop": "■  Стоп",
+  "Loc_PaletteAdd": "Добавить на шкалу",
+  "Loc_PaletteApply": "Применить к триггеру",
+  "Loc_PalettePatternHint": "Заменит участки вибрации, щелчки и оружие. Игра и сторона останутся прежними. Чтобы закрепить изменения, сохраните профиль.",
+  "Loc_PalettePatternSummary": "Участки {0}   ·   Щелчки {1}   ·   Оружие {2}",
+  "Loc_PaletteApplied": "Применён пресет «{0}». Сохраните профиль, чтобы оставить изменения.",
+  "Loc_PaletteLoadFailed": "Не удалось прочитать trigger_presets.json. Файл сохранён без изменений.",
+  "Loc_PaletteEmptyAction": "Нажмите «Создать пресет» для сохранения настроек триггера.",
+  "Loc_PalettePersonalHint": "Выберите пресет для проверки. Предпросмотр остановит мост.",
+  "Loc_PaletteFactoryHint": "Клик по карточке запустит проверку и остановит мост. Чтобы добавить эффект, нажмите дважды или перетащите его на шкалу.",
+  "Loc_PaletteCreateTitle": "Новый пресет",
+  "Loc_PaletteEditTitle": "Изменить пресет",
+  "Loc_PaletteDeleteTitle": "Удалить пресет?",
+  "Loc_PaletteDeleteHint": "«{0}» исчезнет из библиотеки. Эффекты в сохранённых профилях останутся.",
+  "Loc_PaletteRenameHint": "Без этой галочки изменится только название.",
+  "Loc_PaletteUpdatePattern": "Заменить эффекты текущими настройками из редактора",
+  "Loc_PaletteFullHint": "Введите название для всех настроек текущего триггера в редакторе. Пресет будет доступен в других играх.",
+  "Loc_PaletteSingleHint": "Введите название для эффекта «{0}» с текущими настройками.",
+  "Loc_PaletteDuplicate": "Это название уже занято.",
+  "Loc_PaletteInvalid": "Проверьте название и добавьте хотя бы один эффект на шкалу.",
+  "Loc_PaletteDeleted": "Пресет удалён.",
+  "Loc_PaletteSaved": "Пресет «{0}» сохранён.",
+  "Loc_TriggerStudioTitle": "Редактор триггеров",
+  "Loc_TriggerStudioSubtitle": "Запись, настройка и перенос эффектов между играми",
   "Loc_TriggerStudioFlowHint": "1. Нажмите «Записать» — мост включится сам; нажмите триггер в игре. 2. Остановите запись: считанные эффекты появятся в истории с именем процесса игры и ID эффекта. 3. Настройте вибрацию/эффекты, переименуйте и сохраните — триггер появится в «Игры и триггеры». 4. «Редактировать все записанные эффекты» открывает хронологию: отметьте несколько — справа появятся их дорожки, «Воспроизвести выбранные» играет их вместе. 5. «Воспроизвести» играет на записанном триггере; включите «Применять к обоим триггерам» для L + R. Мост остановится сам, «Стоп» оставит его выключенным. 6. Перезапустите мост, чтобы применить профиль игры. «Восстановить эффекты триггера» возвращает исходные эффекты игры.",
   "Loc_TriggerStudioRecordSection": "Запись телеметрии",
-  "Loc_TriggerStudioRecordStart": "● Записать телеметрию",
-  "Loc_TriggerStudioRecordStop": "■ Остановить запись",
+  "Loc_TriggerStudioRecordStart": "●  Записать",
+  "Loc_TriggerStudioRecordStop": "■  Остановить",
   "Loc_TriggerStudioRecordHint": "Нажмите «Записать» — мост включится сам. Воспроизведите эффект триггера в игре; имя процесса игры и ID эффекта присваиваются при остановке. «Редактировать все записанные эффекты» откроет их по порядку для настройки.",
   "Loc_TriggerStudioRecording": "Идёт запись… переключись в игру и нажми триггер.",
   "Loc_TriggerStudioNotActive": "Мост не активен. Сначала включите «Принудительную постоянную активацию», затем начните запись.",
   "Loc_TriggerStudioNoEvents": "Триггерные эффекты не записаны. Убедитесь, что мост запущен этой версией и триггер нажимался в игре.",
   "Loc_TriggerStudioRecordedFormat": "Записано эффектов: {0}",
+  "Loc_TriggerStudioRecordedMultiStageHint": "На одну сторону игра может присылать несколько разных эффектов (например, ступени торможения) — это не дубли, они записаны отдельно.",
   "Loc_TriggerStudioSelectEffect": "Выберите записанный эффект для настройки.",
   "Loc_TriggerStudioOccurrencesFormat": "нажатий: {0}",
   "Loc_TriggerStudioRawEffect": "Исходный эффект",
@@ -518,12 +712,355 @@
   "Loc_TriggerStudioLegendGameZone": "Зона игры",
   "Loc_TriggerStudioLegendVibration": "Вибрация",
   "Loc_TriggerStudioLegendClick": "Эффект",
-  "Loc_TriggerStudioStart": "Начало вибрации, %",
-  "Loc_TriggerStudioEnd": "Конец вибрации, %",
+  "Loc_TriggerStudioStart": "Начало участка",
+  "Loc_TriggerStudioEnd": "Конец участка",
   "Loc_TriggerStudioClick": "Порог щелчка, %",
-  "Loc_TriggerStudioMedium": "Средняя вибрация, %",
+  "Loc_TriggerStudioPowerHint": "100% даёт максимум непрерывной вибрации при силе шага 100%. Общие настройки триггеров применяются отдельно.",
+  "Loc_TriggerStudioMedium": "Сила вибрации",
   "Loc_TriggerStudioBurst": "Сила щелчка, %",
-  "Loc_TriggerStudioFrequency": "Частота вибрации, Гц",
+  "Loc_TriggerStudioFrequency": "Частота",
+"Loc_TriggerStudioVibrationBoost": "Усиление вибрации",
+  "Loc_TriggerStudioVibrationBoostHint": "Усиление — множитель средней вибрации и щелчков: 100% — как настроено, 1000% — ×10. Частота ниже 85 Гц передаётся как пульсация 85-Гц несущей: ниже частота — медленнее пульс, но не тише.",
+
+  "Loc_TriggerStudioPresets": "Пресеты",
+
+
+  "Loc_TriggerStudioPresetsHint": "Настроить встроенный эффект или сохранить свой пресет.",
+
+
+
+  "Loc_TriggerStudioPresetChipHint": "Перетащите на таймлайн или дважды кликните: «{0}» (1:1 как в тесте).",
+
+
+
+
+  "Loc_TriggerStudioPresetAdded": "Пресет «{0}» добавлен.",
+
+
+
+
+
+  "Loc_TriggerStudioPresetAddedVibration": "Пресет «{0}» добавлен: режим вибрации/рампы 1:1 с тестом; участки можно править или перетаскивать.",
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetAddedEffect": "Пресет «{0}» добавлен: эффект «Выстрел» в {1}%, сила {2}% (1:1 с тестом).",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetPreviewing": "Пресет «{0}» сразу играет на геймпаде — потяните триггер. Выберите другой или закройте окно (✕), чтобы остановить.",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioRemoveVibrationMenu": "Удалить участок",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetDragDropHint": "Отпустите: «{0}» → {1}%",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetCloseHint": "Закрыть окно пресетов",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetPopupTitle": "Пресеты триггера",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescClub": "Тупой удар",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescAxe": "Тяжёлый рубящий удар",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescDagger": "Быстрый укол вблизи",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescBlade": "Быстрое режущее движение",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescSword": "Чистый рубящий отскок",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescSniperRifle": "Мощный размеренный удар",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescShotgun": "Мощная отдача залпа",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescPistol": "Чёткий одиночный выстрел",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescLightMachineGun": "Длинная очередь",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescSubmachineGun": "Частые короткие выстрелы",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescRifle": "Ровный темп стрельбы",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescMachineGun": "Быстрый повторный огонь",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetStrengthHint": "Сила эффекта (100% = нативный максимум теста)",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetPositionHint": "Позиция эффекта на ходе триггера (0–100%; внутри raw 0–255)",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetModesTitle": "Дополнительные режимы",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetStrength": "Сила",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetFreqHigh": "Высокая",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetFreqMedium": "Средняя",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetFreqLow": "Низкая",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetFrequency": "Частота триггера",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetTravelLong": "Длинный",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetTravelMedium": "Средний",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetTravelShort": "Короткий",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetTravel": "Ход триггера",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetCardsHint": "Выберите оружие — пресет сразу играет на геймпаде; двигайте Силу/Частоту — звук обновляется. Перетащите на таймлайн или дважды кликните.",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetRegularHint": "Выберите пресет отклика триггера",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetRegular": "Обычный",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetModeHint": "Выберите обычный отклик или тактильный пресет триггера.",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetModeTitle": "Режим триггера",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetAddedWeaponHint": "«{0}» — детальный нативный пресет (сила {1}%); позицию и силу можно менять в строке эффекта.",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetAddedWeapon": "Пресет «{0}» добавлен: оружие, старт {1}% ({2}/255), сила {3}% — 1:1 с тестом.",
+
+
+
+
+
+  "Loc_TriggerStudioPresetNeedsFeedback": "Этот пресет доступен только для Feedback-профилей (сопротивление/торможение).",
+
+
+
+
+
+
+  "Loc_TriggerStudioVibrationSegmentLimit": "Достигнут лимит участков вибрации (16).",
+
+  "Loc_TriggerStudioVibrationSegments": "Участки вибрации",
+
+  "Loc_TriggerStudioVibrationSegmentItemFormat": "{0}: {1}–{2}% · {3}% · {4} Гц",
+
+  "Loc_TriggerStudioVibrationSegmentTimelineFormat": "{0}–{1}% · {2}% · {3} Гц",
+
+  "Loc_TriggerStudioVibrationAdd": "+ Участок",
+
+  "Loc_TriggerStudioVibrationRemove": "Удалить",
+
+  "Loc_TriggerStudioVibrationSegmentsHint": "Несколько участков вибрации на ходе триггера (до 16): выберите участок и настройте начало, конец, среднюю вибрацию и частоту. Например, 30–60% — одна вибрация, 60–100% — другая. При перекрытии звучит более сильный участок; номера и цвета идут слева направо.",
   "Loc_TriggerStudioShape": "Характер щелчка",
   "Loc_TriggerStudioShape0": "Кнопка (тик + ток)",
   "Loc_TriggerStudioShape1": "Выстрел",
@@ -545,9 +1082,9 @@
   "Loc_TriggerStudioAddEffect": "+ Добавить эффект",
   "Loc_TriggerStudioRemoveEffect": "Удалить эффект",
   "Loc_TriggerStudioEffectLimit": "Максимум 8 эффектов в профиле.",
-  "Loc_TriggerStudioNoEffects": "Эффектов нет — только вибрация. Нажмите «+ Добавить эффект», чтобы добавить щелчок.",
-  "Loc_TriggerStudioEffectsHint": "Эффект срабатывает при пересечении его позиции. Удалите строку, чтобы убрать эффект; добавляйте сколько нужно.",
-  "Loc_TriggerStudioBothTriggersNote": "Эффект применяется к записанному триггеру выбранной игры; предпросмотр без галочки тоже играет только на нём. Включите «Применять к обоим триггерам», чтобы охватить все триггерные эффекты игры и воспроизводить их на L + R. Перезапустите мост, чтобы применить.",
+  "Loc_TriggerStudioNoEffects": "Эффектов нет. Добавьте оружие или режим из «Пресеты».",
+  "Loc_TriggerStudioEffectsHint": "Оружейные пресеты и щелчки срабатывают в своей позиции. Удалите строку, чтобы убрать эффект.",
+  "Loc_TriggerStudioBothTriggersNote": "Без галочки профиль действует на записанном триггере. С галочкой он действует на обоих триггерах для команд этого типа. В режиме «Глобально» всегда требуется полное совпадение ID.",
   "Loc_TriggerStudioTabRecord": "Запись",
   "Loc_TriggerStudioTabGames": "Игры и триггеры",
   "Loc_TriggerStudioGameLabel": "Процесс игры",
@@ -555,10 +1092,10 @@
   "Loc_TriggerStudioNameLabel": "Название",
   "Loc_TriggerStudioGameInfoFormat": "Игра: {0} · ID эффекта: {1}",
   "Loc_TriggerStudioUnknownGame": "не определена",
-  "Loc_TriggerStudioApplyBoth": "Применять к обоим триггерам (L + R)",
+  "Loc_TriggerStudioApplyBoth": "Оба триггера (L + R)",
   "Loc_TriggerStudioNoModifiedForGame": "Для {0} пока нет изменённых триггеров.",
-  "Loc_TriggerStudioNoModifiedYet": "Изменённых триггеров пока нет.",
-  "Loc_TriggerStudioModifiedCountFormat": "{0} · изменённых триггеров: {1}",
+  "Loc_TriggerStudioNoModifiedYet": "Нажмите «Импорт в игру», чтобы добавить игру из INI.",
+  "Loc_TriggerStudioModifiedCountFormat": "{0}  ·  Эффектов {1}",
   "Loc_TriggerStudioNoGameSelected": "Сначала выберите игру.",
   "Loc_TriggerStudioRestoreHint": "Удаляет изменения триггеров для выбранной игры и возвращает исходные эффекты игры.",
   "Loc_TriggerStudioRestoredFormat": "Эффекты триггеров для {0} восстановлены к исходным. Перезапустите мост, чтобы применить.",
@@ -573,8 +1110,8 @@
   "Loc_TriggerStudioSaveAllHint": "Сохраняет свой профиль для каждого записанного эффекта этой игры.",
   "Loc_TriggerStudioSavedAllFormat": "Сохранено эффектов: {0}. Перезапустите мост, чтобы применить их.",
   "Loc_TriggerStudioWeaponEffectsTitle": "Выстрелы",
-  "Loc_TriggerStudioWeaponEffectsHint": "Каждая строка — выстрел в указанной позиции. Меняйте позицию, силу и характер выстрела; добавляйте сколько нужно.",
-  "Loc_TriggerStudioWeaponNoEffects": "Выстрелов нет — эффект будет беззвучным. Нажмите «+ Добавить эффект», чтобы добавить выстрел.",
+  "Loc_TriggerStudioWeaponEffectsHint": "Оружейные пресеты и выстрелы в указанной позиции. Меняйте позицию и силу; удалите строку, чтобы убрать.",
+  "Loc_TriggerStudioWeaponNoEffects": "Эффектов нет. Добавьте оружие из «Пресеты».",
   "Loc_TriggerStudioWeaponNoEffectsShort": "Выстрелов нет",
   "Loc_TriggerStudioShot": "Выстрел",
   "Loc_TriggerStudioShots": "Выстрелы",
@@ -588,16 +1125,16 @@
   "Loc_TriggerStudioSelectedTracks": "Дорожки выбранных эффектов",
   "Loc_TriggerStudioSelectedTracksHint": "У каждого отмеченного эффекта своя дорожка; отмеченные эффекты воспроизводятся вместе.",
   "Loc_TriggerStudioSimulatingSelected": "Идёт совместное воспроизведение выбранных эффектов на APEX 6 Pro — нажми любой триггер.",
-  "Loc_TriggerStudioExportGame": "⤓ Экспорт игры",
-  "Loc_TriggerStudioExportAll": "⤓ Экспорт всех",
-  "Loc_TriggerStudioImportGame": "⤒ Импорт в игру",
-  "Loc_TriggerStudioImportAll": "⤒ Импорт всех",
-  "Loc_TriggerStudioExportGameHint": "Сохранить конфиг вибрации выбранной игры в файл.",
+  "Loc_TriggerStudioExportGame": "Экспорт игры",
+  "Loc_TriggerStudioExportAll": "Экспорт всех",
+  "Loc_TriggerStudioImportGame": "Импорт в игру",
+  "Loc_TriggerStudioImportAll": "Импорт всех",
+  "Loc_TriggerStudioExportGameHint": "Сохранить копию эффектов этой игры с выбранным именем процесса.",
   "Loc_TriggerStudioExportAllHint": "Сохранить конфиги вибрации всех игр в один файл.",
-  "Loc_TriggerStudioImportGameHint": "Загрузить файл конфига вибрации и применить все его эффекты к выбранной игре (заменяет её текущий конфиг).",
+  "Loc_TriggerStudioImportGameHint": "Добавить игру из INI или перенести эффекты на другой процесс.",
   "Loc_TriggerStudioImportAllHint": "Загрузить файл конфига вибрации и применить эффекты к играм, указанным в файле (заменяет их конфиги).",
-  "Loc_TriggerStudioExportDialogTitle": "Экспорт конфига вибрации",
-  "Loc_TriggerStudioImportDialogTitle": "Импорт конфига вибрации",
+  "Loc_TriggerStudioExportDialogTitle": "Экспорт эффектов",
+  "Loc_TriggerStudioImportDialogTitle": "Импорт эффектов",
   "Loc_TriggerStudioConfigExportedFormat": "Экспортировано эффектов: {0} → {1}",
   "Loc_TriggerStudioConfigImportedFormat": "Импортировано эффектов: {0} ({1})",
   "Loc_TriggerStudioConfigImportFailed": "Ошибка импорта: {0}",
@@ -610,13 +1147,13 @@
   "Loc_TriggerStudioRestoredSummary": "исходные эффекты игры",
   "Loc_TriggerStudioAppliedHint": "L + R — один общий эффект",
   "Loc_TriggerStudioRestoredNote": "Исходные эффекты игры восстановлены для обоих триггеров. Перезапустите мост, чтобы применить их. Запишите эффект или нажмите «Удалить профиль», чтобы снова создать свой эффект.",
-  "Loc_TriggerStudioRestore": "⟲ Восстановить эффекты триггера",
+  "Loc_TriggerStudioRestore": "Вернуть исходные эффекты",
   "Loc_TriggerStudioRestored": "Исходные эффекты триггера восстановлены. Перезапустите мост, чтобы применить их.",
   "Loc_TriggerStudioBandSummaryFormat": "вибрация {0}–{1}%",
   "Loc_TriggerStudioEffectsCountFormat": "эффектов: {0}",
   "Loc_TriggerStudioNoEffectsShort": "без эффектов",
   "Loc_TriggerStudioLivePositionFormat": "L: {0}% · R: {1}%",
-  "Loc_TriggerStudioSimulate": "▶ Воспроизвести на контроллере",
+  "Loc_TriggerStudioSimulate": "▶  Воспроизвести",
   "Loc_TriggerStudioStopPlayback": "■ Стоп",
   "Loc_TriggerStudioPlaybackStopping": "Остановка…",
   "Loc_TriggerStudioPlaybackStopped": "Воспроизведение остановлено.",
@@ -647,16 +1184,49 @@
   "Loc_TriggerStudioZoneOneFormat": "зона {0} ({1}–{2}%)",
   "Loc_TriggerStudioZoneRangeFormat": "зоны {0}–{1} ({2}–{3}%)",
   "Loc_TriggerStudioStrengthFormat": "сила {0}",
-  "Loc_AppNameBase": "ApexSenseBridge",
-  "Loc_AppNameSuffix": "Extended",
-  "Loc_SectionExperimental": "БЕТА",
-  "Loc_DualBridge": "Два моста",
-  "Loc_DualBridgeTooltip": "Два подключённых контроллера APEX одновременно. Включено по умолчанию в бета-сборке. В этом режиме отключены маршрутизация звука, синхронизация зарядной док-станции, переключение профилей APEX и журнал срабатываний триггеров; синхронизация RGB-подсветки продолжает работать по калибровке каждой модели.",
-  "Loc_DualBridgeHint": "Запускает два моста одновременно. Нужны два подключённых контроллера APEX в любой поддерживаемой комбинации (два APEX 5, два APEX 6 Pro или APEX 5 + APEX 6 Pro); если подключён только один контроллер, мост ждёт второй и запускается автоматически, когда оба будут на связи. Каждый контроллер появляется как отдельный виртуальный DualSense. При работе двух мостов отключены маршрутизация звука, синхронизация зарядной док-станции, переключение профилей APEX и журнал срабатываний триггеров; синхронизация RGB-подсветки продолжает работать по калибровке каждой модели. Включено по умолчанию в бета-сборке; выключите переключателем, чтобы вернуться к одному мосту.",
-  "Loc_DualRumbleMirror": "Зеркальная вибрация (dual)",
-  "Loc_DualRumbleMirrorTooltip": "Если игра шлёт вибрацию только первому геймпаду, второй повторяет её. В локальной игре на двоих вибрация первого может переходить на второй геймпад; отключите, если это мешает.",
-  "Loc_DualRumbleMirrorHint": "В режиме двух мостов: если один виртуальный DualSense получил вибрацию, а второй — нет, второй физический геймпад повторяет её. Помогает в играх вроде Fortnite, которые шлют rumble только основному контроллеру. В локальной игре на двоих вибрация первого геймпада также может появляться на втором; выключите переключатель, чтобы отключить зеркалирование.",
+  "Loc_HidHideFilterMissing": "HidHide установлен, но не зарегистрирован как фильтр контроллеров, поэтому не может скрыть APEX. Восстановите или переустановите HidHide, затем перезагрузите Windows.",
+  "Loc_SpaceStationProxyUnverified": "Не удалось проверить драйвер виртуального геймпада Flydigi Space Station, поэтому APEX не был скрыт. Переустановите Space Station или удалите «GeniTech Virtual Gamepad Device» в Диспетчере устройств (Системные устройства), затем повторите попытку.",
+  "Loc_VibrationExtendedWarning": "Слишком высокая интенсивность со временем может износить моторы или снизить точность вибрации.",
+  "Loc_VibrationExtendedConfirm": "Превышение 100% со временем может износить моторы или снизить точность вибрации: сигнал усиливается до обрезания на пределе геймпада. Начните с небольшого увеличения и остановитесь, если рукоятки нагреваются или шумят. Всё равно продолжить?",
+  "Loc_Continue": "Продолжить",
   "Loc_DockPresetEditor": "Редактор пресетов…",
+  "Loc_DockPresetUnassignAll": "Снять все привязки",
+  "Loc_DockPresetGradient": "Градиент",
+  "Loc_DockPresetSwap": "Развернуть порядок цветов",
+  "Loc_DockPresetGradientColor": "Градиент · цвет {0}",
+  "Loc_DockPresetGradientEdit": "Выберите цвет градиента и измените его в палитре выше, через HEX, RGB или пипетку.",
+  "Loc_DockPresetGradientApply": "Нанести",
+  "Loc_DockPresetGradientAdd": "Добавить цвет в конец градиента (до четырёх цветов)",
+  "Loc_DockPresetGradientRemove": "Удалить выбранный цвет (минимум два цвета)",
+  "Loc_DockPresetGradientAngle": "Угол градиента",
+  "Loc_DockPresetGradientHint": "Нанести на выделенные или горящие светодиоды. На пустом кадре заполняется вся матрица. При изменении угла градиент наносится сразу. 0° — вправо, 90° — вниз. Shift + клик — сверху вниз.",
+  "Loc_DockPresetPick": "Взять цвет светодиода (Alt + клик)",
+  "Loc_DockPresetFlip": "Отразить кадр по горизонтали",
+  "Loc_DockPresetBlankFrame": "Вставить пустой кадр",
+  "Loc_DockPresetEarlier": "Переместить кадр влево",
+  "Loc_DockPresetLater": "Переместить кадр вправо",
+  "Loc_DockImportTitle": "Подготовка к импорту",
+  "Loc_DockImportResult": "На док-станции",
+  "Loc_DockImportOverlay": "Наложить исходник",
+  "Loc_DockImportDrag": "Перетащите рисунок мышью   ·   Колесо меняет масштаб",
+  "Loc_DockImportOriginal": "Исходник",
+  "Loc_DockImportFit": "Вписать",
+  "Loc_DockImportFitHint": "Занять центр матрицы с учётом её треугольной формы",
+  "Loc_DockImportCover": "Заполнить",
+  "Loc_DockImportCoverHint": "Вернуть масштаб 100% и положение по центру",
+  "Loc_DockImportAdjust": "Обработка",
+  "Loc_DockImportMatrix": "Матрица",
+  "Loc_DockImportMatrixHint": "Усредняет цвет вокруг каждого светодиода и убирает слабые оттенки в тенях.",
+  "Loc_DockImportMono": "Ч/Б",
+  "Loc_DockImportMonoHint": "Выравнивает красный, зелёный и синий каналы. Подходит для монохромных GIF.",
+  "Loc_DockImportClassic": "Классика",
+  "Loc_DockImportClassicHint": "Прежний способ импорта без усреднения по площади и коррекции теней.",
+  "Loc_DockImportShadow": "Порог теней",
+  "Loc_DockImportShadowHint": "Гасит светодиоды темнее порога. Увеличьте значение, если в тенях видны цветные точки.",
+  "Loc_DockImportCenter": "По центру",
+  "Loc_DockImportPause": "Пауза",
+  "Loc_DockImportTarget": "После импорта кадры пресета «{0}» будут заменены.",
+  "Loc_DockImportAccept": "Заменить кадры",
   "Loc_DockPresetEditorTitle": "Пресеты зарядной док-станции",
   "Loc_DockPresetEditorSubtitle": "Пять стандартных пресетов: цифры активного профиля 1–4 и «Выкл» для выключенного геймпада. Меняйте яркость, пиксели и цвета, загружайте GIF/PNG/JPG/BMP для анимации любого профиля, добавляйте свои пресеты и назначайте их на профили 1–4 или «Выкл».",
   "Loc_DockPresets": "Пресеты",
@@ -672,8 +1242,8 @@
   "Loc_DockPresetName": "Название",
   "Loc_DockPresetStandardHint": "Первые пять пресетов стандартные (цифры профилей 1–4 и «Выкл»), их нельзя удалить; анимацию и файлы можно использовать в любом пресете. Остальные — ваши.",
   "Loc_DockPresetPixels": "Пиксели",
-  "Loc_DockPresetPaintHint": "ЛКМ — рисовать, ПКМ — стереть; можно вести мышью",
-  "Loc_DockPresetBrightness": "Яркость (100% — максимум дока)",
+  "Loc_DockPresetPaintHint": "ЛКМ — рисовать   ·   ПКМ — стереть   ·   Alt + клик — взять цвет",
+  "Loc_DockPresetBrightness": "Яркость",
   "Loc_DockPresetBrush": "Цвет кисти",
   "Loc_DockPresetHex": "HEX",
   "Loc_DockPresetFill": "Заполнить кадр",
@@ -709,8 +1279,9 @@
   "Loc_DockPresetMs": "мс",
   "Loc_DockPresetShowOnDock": "Показать на доке",
   "Loc_DockPresetSave": "Сохранить",
+  "Loc_DockPresetMaximize": "Развернуть или восстановить размер окна",
   "Loc_DockPresetClose": "Закрыть",
-  "Loc_DockPresetReady": "Выберите пресет для редактирования.",
+  "Loc_DockPresetReady": "Пресет открыт. Изменения появятся на доке после сохранения и закрытия редактора.",
   "Loc_DockPresetUnsaved": "Есть несохранённые изменения",
   "Loc_DockPresetUnsavedQuestion": "Сохранить изменения пресетов перед закрытием?",
   "Loc_DockPresetSaved": "Сохранено. Помощник применит пресет активного профиля или «Выкл» после закрытия редактора.",
@@ -732,7 +1303,7 @@
   "Loc_DockPresetFrameLimit": "Не более {0} кадров.",
   "Loc_DockPresetResetQuestion": "Сбросить выбранный пресет к стандартному виду?",
   "Loc_DockPresetImport": "Загрузить анимацию…",
-  "Loc_DockPresetImportTooltip": "Заменить кадры выбранного пресета анимированным GIF или изображением PNG/JPG/BMP. После загрузки GIF можно двигать и масштабировать, чтобы отцентрировать. Стандартные пресеты 1–4 относятся к профилям 1–4, «Выкл» — к выключенному геймпаду; свои пресеты назначьте на профиль или «Выкл». Длинный GIF сокращается до 48 кадров.",
+  "Loc_DockPresetImportTooltip": "Загрузить GIF, PNG, JPG или BMP. Перед заменой кадров можно проверить рисунок на матрице, настроить масштаб и положение. Для анимации доступно до 48 кадров.",
   "Loc_DockPresetImportDialogTitle": "Выберите файл анимации или изображения",
   "Loc_DockPresetImportFilter": "Анимации и изображения (*.gif;*.png;*.jpg;*.jpeg;*.bmp)|*.gif;*.png;*.jpg;*.jpeg;*.bmp|GIF-анимация (*.gif)|*.gif|Изображения (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp|Все файлы (*.*)|*.*",
   "Loc_DockPresetImportReplaceQuestion": "Заменить кадры пресета «{0}» содержимым файла «{1}»?\n\nТекущие кадры будут заменены на {2} кадров × {3} мс.",
@@ -742,12 +1313,12 @@
   "Loc_DockPresetImportUnassigned": "Назначьте пресет на профиль (1–4 или «Выкл»), чтобы он отображался на доке.",
   "Loc_DockPresetImportFailed": "Не удалось импортировать файл: ",
   "Loc_DockPresetImportEmpty": "В файле нет пригодных кадров.",
-  "Loc_DockPresetSourcePosition": "Положение GIF:",
-  "Loc_DockPresetMoveSource": "Перемещать GIF",
+  "Loc_DockPresetSourcePosition": "Положение",
+  "Loc_DockPresetMoveSource": "Перемещать",
   "Loc_DockPresetCenterSource": "Центр",
   "Loc_DockPresetZoom": "Масштаб",
-  "Loc_DockPresetSourceMoveHint": "Загруженный GIF можно двигать: включите «Перемещать GIF» и тяните по матрице или меняйте X/Y/масштаб. «Центр» возвращает центрированное заполнение; рисование пикселя возвращает ручное редактирование.",
-  "Loc_DockPresetSourceMoveActiveHint": "Режим перемещения: тяните ЛКМ по матрице, чтобы двигать GIF; выключите «Перемещать GIF», чтобы снова рисовать.",
+  "Loc_DockPresetSourceMoveHint": "Включите «Перемещать» и перетащите изображение или настройте его ползунками. Рисование по кадру отключает связь с исходным файлом.",
+  "Loc_DockPresetSourceMoveActiveHint": "Режим перемещения: тяните ЛКМ по матрице, чтобы двигать GIF; выключите «Перемещать», чтобы снова рисовать.",
   "Loc_DockPresetSourceMissingHint": "Исходный файл этого GIF не найден; показаны сохранённые кадры, положение GIF изменить нельзя. Загрузите файл заново, чтобы двигать его.",
   "Loc_DockPresetExport": "Экспорт профиля…",
   "Loc_DockPresetImportProfile": "Импорт профиля…",
@@ -771,11 +1342,18 @@
   "Loc_DockPresetToolRect": "Прямоуг.",
   "Loc_DockPresetToolEllipse": "Овал",
   "Loc_DockPresetToolTip": "Инструмент рисования: кисть, линия, прямоугольник или овал. Фигуры заливаются цветом кисти; ПКМ рисует чёрным (стирает).",
+  "Loc_DockPresetToolMove": "Сдвинуть всё",
+  "Loc_DockPresetToolMoveTooltip": "Сдвинуть все горящие пиксели текущего кадра. Тяните ЛКМ в любом месте холста: шаг привязан к сетке светодиодов, у края матрицы сдвиг останавливается. ПКМ отменяет.",
+  "Loc_DockPresetMoveHint": "Тяните в любом месте холста — все горящие пиксели кадра сдвинутся; шаг по сетке; ПКМ — отмена",
+  "Loc_DockPresetMoveDone": "Все горящие пиксели кадра сдвинуты.",
+  "Loc_DockPresetMoveCancelled": "Сдвиг отменён.",
+  "Loc_DockPresetMoveClamped": "Дальше нельзя: пиксели выйдут за край матрицы.",
+  "Loc_DockPresetMoveNoPixels": "Нет горящих пикселей для сдвига.",
   "Loc_DockPresetBrushSize": "Толщина",
   "Loc_DockPresetBrushSizeTooltip": "Толщина кисти/фигур 1–5 (1 светодиод, 5 светодиодов и т. д.). Действует на кисть и линии, расширяет прямоугольники и овалы.",
   "Loc_DockPresetUndoTooltip": "Отменить последнее действие (Ctrl+Z)",
   "Loc_DockPresetRedoTooltip": "Повторить отменённое действие (Ctrl+Y)",
-  "Loc_DockPresetAddFrameTooltip": "Добавить копию текущего кадра — основа покадровой анимации. Затем правьте копию, не меняя предыдущий кадр.",
+  "Loc_DockPresetAddFrameTooltip": "Дублировать кадр",
   "Loc_DockPresetOnion": "Показывать предыдущий кадр",
   "Loc_DockPresetOnionTooltip": "Показывать предыдущий кадр тускло на выключенных светодиодах текущего кадра. Помогает рисовать следующий кадр анимации.",
   "Loc_DockPresetShapeHint": "Протяните по холсту — фигура нарисуется цветом кисти; ПКМ рисует чёрным (стирает)",
@@ -818,17 +1396,22 @@
   "Loc_DockPresetSlotOff": "Выкл",
   "Loc_DockPresetDefaultOffName": "Выкл",
   "Loc_DockPresetInsertOff": "Выкл",
-  "Loc_TouchpadStick": "Тачпад стиками (APEX 5 / 6)",
-  "Loc_TouchpadStickHint": "Удерживай выбранную кнопку и двигай левый или правый стик — на виртуальном DualSense появится касание тачпада. «По центру» — два независимых касания из центра: левый стик ведёт касание 1, правый — касание 2, оба можно использовать одновременно. «По сторонам» — левый стик ведёт левую половину, правый — правую. На APEX 5 TURBO приходит коротким импульсом: зажми его и сразу двигай стик — тачпад останется активным, пока стик отклонён.",
-  "Loc_TouchpadStickTooltip": "Удерживай выбранную кнопку и двигай левый или правый стик — на виртуальном DualSense появится касание тачпада. «По центру» — два независимых касания из центра: левый стик ведёт касание 1, правый — касание 2, оба можно использовать одновременно. «По сторонам» — левый стик ведёт левую половину, правый — правую. На APEX 5 TURBO приходит коротким импульсом: зажми его и сразу двигай стик — тачпад останется активным, пока стик отклонён.",
+  "Loc_TouchpadStick": "Режим стиков",
+  "Loc_TouchpadStickHint": "Удерживай выбранную кнопку и двигай левый или правый стик — на виртуальном DualSense появится касание тачпада. «По центру» — два независимых касания из центра: левый стик ведёт касание 1, правый — касание 2, оба можно использовать одновременно. «По сторонам» — левый стик ведёт левую половину, правый — правую. Настройки для APEX 5 и APEX 6 хранятся отдельно. На APEX 5 TURBO приходит коротким импульсом: зажми его и сразу двигай стик — тачпад останется активным, пока стик отклонён. Касание «пальца» идёт только от центра наружу: как только стик начинает возвращаться к центру, палец считается поднятым, и следующее касание возможно только после возврата стика к середине. Если оба стика наклонены навстречу друг другу (левый вправо, правый влево), касания стартуют с края тачпада напротив наклона своего стика и идут к центру под тем же углом — это щипок для отдаления карты, в том числе по диагонали. Вращение: левый стик вверх + правый вниз — по часовой стрелке, левый вниз + правый вверх — против часовой. Движения по тачпаду сглажены (40 мс); первый якорь и подъём — сразу. ",
+  "Loc_TouchpadStickTooltip": "Удерживай выбранную кнопку и двигай левый или правый стик — на виртуальном DualSense появится касание тачпада. «По центру» — два независимых касания из центра: левый стик ведёт касание 1, правый — касание 2, оба можно использовать одновременно. «По сторонам» — левый стик ведёт левую половину, правый — правую. Настройки для APEX 5 и APEX 6 хранятся отдельно. На APEX 5 TURBO приходит коротким импульсом: зажми его и сразу двигай стик — тачпад останется активным, пока стик отклонён. Выбранные кнопки при удержании включают тачпад; двигай стик, чтобы водить пальцем, или нажми стик (L3/R3), чтобы нажать тачпад. Клик по строке переключает режим: по центру / по сторонам / выкл. Применяется сразу. Касание «пальца» идёт только от центра наружу: как только стик начинает возвращаться к центру, палец считается поднятым, и следующее касание возможно только после возврата стика к середине. Если оба стика наклонены навстречу друг другу (левый вправо, правый влево), касания стартуют с края тачпада напротив наклона своего стика и идут к центру под тем же углом — это щипок для отдаления карты, в том числе по диагонали. Вращение: левый стик вверх + правый вниз — по часовой стрелке, левый вниз + правый вверх — против часовой. Движения по тачпаду сглажены (40 мс); первый якорь и подъём — сразу. ",
   "Loc_TouchpadStickModeCenter": "По центру",
   "Loc_TouchpadStickModeSplit": "По сторонам",
+  "Loc_StickTouchpadMode_right": "Правый стик",
   "Loc_TouchpadStickModeOff": "Выкл",
   "Loc_TouchpadLiveIdle": "Тачпад: удерживай выбранную кнопку и двигай L/R стик; L3/R3 — нажатие",
   "Loc_TouchpadLiveOne": "Касание {0}: X {1} · Y {2}",
   "Loc_TouchpadLiveBoth": "Касание 1: X {0} · Y {1}    Касание 2: X {2} · Y {3}",
-  "Loc_TouchpadStickButtons": "Кнопки активации тачпада",
+  "Loc_TouchpadStickButtons": "Кнопки активации",
   "Loc_TouchpadStickButtonsHint": "Можно выбрать одну или несколько кнопок. Нажатие стика (L3/R3) при удержании выбранной кнопки нажимает тачпад. Изменения применяются к активному мосту сразу.",
+  "Loc_TouchpadStickActivation": "Активация",
+  "Loc_TouchpadStickActivationHold": "Удержание",
+  "Loc_TouchpadStickActivationToggle": "Нажатие",
+  "Loc_TouchpadStickActivationHint": "Как включать тачпад на стиках. «Удержание» — тачпад активен, только пока зажата выбранная кнопка. «Нажатие» — короткое нажатие выбранной кнопки включает тачпад, повторное нажатие выключает; кнопку можно отпустить. Клик по строке переключает режим.",
   "Loc_TouchpadLiveClick": "Тачпад: нажатие",
   "Loc_TouchpadLiveClickSuffix": " · нажатие тачпада",
   "Loc_UpdateDialogSubtitle": "Центр обновлений",
@@ -891,11 +1474,26 @@
   "Loc_ErrReturningControllerDifferentSerial": "вернувшийся контроллер имеет другой серийный номер",
   "Loc_ErrReturningControllerModelMismatch": "вернувшийся контроллер не совпадает с исходной моделью Apex",
   "Loc_ErrHidHideInactiveDuringReconnect": "HidHide больше не активен или переключён в обратный режим во время сеанса; ApexSenseBridge не будет включать его снова, чтобы скрыть переподключённый контроллер.",
-  "Loc_DockPresetToolMove": "Сдвинуть всё",
-  "Loc_DockPresetToolMoveTooltip": "Сдвинуть все горящие пиксели текущего кадра. Тяните ЛКМ в любом месте холста: шаг привязан к сетке светодиодов, у края матрицы сдвиг останавливается. ПКМ отменяет.",
-  "Loc_DockPresetMoveHint": "Тяните в любом месте холста — все горящие пиксели кадра сдвинутся; шаг по сетке; ПКМ — отмена",
-  "Loc_DockPresetMoveDone": "Все горящие пиксели кадра сдвинуты.",
-  "Loc_DockPresetMoveCancelled": "Сдвиг отменён.",
-  "Loc_DockPresetMoveClamped": "Дальше нельзя: пиксели выйдут за край матрицы.",
-  "Loc_DockPresetMoveNoPixels": "Нет горящих пикселей для сдвига."
+  "Loc_AddCustomGame": "Добавить свою игру",
+  "Loc_AddCustomGameHint": "Добавить свою игру: укажите название и выберите .exe. Она получит те же настройки, что и сертифицированные игры, и будет определяться по точному пути к исполняемому файлу.",
+  "Loc_CustomGameDialogHint": "Укажите название игры и выберите её .exe. Своя игра появится в «Сертифицированных играх» и получит те же настройки, что и остальные игры.",
+  "Loc_CustomGameTitleLabel": "Название игры",
+  "Loc_CustomGameTitlePlaceholder": "Например, Моя игра",
+  "Loc_CustomGameExecutableLabel": "Исполняемый файл игры",
+  "Loc_CustomGameExecutablePlaceholder": "Путь к .exe",
+  "Loc_CustomGameBrowse": "Обзор…",
+  "Loc_CustomGameAdd": "Добавить",
+  "Loc_CustomGameTitleRequired": "Укажите название игры.",
+  "Loc_CustomGameExecutableRequired": "Выберите .exe файл игры.",
+  "Loc_CustomGameExecutableInvalid": "Нужен существующий абсолютный путь к .exe файлу.",
+  "Loc_CustomGameDuplicateName": "Игра с таким названием уже есть в списке.",
+  "Loc_CustomGameDuplicateExecutable": "Этот .exe уже используется другой игрой.",
+  "Loc_BadgeCustomGame": "Своя игра",
+  "Loc_CustomGameDelete": "Удалить свою игру",
+  "Loc_CustomGameDeleteConfirm": "Удалить свою игру «{0}» и её настройки?",
+  "Loc_CustomGameDeleteTitle": "Удаление своей игры",
+  "Loc_CustomGameExecuted": "Своя игра обнаруживается по точному пути к исполняемому файлу.",
+  "Loc_LearnedDetailSettingsHint": "Настройки из «Изученных файлов» применяются к игре «{0}» и отображаются во вкладке «Сертифицированные игры».",
+  "Loc_TabMyGames": "Мои игры",
+  "Loc_DetectionMethodManual": "добавлена вручную"
 }

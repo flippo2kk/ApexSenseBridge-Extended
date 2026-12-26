@@ -202,6 +202,7 @@ int main() {
     testReplayCarriesBothSidesInOneFrame();
     testEmptyEffectKeepsLastActiveEffect();
     testRumbleIsNeverReplayed();
+    // An Apex 6 reconnect starts a fresh motor session; only lightbar state survives.
     testAttachWithoutTriggerReplayKeepsOnlyTheLightbar();
     testLightbarReplayedAsItsOwnFrame();
     testAudioFramesAreForwardedButNotRemembered();

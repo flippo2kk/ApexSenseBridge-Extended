@@ -93,6 +93,19 @@ if(WIN32)
     set(ASB_RC_FILE src/platform/windows/ApexSenseBridge.rc)
 endif()
 
+# Only link the background commands used by each Windows helper.
+add_library(asb_background STATIC
+    src/cli/BackgroundCommands.cpp
+    src/cli/DockProfileSync.cpp
+    src/cli/LightbarIdle.cpp
+)
+target_link_libraries(asb_background PUBLIC asb_core)
+if(MSVC)
+    target_compile_options(asb_background PRIVATE /W4 /permissive- /EHsc /Gy /utf-8)
+else()
+    target_compile_options(asb_background PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
 add_executable(ApexSenseBridge
     src/main.cpp
     src/cli/BridgeOptions.cpp
@@ -102,13 +115,28 @@ add_executable(ApexSenseBridge
     src/cli/CommandSupport.cpp
     src/cli/JsonSupport.cpp
     src/cli/DeviceCommands.cpp
-    src/cli/DockProfileSync.cpp
     src/cli/VirtualDualSenseCommand.cpp
     src/cli/BridgeCommand.cpp
+    src/cli/DualBridgeCommand.cpp
     ${ASB_RC_FILE}
 )
-target_link_libraries(ApexSenseBridge PRIVATE asb_core)
+target_link_libraries(ApexSenseBridge PRIVATE asb_background)
 if(WIN32)
+    function(asb_helper name role)
+        add_executable(${name} src/cli/BackgroundMain.cpp ${ASB_RC_FILE})
+        target_link_libraries(${name} PRIVATE asb_background psapi)
+        target_compile_definitions(${name} PRIVATE ASB_ROLE_${role}
+            ASB_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
+            ASB_VERSION_MINOR=${PROJECT_VERSION_MINOR}
+            ASB_VERSION_PATCH=${PROJECT_VERSION_PATCH}
+            ASB_VERSION_STRING=\"${PROJECT_VERSION}\"
+        )
+        add_dependencies(ApexSenseBridge ${name})
+    endfunction()
+    asb_helper(ApexSenseBridgeDock DOCK)
+    asb_helper(ApexSenseBridgeRGB RGB)
+    asb_helper(ApexSenseBridgeRecovery RECOVERY)
+    target_compile_definitions(ApexSenseBridge PRIVATE ASB_ROLE_ENGINE)
     target_link_libraries(ApexSenseBridge PRIVATE psapi)
     target_compile_definitions(ApexSenseBridge PRIVATE
         ASB_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
@@ -121,7 +149,7 @@ endif()
 if(WIN32)
     add_executable(ApexSenseBridgeControl WIN32 src/control/ControlPanel.cpp ${ASB_RC_FILE})
     target_link_libraries(ApexSenseBridgeControl PRIVATE user32 shell32 advapi32)
-    target_compile_definitions(ApexSenseBridgeControl PRIVATE
+    target_compile_definitions(ApexSenseBridgeControl PRIVATE ASB_ROLE_CONTROL
         ASB_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
         ASB_VERSION_MINOR=${PROJECT_VERSION_MINOR}
         ASB_VERSION_PATCH=${PROJECT_VERSION_PATCH}
@@ -133,6 +161,9 @@ if(WIN32)
     add_executable(Apex45TriggerCapture EXCLUDE_FROM_ALL
         src/tools/Apex45TriggerCapture.cpp src/cli/JsonSupport.cpp)
     target_link_libraries(Apex45TriggerCapture PRIVATE asb_core)
+
+    add_executable(Apex6GradientPreview EXCLUDE_FROM_ALL src/tools/Apex6GradientPreview.cpp)
+    target_link_libraries(Apex6GradientPreview PRIVATE asb_core)
 
     add_executable(Apex5IsolationProbe EXCLUDE_FROM_ALL
         src/tools/Apex5IsolationProbe.cpp
@@ -177,6 +208,7 @@ if(BUILD_TESTING)
         src/flydigi/Apex5Input.cpp
         src/flydigi/Apex5Protocol.cpp
         src/platform/XInputMapping.cpp
+        src/dualsense/TouchpadStickMapper.cpp
     )
     target_include_directories(ApexSenseBridgeTests PRIVATE src)
     if(MSVC)
@@ -223,6 +255,10 @@ if(BUILD_TESTING)
         target_compile_options(ApexSenseBridgeApex6LightingTests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME apex6_lighting COMMAND ApexSenseBridgeApex6LightingTests)
+
+    add_executable(Apex6LightbarCycleTests tests/test_apex6_lightbar_cycle.cpp)
+    target_link_libraries(Apex6LightbarCycleTests PRIVATE asb_core)
+    add_test(NAME apex6_lightbar_cycle COMMAND Apex6LightbarCycleTests)
 
     add_executable(ApexSenseBridgeChargingDockTests
         tests/test_charging_dock.cpp
@@ -396,6 +432,33 @@ if(BUILD_TESTING)
         target_compile_options(ApexSenseBridgeApex6HapticTests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME apex6_haptic_bridge COMMAND ApexSenseBridgeApex6HapticTests)
+    add_executable(ApexSenseBridgeApex6AudioTranslatorTests
+        tests/test_apex6_audio_translator.cpp
+        src/dualsense/Apex6AudioTranslator.cpp
+    )
+    target_include_directories(ApexSenseBridgeApex6AudioTranslatorTests PRIVATE src)
+    if(MSVC)
+        target_compile_options(ApexSenseBridgeApex6AudioTranslatorTests PRIVATE /W4 /permissive- /EHsc)
+    else()
+        target_compile_options(ApexSenseBridgeApex6AudioTranslatorTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME apex6_audio_translator COMMAND ApexSenseBridgeApex6AudioTranslatorTests)
+
+    if(WIN32)
+        set(ASB_VOICE_GATE_DIR "" CACHE PATH "Directory holding voice_gate.h for the offline haptic bench (optional)")
+        add_executable(ApexSenseBridgeHapticTranslateBench EXCLUDE_FROM_ALL
+            tools/haptic-translate-bench/main.cpp
+            src/dualsense/Apex6AudioTranslator.cpp
+        )
+        target_include_directories(ApexSenseBridgeHapticTranslateBench PRIVATE src)
+        if(ASB_VOICE_GATE_DIR)
+            target_include_directories(ApexSenseBridgeHapticTranslateBench PRIVATE "${ASB_VOICE_GATE_DIR}")
+            target_compile_definitions(ApexSenseBridgeHapticTranslateBench PRIVATE ASB_BENCH_VOICE_GATE=1)
+        endif()
+        if(MSVC)
+            target_compile_options(ApexSenseBridgeHapticTranslateBench PRIVATE /W4 /permissive- /EHsc)
+        endif()
+    endif()
 
     add_executable(ApexSenseBridgeApex6DualTriggerTests
         tests/test_apex6_dual_trigger.cpp

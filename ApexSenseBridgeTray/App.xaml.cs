@@ -6,6 +6,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Windows;
@@ -24,6 +25,14 @@ namespace ApexSenseBridgeTray
         private ContextMenuStrip contextMenu;
         private ToolStripMenuItem statusMenuItem;
         private ToolStripMenuItem autoDetectMenuItem;
+        private ToolStripMenuItem firmwarePauseMenuItem;
+        private const string FirmwareUpdateStopReason = "Firmware update mode";
+        private readonly object firmwareModeGate = new object();
+        private int firmwareModeGeneration;
+        private bool firmwareUpdateDialogOpen;
+        private bool firmwareExitInProgress;
+        private string firmwareExitLaunchTarget;
+        private bool firmwareExitLaunchDesktop;
 
         private TraySettings settings;
         private CloudGameListService gameListService;
@@ -34,11 +43,12 @@ namespace ApexSenseBridgeTray
         private UpdateCheckerService updateChecker;
         private EventWaitHandle showDashboardEvent;
         private RegisteredWaitHandle showDashboardWait;
-        private volatile bool sessionEnding;
-        private DockProfileSyncService dockProfileSyncService;
         private int manualBridgeGeneration;
         private volatile bool manualBridgeActive;
         private Window focusPulseWindow;
+        private volatile bool sessionEnding;
+        private DockProfileSyncService dockProfileSyncService;
+        private LightbarIdleService lightbarIdleService;
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -66,6 +76,24 @@ namespace ApexSenseBridgeTray
                 catch { }
                 args.Handled = true;
             };
+
+            if (e.Args != null && e.Args.Length == 2 &&
+                string.Equals(e.Args[0], PortableUpdateService.HelperArgument, StringComparison.OrdinalIgnoreCase))
+            {
+                int helperExitCode = PortableUpdateHelper.Run(e.Args[1]);
+                Shutdown(helperExitCode);
+                return;
+            }
+
+            // "Перезапустить" in the tray menu starts a fresh instance with
+            // --restart-wait <old pid>. Wait for the old process to release the
+            // single-instance mutex and all HID helpers before this instance
+            // starts its own services.
+            int restartWaitPid;
+            if (TryGetRestartWaitPid(e.Args, out restartWaitPid))
+            {
+                WaitForPreviousTrayExit(restartWaitPid);
+            }
 
             try
             {
@@ -106,6 +134,7 @@ namespace ApexSenseBridgeTray
 
                 gameListService = new CloudGameListService();
                 gameListService.Initialize();
+                gameListService.SetCustomGames(settings.GetCustomGames());
 
                 StartupDiagnostics.Mark("session-manager");
                 sessionManager = new EngineSessionManager();
@@ -135,6 +164,12 @@ namespace ApexSenseBridgeTray
                 StartupDiagnostics.Mark("tray-icon");
                 InitializeNotifyIcon();
                 dockProfileSyncService.Apply(settings.DockProfileSyncEnabled);
+                lightbarIdleService = new LightbarIdleService(settings, gameListService, learningService, GetLightbarRunningGameTitle);
+                sessionManager.SetRunningGameTitleProvider(GetLightbarRunningGameTitle,
+                    () => LocalizationManager.Get("Loc_ManualBridgeGameTitle"));
+                lightbarIdleService.Start();
+                FirmwareUpdateGuard.StateChanged += OnFirmwareUpdateModeChanged;
+                FirmwareUpdateGuard.Start();
                 StartupDiagnostics.Mark("events");
                 showDashboardEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\ApexSenseBridge.Tray.ShowDashboard.v1");
                 showDashboardWait = ThreadPool.RegisterWaitForSingleObject(showDashboardEvent,
@@ -234,6 +269,14 @@ namespace ApexSenseBridgeTray
                         string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
                     int generation = Interlocked.Increment(ref manualBridgeGeneration);
                     manualBridgeActive = manual;
+                    try
+                    {
+                        // The bridge owns HID and updates the dock itself; stop
+                        // the two Tray helper processes while it is running.
+                        dockProfileSyncService?.SuspendForBridge();
+                        LightbarIdleService.SuspendForBridge();
+                    }
+                    catch { }
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         try { UpdateTrayStatus(); } catch { }
@@ -247,15 +290,68 @@ namespace ApexSenseBridgeTray
 
                 sessionManager.SessionStopped += (reason) =>
                 {
-                    if (sessionEnding) return;
                     int generation = Interlocked.Increment(ref manualBridgeGeneration);
                     bool wasManual = manualBridgeActive;
                     manualBridgeActive = false;
-                    if (wasManual)
+                    bool handover = string.Equals(reason, EngineSessionManager.ControllerSwitchReason, StringComparison.Ordinal);
+                    if (!sessionEnding)
                     {
-                        ThreadPool.QueueUserWorkItem(_ =>
-                            ReconnectPhysicalAfterManualStopWhenForeground(generation));
+                        if (handover)
+                        {
+                            // Keep idle HID helpers suspended through the new
+                            // engine's startup. Resume only if the handover fails.
+                            ThreadPool.QueueUserWorkItem(_ =>
+                            {
+                                while (!sessionEnding && sessionManager.IsBusy) Thread.Sleep(100);
+                                if (!sessionEnding && !sessionManager.IsSessionActive)
+                                {
+                                    try
+                                    {
+                                        dockProfileSyncService?.ResumeAfterBridge();
+                                        LightbarIdleService.ResumeAfterBridge();
+                                    }
+                                    catch { }
+                                }
+                            });
+                        }
+                        else
+                        {
+                            try
+                            {
+                                dockProfileSyncService?.ResumeAfterBridge();
+                                LightbarIdleService.ResumeAfterBridge();
+                            }
+                            catch { }
+                        }
                     }
+                    bool firmwareStop = FirmwareUpdateGuard.IsActive ||
+                        string.Equals(reason, FirmwareUpdateStopReason, StringComparison.OrdinalIgnoreCase);
+                    if (wasManual && !sessionEnding && !firmwareStop && !handover)
+                    {
+                        bool playbackStop = string.Equals(reason, "Trigger effect playback",
+                            StringComparison.OrdinalIgnoreCase);
+                        ThreadPool.QueueUserWorkItem(_ =>
+                        {
+                            if (playbackStop)
+                            {
+                                // Trigger Effect Studio is in the foreground while
+                                // previewing, so waiting for the game window would
+                                // leave the physical controller hidden and the
+                                // preview CLI would fail with "Device index is out
+                                // of range". Reconnect it immediately for preview.
+                                bool reconnected = false;
+                                try { reconnected = RunPhysicalReconnectHelper(); } catch { }
+                                AppLog.WriteLine("tray_detection.log",
+                                    "[ManualBridge] Playback controller reconnect " +
+                                    (reconnected ? "completed." : "failed."));
+                            }
+                            else
+                            {
+                                ReconnectPhysicalAfterManualStopWhenForeground(generation);
+                            }
+                        });
+                    }
+                    if (sessionEnding) return;
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         try
@@ -280,7 +376,7 @@ namespace ApexSenseBridgeTray
                                 notifyIcon.ShowBalloonTip(
                                     4000,
                                     LocalizationManager.Get("Loc_NotificationWarning"),
-                                    HidHideBusyMessage.TryLocalize(err) ?? err,
+                                    SessionErrorMessage.Localize(err),
                                     ToolTipIcon.Warning);
                             }
                         }
@@ -375,10 +471,21 @@ namespace ApexSenseBridgeTray
                     try { await gameListService.FetchLatestFromCloudAsync(); } catch { }
                 });
 
-                ThreadPool.QueueUserWorkItem(async _ =>
+                if (settings.CheckUpdatesOnStartup)
                 {
-                    try { await updateChecker.CheckForUpdatesAsync(true); } catch { }
-                });
+                    ThreadPool.QueueUserWorkItem(async _ =>
+                    {
+                        try
+                        {
+                            UpdateInfo startupUpdate = await updateChecker.CheckForUpdatesAsync(true);
+                            if (startupUpdate != null && startupUpdate.HasUpdate)
+                            {
+                                await updateChecker.PromptForUpdateAsync(startupUpdate);
+                            }
+                        }
+                        catch { }
+                    });
+                }
                 bool startBridgeOnLaunch = startupOptions.ForceAlwaysOn || settings.StartBridgeAtStartup;
                 if (startBridgeOnLaunch && !string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase))
                 {
@@ -686,6 +793,9 @@ namespace ApexSenseBridgeTray
             {
                 try
                 {
+                    // Startup activation obeys the same two-controller wait as
+                    // the home toggle: if dual mode is on, wait for the second
+                    // controller instead of starting a one-controller bridge.
                     while (true)
                     {
                         if (settings == null ||
@@ -693,10 +803,17 @@ namespace ApexSenseBridgeTray
                             return;
                         if (sessionManager == null || sessionManager.IsSessionActive || sessionManager.IsBusy)
                             return;
+                        if (FirmwareUpdateGuard.IsActive)
+                        {
+                            // Firmware/utility mode: wait until the controller is
+                            // released again instead of starting a competing bridge.
+                            Thread.Sleep(1000);
+                            continue;
+                        }
 
-                        // Startup activation waits for the controller to be
-                        // connected instead of failing before enumeration settles.
-                        if (ControllerDetectionService.ReadConnectedControllerCount() < 1)
+                        int needed = settings.DualBridgeEnabled ? 2 : 1;
+                        int connected = ControllerDetectionService.ReadConnectedControllerCount();
+                        if (connected < needed)
                         {
                             Thread.Sleep(1000);
                             continue;
@@ -708,12 +825,12 @@ namespace ApexSenseBridgeTray
                         if (sessionManager.StartSession(sessionTitle, "standard", settings, out error))
                             return;
 
-                        // Another path may be starting the session; do not clear
-                        // forced activation in that case.
+                        // Another path (dashboard auto-start) may be starting the
+                        // session; do not clear forced activation in that case.
                         if (sessionManager.IsSessionActive || sessionManager.IsBusy) return;
                         if (!string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase))
                             return;
-                        if (ControllerDetectionService.ReadConnectedControllerCount() < 1)
+                        if (ControllerDetectionService.ReadConnectedControllerCount() < needed)
                         {
                             Thread.Sleep(500);
                             continue;
@@ -724,13 +841,13 @@ namespace ApexSenseBridgeTray
                             (viaArgument ? "--force-always-on" : "Start bridge at startup") +
                             " could not start the bridge (" + error +
                             "). Automatic detection resumes.");
-                        monitorService.ForceCheck();
+                        monitorService?.ForceCheck();
                         return;
                     }
                 }
                 catch (Exception ex)
                 {
-                    settings.ForcedProfile = "none";
+                    if (settings != null) settings.ForcedProfile = "none";
                     AppLog.WriteLine("tray_crash.log", "[ForceAlwaysOn] " + ex);
                 }
             });
@@ -810,16 +927,20 @@ namespace ApexSenseBridgeTray
             if (contextMenu == null) return;
             contextMenu.Items.Clear();
 
-            string statusText = (sessionManager != null && sessionManager.IsSessionActive)
-                ? LocalizationManager.Format("Loc_TrayStatusActive", sessionManager.ActiveGameTitle)
-                : LocalizationManager.Get("Loc_TrayStatusStandby");
+            string statusText = FirmwareUpdateGuard.IsActive
+                ? LocalizationManager.Get("Loc_TrayStatusFirmwarePause")
+                : ((sessionManager != null && sessionManager.IsSessionActive)
+                    ? LocalizationManager.Format("Loc_TrayStatusActive", sessionManager.ActiveGameTitle)
+                    : LocalizationManager.Get("Loc_TrayStatusStandby"));
 
             statusMenuItem = new ToolStripMenuItem(statusText);
             statusMenuItem.Enabled = false;
             statusMenuItem.Tag = "statusHeader";
-            statusMenuItem.ForeColor = (sessionManager != null && sessionManager.IsSessionActive)
-                ? Color.FromArgb(52, 211, 153)
-                : Color.FromArgb(160, 165, 175);
+            statusMenuItem.ForeColor = FirmwareUpdateGuard.IsActive
+                ? Color.FromArgb(251, 191, 36)
+                : ((sessionManager != null && sessionManager.IsSessionActive)
+                    ? Color.FromArgb(52, 211, 153)
+                    : Color.FromArgb(160, 165, 175));
             statusMenuItem.Font = new Font("Segoe UI Variable Text", 9f, System.Drawing.FontStyle.Regular);
             if (statusMenuItem.Font.Name != "Segoe UI Variable Text")
             {
@@ -854,6 +975,25 @@ namespace ApexSenseBridgeTray
             autoDetectMenuItem.Checked = settings != null && settings.AutoDetectGames;
             autoDetectMenuItem.Padding = new System.Windows.Forms.Padding(8, 7, 8, 7);
             contextMenu.Items.Add(autoDetectMenuItem);
+
+            var firmwareUpdateItem = new ToolStripMenuItem(LocalizationManager.Get("Loc_TrayFirmwareUpdate"), null, (s, e) => ShowFirmwareUpdateDialog());
+            firmwareUpdateItem.Padding = new System.Windows.Forms.Padding(8, 7, 8, 7);
+            firmwareUpdateItem.ToolTipText = LocalizationManager.Get("Loc_FirmwareUpdateHint");
+            contextMenu.Items.Add(firmwareUpdateItem);
+
+            firmwarePauseMenuItem = new ToolStripMenuItem(LocalizationManager.Get("Loc_TrayFirmwarePause"), null, (s, e) =>
+            {
+                // Manual fallback for an updater we cannot recognise. Automatic
+                // pause on Space Station / FirmwareConsole needs no click.
+                FirmwareUpdateGuard.SetManualPause(!FirmwareUpdateGuard.ManualHold);
+                var item = s as ToolStripMenuItem;
+                if (item != null) item.Checked = FirmwareUpdateGuard.ManualHold;
+                UpdateTrayStatus();
+            });
+            firmwarePauseMenuItem.Checked = FirmwareUpdateGuard.ManualHold;
+            firmwarePauseMenuItem.ToolTipText = LocalizationManager.Get("Loc_TrayFirmwarePauseHint");
+            firmwarePauseMenuItem.Padding = new System.Windows.Forms.Padding(8, 7, 8, 7);
+            contextMenu.Items.Add(firmwarePauseMenuItem);
 
             var checkUpdatesItem = new ToolStripMenuItem(LocalizationManager.Get("Loc_TrayCheckUpdates"), null, async (s, e) =>
             {
@@ -903,6 +1043,10 @@ namespace ApexSenseBridgeTray
 
             contextMenu.Items.Add(new ToolStripSeparator());
 
+            var restartItem = new ToolStripMenuItem(LocalizationManager.Get("Loc_TrayRestart"), null, (s, e) => RestartApplication());
+            restartItem.Padding = new System.Windows.Forms.Padding(8, 7, 8, 7);
+            contextMenu.Items.Add(restartItem);
+
             var exitItem = new ToolStripMenuItem(LocalizationManager.Get("Loc_TrayExit"), null, (s, e) => ExitApplication());
             exitItem.Padding = new System.Windows.Forms.Padding(8, 7, 8, 7);
             contextMenu.Items.Add(exitItem);
@@ -918,10 +1062,315 @@ namespace ApexSenseBridgeTray
             LocalizationManager.SetLanguage(lang);
         }
 
+        private static bool TryGetRestartWaitPid(string[] args, out int pid)
+        {
+            pid = 0;
+            if (args == null) return false;
+            for (var index = 0; index + 1 < args.Length; ++index)
+            {
+                if (!string.Equals(args[index], "--restart-wait", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                return int.TryParse(args[index + 1], NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out pid) && pid > 0;
+            }
+            return false;
+        }
+
+        private static void WaitForPreviousTrayExit(int pid)
+        {
+            try
+            {
+                using (var previous = Process.GetProcessById(pid))
+                {
+                    if (!previous.HasExited) previous.WaitForExit(15000);
+                }
+            }
+            catch
+            {
+                // Already exited or inaccessible: proceed to acquire the mutex.
+            }
+            Thread.Sleep(250);
+        }
+
+        private void RestartApplication()
+        {
+            try
+            {
+                if (settings != null)
+                {
+                    try { settings.Save(); } catch { }
+                }
+                string exe = null;
+                try { exe = Process.GetCurrentProcess().MainModule.FileName; } catch { }
+                if (string.IsNullOrWhiteSpace(exe)) exe = GetType().Assembly.Location;
+                if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe))
+                    throw new FileNotFoundException("Tray executable was not found.", exe ?? string.Empty);
+
+                var currentPid = Process.GetCurrentProcess().Id;
+                var arguments = "--restart-wait " + currentPid.ToString(CultureInfo.InvariantCulture);
+                bool dashboardWasOpen = false;
+                try { dashboardWasOpen = dashboardWindow != null && dashboardWindow.IsVisible; } catch { }
+                if (dashboardWasOpen) arguments += " --show";
+                // A manual bridge is restarted too; auto-detected sessions
+                // follow the usual startup settings of the new instance.
+                if (manualBridgeActive) arguments += " --force-always-on";
+
+                Process.Start(new ProcessStartInfo(exe, arguments)
+                {
+                    UseShellExecute = false,
+                    WorkingDirectory = Path.GetDirectoryName(exe) ?? string.Empty
+                });
+                try
+                {
+                    AppLog.WriteLine("tray_detection.log",
+                        "[Tray] Restart requested (pid " + currentPid.ToString(CultureInfo.InvariantCulture) +
+                        " -> " + arguments + ").");
+                }
+                catch { }
+                Dispatcher.BeginInvoke(new Action(ExitApplication));
+            }
+            catch (Exception ex)
+            {
+                try { AppLog.WriteLine("tray_crash.log", "[Tray] Restart failed: " + ex); } catch { }
+                try
+                {
+                    MessageBox.Show(LocalizationManager.Get("Loc_TrayRestartFailed") + " " + ex.Message,
+                        LocalizationManager.Get("Loc_TrayRestart"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+                catch { }
+            }
+        }
+
+        internal void ShowFirmwareUpdateDialog()
+        {
+            try
+            {
+                if (Dispatcher.CheckAccess()) ShowFirmwareUpdateDialogCore();
+                else Dispatcher.BeginInvoke(new Action(ShowFirmwareUpdateDialogCore));
+            }
+            catch (Exception ex)
+            {
+                try { AppLog.WriteLine("tray_crash.log", "[FirmwareUpdate] Open failed: " + ex); } catch { }
+            }
+        }
+
+        private void ShowFirmwareUpdateDialogCore()
+        {
+            if (firmwareUpdateDialogOpen || firmwareExitInProgress) return;
+            firmwareUpdateDialogOpen = true;
+            try
+            {
+                var service = new FirmwareUpdateService(() =>
+                    BridgeSession.ReadActiveSession() != null ||
+                    (sessionManager != null && (sessionManager.IsSessionActive || sessionManager.IsBusy)));
+                var dialog = new FirmwareUpdateWindow(service);
+                Window owner = null;
+                if (Application.Current != null)
+                {
+                    foreach (Window candidate in Application.Current.Windows)
+                    {
+                        if (candidate.IsVisible && candidate.IsActive && !ReferenceEquals(candidate, dialog))
+                        {
+                            owner = candidate;
+                            break;
+                        }
+                    }
+                }
+                if (owner == null && dashboardWindow != null && dashboardWindow.IsVisible) owner = dashboardWindow;
+                if (owner != null)
+                {
+                    dialog.Owner = owner;
+                    dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+                }
+                try { AppLog.WriteLine("tray_detection.log", "[FirmwareUpdate] Firmware update check dialog opened."); } catch { }
+                dialog.ShowDialog();
+                if (dialog.Choice == FirmwareUpdateLaunch.None) return;
+
+                bool openDesktop = dialog.Choice == FirmwareUpdateLaunch.SpaceStation;
+                string spaceStationPath = service.SpaceStationPath;
+                if (openDesktop && !string.IsNullOrWhiteSpace(spaceStationPath) && File.Exists(spaceStationPath))
+                {
+                    firmwareExitLaunchTarget = spaceStationPath;
+                    firmwareExitLaunchDesktop = true;
+                }
+                else
+                {
+                    firmwareExitLaunchTarget = service.SpaceStationWebUrl;
+                    firmwareExitLaunchDesktop = false;
+                }
+                try
+                {
+                    AppLog.WriteLine("tray_detection.log",
+                        "[FirmwareUpdate] User chose " + (firmwareExitLaunchDesktop ? "Space Station app" : "browser") +
+                        ". Fully closing ApexSenseBridge before launch: " + firmwareExitLaunchTarget);
+                }
+                catch { }
+                Dispatcher.BeginInvoke(new Action(ExitApplication));
+            }
+            catch (Exception ex)
+            {
+                try { AppLog.WriteLine("tray_crash.log", "[FirmwareUpdate] Dialog failed: " + ex); } catch { }
+                try { UpdateDialog.ShowError(LocalizationManager.Get("Loc_FirmwareUpdateErrorTitle"), ex.Message); } catch { }
+            }
+            finally
+            {
+                firmwareUpdateDialogOpen = false;
+            }
+        }
+
+        private static void WaitForEngineProcessesExit(int timeoutMilliseconds)
+        {
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            while (stopwatch.ElapsedMilliseconds < timeoutMilliseconds)
+            {
+                Process[] remaining = null;
+                try { remaining = Process.GetProcessesByName("ApexSenseBridge"); } catch { }
+                if (remaining == null || remaining.Length == 0) return;
+                for (int i = 0; i < remaining.Length; i++) { try { remaining[i].Dispose(); } catch { } }
+                Thread.Sleep(200);
+            }
+            try
+            {
+                foreach (Process leftover in Process.GetProcessesByName("ApexSenseBridge"))
+                {
+                    try { leftover.Kill(); } catch { }
+                    try { leftover.Dispose(); } catch { }
+                }
+            }
+            catch { }
+            Thread.Sleep(150);
+        }
+
+        private void LaunchFirmwareTargetAfterExit()
+        {
+            string target = firmwareExitLaunchTarget;
+            if (string.IsNullOrWhiteSpace(target)) return;
+            var startInfo = new ProcessStartInfo(target) { UseShellExecute = true };
+            if (firmwareExitLaunchDesktop)
+            {
+                try { startInfo.WorkingDirectory = Path.GetDirectoryName(target); } catch { }
+            }
+            Process.Start(startInfo);
+            try
+            {
+                AppLog.WriteLine("tray_detection.log",
+                    "[FirmwareUpdate] ApexSenseBridge fully closed; launched " +
+                    (firmwareExitLaunchDesktop ? "Space Station app" : "browser") + ": " + target);
+            }
+            catch { }
+        }
+
+        private void OnFirmwareUpdateModeChanged(bool active)
+        {
+            // May be called from the guard timer thread (automatic detection) or
+            // from the UI thread (manual tray toggle). Queue the heavy work so a
+            // tap on the menu never blocks while helper processes are stopping.
+            try
+            {
+                int generation = Interlocked.Increment(ref firmwareModeGeneration);
+                bool autoAtPause = FirmwareUpdateGuard.AutoDetected;
+                string source = FirmwareUpdateGuard.DetectedSource;
+                ThreadPool.QueueUserWorkItem(_ => ApplyFirmwareUpdateMode(active, autoAtPause, source, generation));
+            }
+            catch (Exception ex)
+            {
+                try { AppLog.WriteLine("tray_crash.log", "[FirmwareMode] Queue failed: " + ex); } catch { }
+            }
+        }
+
+        private void ApplyFirmwareUpdateMode(bool active, bool autoAtPause, string source, int generation)
+        {
+            lock (firmwareModeGate)
+            {
+                if (generation != Volatile.Read(ref firmwareModeGeneration)) return;
+                try
+                {
+                    if (active)
+                    {
+                        AppLog.WriteLine("tray_detection.log",
+                            "[FirmwareMode] Paused for gamepad firmware/utility: auto=" + autoAtPause +
+                            " source='" + (source ?? string.Empty) + "'. Stopping bridge and background helpers.");
+                        // Stop the background HID consumers first; the bridge may
+                        // still be running and will be stopped right after. Their
+                        // own holds keep them down until both the bridge and the
+                        // firmware mode have ended.
+                        try { if (dockProfileSyncService != null) dockProfileSyncService.SuspendForFirmwareUpdate(); } catch { }
+                        try { LightbarIdleService.SuspendForFirmwareUpdate(); } catch { }
+                        try
+                        {
+                            if (sessionManager != null && (sessionManager.IsSessionActive || sessionManager.IsBusy))
+                                sessionManager.StopSession(FirmwareUpdateStopReason);
+                        }
+                        catch { }
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            try
+                            {
+                                UpdateTrayStatus();
+                                if (settings != null && settings.EnableNotifications && notifyIcon != null)
+                                {
+                                    string bodyKey = autoAtPause
+                                        ? "Loc_NotificationFirmwarePauseBody"
+                                        : "Loc_NotificationFirmwarePauseManualBody";
+                                    notifyIcon.ShowBalloonTip(
+                                        7000,
+                                        LocalizationManager.Get("Loc_NotificationFirmwarePauseTitle"),
+                                        LocalizationManager.Get(bodyKey),
+                                        ToolTipIcon.Info);
+                                }
+                            }
+                            catch { }
+                        }));
+                    }
+                    else
+                    {
+                        AppLog.WriteLine("tray_detection.log",
+                            "[FirmwareMode] Firmware/utility closed. Restoring background helpers and detection.");
+                        try { if (dockProfileSyncService != null) dockProfileSyncService.ResumeAfterFirmwareUpdate(); } catch { }
+                        try { LightbarIdleService.ResumeAfterFirmwareUpdate(); } catch { }
+                        try { if (monitorService != null) monitorService.ForceCheck(); } catch { }
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            try
+                            {
+                                UpdateTrayStatus();
+                                if (settings != null && settings.EnableNotifications && notifyIcon != null)
+                                {
+                                    notifyIcon.ShowBalloonTip(
+                                        5000,
+                                        LocalizationManager.Get("Loc_NotificationFirmwareResumeTitle"),
+                                        LocalizationManager.Get("Loc_NotificationFirmwareResumeBody"),
+                                        ToolTipIcon.Info);
+                                }
+                            }
+                            catch { }
+                        }));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    try { AppLog.WriteLine("tray_crash.log", "[FirmwareMode] Apply failed: " + ex); } catch { }
+                }
+            }
+        }
+
         private void UpdateTrayStatus()
         {
             try
             {
+                if (firmwarePauseMenuItem != null)
+                    firmwarePauseMenuItem.Checked = FirmwareUpdateGuard.ManualHold;
+                if (FirmwareUpdateGuard.IsActive)
+                {
+                    if (statusMenuItem != null)
+                    {
+                        statusMenuItem.Text = LocalizationManager.Get("Loc_TrayStatusFirmwarePause");
+                        statusMenuItem.ForeColor = Color.FromArgb(251, 191, 36);
+                    }
+                    if (notifyIcon != null)
+                        notifyIcon.Text = LocalizationManager.Get("Loc_TrayTooltipFirmwarePause");
+                    return;
+                }
                 if (sessionManager != null && sessionManager.IsSessionActive)
                 {
                     var text = LocalizationManager.Format("Loc_TrayStatusActive", sessionManager.ActiveGameTitle);
@@ -1092,7 +1541,20 @@ namespace ApexSenseBridgeTray
 
         private void ExitApplication()
         {
+            bool launchingFirmwareTool = !string.IsNullOrWhiteSpace(firmwareExitLaunchTarget);
+            if (launchingFirmwareTool)
+            {
+                if (firmwareExitInProgress) return;
+                firmwareExitInProgress = true;
+                // Treated like a session ending: no physical reconnect and no
+                // helper restart while the controller is handed over to Flydigi.
+                sessionEnding = true;
+            }
+            try { FirmwareUpdateGuard.StateChanged -= OnFirmwareUpdateModeChanged; } catch { }
+            try { FirmwareUpdateGuard.Stop(); } catch { }
+            try { if (dashboardWindow != null && dashboardWindow.IsVisible) dashboardWindow.Close(); } catch { }
             if (dockProfileSyncService != null) dockProfileSyncService.Dispose();
+            if (lightbarIdleService != null) lightbarIdleService.Dispose();
             if (widgetServer != null) widgetServer.Dispose();
             if (monitorService != null) monitorService.Dispose();
             if (learningService != null) learningService.Dispose();
@@ -1105,15 +1567,29 @@ namespace ApexSenseBridgeTray
             }
             if (singleInstanceMutex != null)
             {
-                singleInstanceMutex.ReleaseMutex();
+                try { singleInstanceMutex.ReleaseMutex(); } catch { }
                 singleInstanceMutex.Dispose();
+            }
+            if (launchingFirmwareTool)
+            {
+                // "Close ASB completely": no bridge, helper, Tray or hidden
+                // engine child may stay alive while Space Station opens the
+                // controller for flashing.
+                try { WaitForEngineProcessesExit(4000); } catch { }
+                try { LaunchFirmwareTargetAfterExit(); } catch (Exception ex)
+                {
+                    try { AppLog.WriteLine("tray_crash.log", "[FirmwareUpdate] Launch after exit failed: " + ex); } catch { }
+                }
             }
             Shutdown();
         }
 
         protected override void OnExit(ExitEventArgs e)
         {
+            try { FirmwareUpdateGuard.StateChanged -= OnFirmwareUpdateModeChanged; } catch { }
+            try { FirmwareUpdateGuard.Stop(); } catch { }
             if (dockProfileSyncService != null) dockProfileSyncService.Dispose();
+            if (lightbarIdleService != null) lightbarIdleService.Dispose();
             if (showDashboardWait != null) showDashboardWait.Unregister(null);
             if (showDashboardEvent != null) showDashboardEvent.Dispose();
             if (widgetServer != null) widgetServer.Dispose();
@@ -1125,6 +1601,40 @@ namespace ApexSenseBridgeTray
             if (notifyIcon != null) notifyIcon.Dispose();
             if (singleInstanceMutex != null) singleInstanceMutex.Dispose();
             base.OnExit(e);
+        }
+
+        // The bridge engine reads the idle state file live. During a manual
+        // bridge the session title is the generic manual-bridge label, not the
+        // game title, so fall back to the actual running game window (which
+        // also resolves custom games) for the active-game RGB policy. Auto
+        // sessions already carry the real game title. Called about once a
+        // second from the idle service timer: never cache stale state.
+        private string GetLightbarRunningGameTitle()
+        {
+            try
+            {
+                var session = BridgeSession.ReadActiveSession();
+                string manualTitle = LocalizationManager.Get("Loc_ManualBridgeGameTitle");
+                if (session != null &&
+                    !string.IsNullOrWhiteSpace(session.Game) &&
+                    !string.Equals(session.Game.Trim(), (manualTitle ?? string.Empty).Trim(),
+                                   StringComparison.OrdinalIgnoreCase))
+                {
+                    return session.Game.Trim();
+                }
+                if (monitorService != null)
+                {
+                    IntPtr windowHandle;
+                    string runningGame;
+                    if (monitorService.TryGetRunningGameWindow(out windowHandle, out runningGame) &&
+                        !string.IsNullOrWhiteSpace(runningGame))
+                    {
+                        return runningGame.Trim();
+                    }
+                }
+            }
+            catch { }
+            return null;
         }
 
         internal void RefreshDockProfileSync()

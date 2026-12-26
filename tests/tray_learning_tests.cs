@@ -65,9 +65,19 @@ internal static class TrayLearningTests
             TestManualBridgeModeIsNotPersisted();
             TestTrayStartupOptions();
             TestSharedBridgeArguments();
+            TestDualBridgeSettingsAndArguments();
+            TestDualBridgeWaitingAndErrorLocalization();
+            TestDualBridgeLocalization();
+            TestBugReportTargetsProject();
+            TestUpdateRateLimitFallback();
+            TestStartupAndAutoUpdateWiring();
+            TestStartBridgeAtStartupAndStatusPolish();
+            TestReattachRecoveryLocalizationAndOwnerGuard();
+            TestDockColorTools();
             TestDockEditorPreviewAndPauseContract();
             TestControllerCalibrations();
             TestLiveTuningResolution();
+            TestPerGameVibrationEnable();
             TestExtendedVibrationGate();
             TestInstallerStatisticsChoice();
             TestExtendedVibrationLocalization();
@@ -82,7 +92,15 @@ internal static class TrayLearningTests
             TestControllerCalibrationDetection();
             TestMultipleControllerDetection();
             TestControllerSelection();
+            TestControllerBridgeHandover();
             TestGameExecutableSettings();
+            TestCustomGamesSettings();
+            TestCloudGameListCustomGamesOverlay();
+            TestCustomGameActivationPolicy();
+            TestProcessMonitorCustomGameResolution(testRoot);
+            TestCustomGamesStartupWiring();
+            TestManualCustomGameBindings(testRoot);
+            TestLearnedSettingsAndCustomGameUiContract();
             TestApex6Rate2kHzSetting();
             TestApex6Rate2kHzLocalization();
             TestSessionStatusDiscovery();
@@ -115,6 +133,11 @@ internal static class TrayLearningTests
             TestSteamAlreadyRunningDetection();
             TestInstallerIdentityIgnoresVersionResourcePadding(testRoot);
             TestStartupDiagnosticsReport();
+            TestRgbSettings();
+            TestRgbBridgeArguments();
+            TestLightbarIdleStateText(testRoot);
+            TestLightbarIdleWiringContract();
+            TestRgbUiContract();
             assertions += UpdatePackageTests.Run(testRoot);
             Console.WriteLine("Tray executable learning tests passed ({0} assertions).", assertions);
             return 0;
@@ -444,6 +467,10 @@ internal static class TrayLearningTests
         WriteInt16(report, 22, 4096);
         WriteInt16(report, 24, 8192);
         WriteInt16(report, 26, 0);
+        report[33] = 0x00; // touch 1 active
+        report[34] = 0x40; report[35] = 0xC6; report[36] = 0x21; // 1600, 540
+        report[37] = 0x00; // touch 2 active
+        report[38] = 0x40; report[39] = 0x21; report[40] = 0x35; // 320, 850
 
         VirtualDualSenseSnapshot snapshot;
         Assert(VirtualDualSenseProtocol.TryParseInput(report, report.Length, out snapshot),
@@ -462,6 +489,9 @@ internal static class TrayLearningTests
         Assert(visual.L1 && visual.R1 && !visual.L3 && visual.R3 &&
                visual.Create && visual.Options && visual.PsButton && visual.TouchpadClick,
             "virtual DualSense shoulder/system buttons were mapped incorrectly");
+        Assert(visual.Touch1Active && visual.Touch1X == 1600 && visual.Touch1Y == 540 &&
+               visual.Touch2Active && visual.Touch2X == 320 && visual.Touch2Y == 850,
+            "virtual DualSense touchpad contacts were parsed incorrectly");
 
         var gyro = VirtualDualSenseProtocol.ToGyroState(snapshot);
         Assert(gyro.Connected && gyro.GyroX == -300 && gyro.GyroY == 150 && gyro.GyroZ == -25 &&
@@ -469,6 +499,30 @@ internal static class TrayLearningTests
             "virtual DualSense motion values were not parsed");
         Assert(Math.Abs(gyro.Pitch) < 0.01 && Math.Abs(gyro.Roll - 26.565) < 0.05,
             "virtual DualSense tilt must follow motionTilt, got roll " + gyro.Roll);
+
+        report[33] = 0x80;
+        report[37] = 0x80;
+        Assert(VirtualDualSenseProtocol.TryParseInput(report, report.Length, out snapshot) &&
+               !VirtualDualSenseProtocol.ToVisualState(snapshot).Touch1Active &&
+               !VirtualDualSenseProtocol.ToVisualState(snapshot).Touch2Active,
+            "inactive touchpad contacts were treated as touches");
+
+        var extremes = new byte[64];
+        extremes[0] = 0x01;
+        extremes[1] = 0;   // left X full left
+        extremes[2] = 0;   // left Y full up: +32768 used to wrap to -32768
+        extremes[3] = 255; // right X full right
+        extremes[4] = 255; // right Y full down
+        Assert(VirtualDualSenseProtocol.TryParseInput(extremes, extremes.Length, out snapshot),
+            "the full-deflection virtual report must be decoded");
+        var extremeVisual = VirtualDualSenseProtocol.ToVisualState(snapshot);
+        Assert(extremeVisual.ThumbLX == short.MinValue &&
+               extremeVisual.ThumbLY == short.MaxValue &&
+               extremeVisual.ThumbRX == 32512 &&
+               extremeVisual.ThumbRY == -32512,
+            "full stick deflection overflowed the signed visual axis (up must not jump down), got " +
+            extremeVisual.ThumbLX + "," + extremeVisual.ThumbLY + "," +
+            extremeVisual.ThumbRX + "," + extremeVisual.ThumbRY);
 
         report[0] = 0x02;
         Assert(!VirtualDualSenseProtocol.TryParseInput(report, report.Length, out snapshot),
@@ -1284,6 +1338,485 @@ internal static class TrayLearningTests
             "The shared bridge argument contract did not preserve minimal defaults.");
     }
 
+    private static void TestDualBridgeSettingsAndArguments()
+    {
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var settings = new TraySettings();
+        Assert(settings.DualBridgeEnabled, "Dual bridge mode must be on by default in the experimental build.");
+        Assert(settings.DualRumbleMirrorEnabled,
+            "Dual rumble mirroring must be on by default in the experimental dual bridge.");
+        Assert(settings.TouchpadStickMode == "off",
+            "Stick touchpad mode must default to off.");
+        Assert(serializer.Deserialize<TraySettings>("{}").TouchpadStickMode == "off",
+            "A legacy or empty settings file lost the touchpad-stick default.");
+        Assert(TraySettings.NormalizeTouchpadStickMode(null) == "off" &&
+               TraySettings.NormalizeTouchpadStickMode("SIDES") == "split" &&
+               TraySettings.NormalizeTouchpadStickMode("off") == "off" &&
+               TraySettings.NormalizeTouchpadStickMode("bogus") == "off",
+            "Touchpad-stick mode name normalization is wrong.");
+        Assert(settings.TouchpadStickButtons == "FN",
+            "FN must be the default modifier.");
+        Assert(serializer.Deserialize<TraySettings>("{}").TouchpadStickButtons ==
+               "FN",
+            "A legacy or empty settings file lost the default touchpad modifier buttons.");
+        Assert(TraySettings.NormalizeTouchpadStickButtons(null) == "FN" &&
+               TraySettings.NormalizeTouchpadStickButtons("lm") == "LM" &&
+               TraySettings.NormalizeTouchpadStickButtons("turbo; m1, LM, m1") == "M1,LM,TURBO" &&
+               TraySettings.NormalizeTouchpadStickButtons("FN,unknown") == "FN" &&
+               TraySettings.NormalizeTouchpadStickButtons("none") == "none" &&
+               TraySettings.NormalizeTouchpadStickButtons("bogus") == "FN",
+            "Touchpad modifier-button normalization is wrong.");
+        Assert(TraySettings.TouchpadStickModeOrdinal("right") == 3u &&
+               TraySettings.NormalizeTouchpadStickButtons("all") == "M1,M2,M3,M4,LM,RM,FN,TURBO",
+            "Right stick or all-button selection failed.");
+        Assert(TraySettings.TouchpadStickButtonSelected("LM,TURBO", "TURBO") &&
+               TraySettings.TouchpadStickButtonSelected("LM,TURBO", "lm") &&
+               !TraySettings.TouchpadStickButtonSelected("LM,TURBO", "RM") &&
+               !TraySettings.TouchpadStickButtonSelected("none", "LM"),
+            "Selected touchpad modifier lookup is wrong.");
+        Assert(serializer.Deserialize<TraySettings>("{}").DualRumbleMirrorEnabled,
+            "A legacy or empty settings file disabled the dual rumble mirroring default.");
+        Assert(!serializer.Deserialize<TraySettings>("{\"DualRumbleMirrorEnabled\":false}").DualRumbleMirrorEnabled,
+            "A saved preference to turn dual rumble mirroring off was ignored.");
+        Assert(serializer.Deserialize<TraySettings>("{\"AutoDetectGames\":true}").DualBridgeEnabled &&
+               serializer.Deserialize<TraySettings>("{}").DualBridgeEnabled,
+            "A legacy or empty settings file disabled the experimental dual bridge default.");
+        Assert(!serializer.Deserialize<TraySettings>("{\"DualBridgeEnabled\":false}").DualBridgeEnabled,
+            "A saved preference to turn dual bridge mode off was ignored.");
+        var disabledSettings = new TraySettings { DualBridgeEnabled = false };
+        Assert(serializer.Serialize(disabledSettings).Contains("\"DualBridgeEnabled\":false"),
+            "A disabled dual bridge mode is not part of the persisted settings.");
+        var restoredDisabled = serializer.Deserialize<TraySettings>(serializer.Serialize(disabledSettings));
+        restoredDisabled.ResetTransientState();
+        Assert(!restoredDisabled.DualBridgeEnabled && restoredDisabled.ForcedProfile == "none",
+            "Restarting the Tray re-enabled dual bridge mode against the saved preference.");
+        settings.DualBridgeEnabled = true;
+        Assert(serializer.Serialize(settings).Contains("\"DualBridgeEnabled\":true"),
+            "Dual bridge mode is not part of the persisted settings.");
+        var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(restored.DualBridgeEnabled, "Dual bridge mode did not survive serialization.");
+        settings.TouchpadStickButtons = "LM,TURBO";
+        var restoredButtons = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(restoredButtons.TouchpadStickButtons == "LM,TURBO",
+            "Selected touchpad modifier buttons did not survive serialization.");
+        var perModel = new TraySettings();
+        perModel.SetTouchpadStickMode("apex5", "off");
+        perModel.SetTouchpadStickButtons("apex5", "M2");
+        perModel.SetTouchpadStickMode("apex6", "split");
+        perModel.SetTouchpadStickButtons("apex6", "LM,TURBO");
+        Assert(perModel.GetTouchpadStickMode("apex5") == "off" &&
+               perModel.GetTouchpadStickButtons("apex5") == "M2" &&
+               perModel.GetTouchpadStickMode("apex6") == "split" &&
+               perModel.GetTouchpadStickButtons("apex6") == "LM,TURBO",
+            "APEX 5 and APEX 6 did not keep separate touchpad settings.");
+        var restoredPerModel = serializer.Deserialize<TraySettings>(serializer.Serialize(perModel));
+        Assert(restoredPerModel.GetTouchpadStickMode("apex5") == "off" &&
+               restoredPerModel.GetTouchpadStickButtons("apex5") == "M2" &&
+               restoredPerModel.GetTouchpadStickMode("apex6") == "split" &&
+               restoredPerModel.GetTouchpadStickButtons("apex6") == "LM,TURBO",
+            "Per-model touchpad settings did not survive serialization.");
+        var legacyOnly = serializer.Deserialize<TraySettings>(
+            "{\"TouchpadStickMode\":\"split\",\"TouchpadStickButtons\":\"LM,RM\"}");
+        legacyOnly.EnsureTouchpadStickByModelDefaults();
+        Assert(legacyOnly.GetTouchpadStickMode("apex5") == "split" &&
+               legacyOnly.GetTouchpadStickMode("apex6") == "split" &&
+               legacyOnly.GetTouchpadStickButtons("apex5") == "LM,RM" &&
+               legacyOnly.GetTouchpadStickButtons("apex6") == "LM,RM",
+            "Legacy global touchpad settings were not migrated to both supported models.");
+        restored.ResetTransientState();
+        Assert(restored.DualBridgeEnabled && restored.ForcedProfile == "none",
+            "Restarting the Tray lost the durable dual bridge preference or kept the transient manual mode.");
+
+        // bridge-dual keeps the normal bridge-triggers option set; the engine
+        // strips the options two children cannot share. Only the command token
+        // and the (omitted) positional device index change in the Tray.
+        var builder = typeof(EngineSessionManager).GetMethod("BuildArguments", BindingFlags.Static | BindingFlags.NonPublic);
+        var dualSettings = new TraySettings
+        {
+            ForcedProfile = "standard",
+            SpeakerAudioRoutingEnabled = true,
+            SpeakerAudioOutputDeviceId = "{0.0.0.00000000}.{aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee}",
+            SpeakerAudioGainPercent = 175,
+            MicrophoneAudioRoutingEnabled = true,
+            MicrophoneAudioDeviceId = "{0.0.1.00000000}.{11111111-2222-3333-4444-555555555555}",
+            TriggerStudioGameProcess = "AlphaGame.exe"
+        };
+        dualSettings.GetControllerCalibration("apex5").TriggerStrengthPercent = 35;
+        dualSettings.GetControllerCalibration("apex6").TriggerStrengthPercent = 180;
+        dualSettings.GetControllerCalibration("apex6").VibrationStrengthPercent = 150;
+        dualSettings.TouchpadStickMode = "split";
+        dualSettings.TouchpadStickButtons = "LM, RM";
+
+        dualSettings.DualBridgeEnabled = false;
+        var single = (string)builder.Invoke(null, new object[] { "standard", dualSettings, 2, "Alpha" });
+        dualSettings.DualBridgeEnabled = true;
+        var dual = (string)builder.Invoke(null, new object[] { "standard", dualSettings, 2, "Alpha" });
+        Assert(single.StartsWith("bridge-triggers ", StringComparison.Ordinal) &&
+               dual.StartsWith("bridge-dual ", StringComparison.Ordinal),
+            "Dual bridge mode did not select the bridge-dual command.");
+        Assert(dual == "bridge-dual" + single.Substring("bridge-triggers".Length),
+            "Dual bridge mode changed options other than the command token.");
+        Assert(dual.Contains("--controller-calibration apex4:") &&
+               dual.Contains("--controller-calibration apex5:") &&
+               dual.Contains("--controller-calibration apex6:"),
+            "Dual bridge mode dropped the per-model calibration arguments.");
+        Assert(dual.Contains("--audio-routing") && dual.Contains("--microphone-routing") &&
+               dual.Contains("--dock-profile-sync") && dual.Contains("--trigger-log") &&
+               dual.Contains("--trigger-profiles") && dual.Contains("--release-physical-controller") &&
+               dual.Contains("--defer-physical-controller-stop"),
+            "Dual bridge mode should pass the normal Tray option set; the supervisor strips what two children cannot share.");
+        Assert(single.Contains(" --touchpad-stick-mode split") &&
+               dual.Contains(" --touchpad-stick-mode split"),
+            "The Tray did not pass the configured touchpad-stick mode to the bridge.");
+        Assert(single.Contains(" --touchpad-stick-buttons LM,RM") &&
+               dual.Contains(" --touchpad-stick-buttons LM,RM"),
+            "The Tray did not pass the selected touchpad modifier buttons to the bridge.");
+        Assert(!dual.Contains("--no-rumble-mirror"),
+            "Dual rumble mirroring is on by default, so the default dual command must not disable it.");
+        dualSettings.DualRumbleMirrorEnabled = false;
+        var dualNoMirror = (string)builder.Invoke(null, new object[] { "standard", dualSettings, 2, "Alpha" });
+        Assert(dualNoMirror.Contains(" --no-rumble-mirror"),
+            "Turning dual rumble mirroring off did not pass --no-rumble-mirror.");
+        dualSettings.DualBridgeEnabled = false;
+        var singleMirrorOff = (string)builder.Invoke(null, new object[] { "standard", dualSettings, 2, "Alpha" });
+        Assert(!singleMirrorOff.Contains("--no-rumble-mirror"),
+            "A single-bridge command unexpectedly contains the dual-only mirror flag.");
+        dualSettings.DualBridgeEnabled = true;
+        dualSettings.DualRumbleMirrorEnabled = true;
+        dualSettings.TouchpadStickMode = "off";
+        var touchpadOff = (string)builder.Invoke(null, new object[] { "standard", dualSettings, 2, "Alpha" });
+        Assert(touchpadOff.Contains(" --touchpad-stick-mode off"),
+            "Turning the stick touchpad off did not reach the bridge arguments.");
+        dualSettings.TouchpadStickMode = "center";
+        dualSettings.TouchpadStickButtons = "M2";
+        var touchpadM2 = (string)builder.Invoke(null, new object[] { "standard", dualSettings, 2, "Alpha" });
+        Assert(touchpadM2.Contains(" --touchpad-stick-buttons M2"),
+            "Changing the touchpad modifier button did not reach the bridge arguments.");
+        Assert(EngineSessionManager.SelectBridgeCommand("bridge-triggers --rumble", false) == "bridge-triggers --rumble" &&
+               EngineSessionManager.SelectBridgeCommand("bridge-triggers --rumble", true) == "bridge-dual --rumble" &&
+               EngineSessionManager.SelectBridgeCommand("bridge-triggers", true) == "bridge-dual" &&
+               EngineSessionManager.SelectBridgeCommand("other --rumble", true) == "other --rumble" &&
+               EngineSessionManager.SelectBridgeCommand(null, true) == null,
+            "The bridge command token replacement is wrong.");
+
+        string pathA = @"\\?\hid#vid_37d7&pid_2403&mi_02&col03#8&aaaa&0&0002#{4d1e55b2}";
+        string pathB = @"\\?\hid#vid_37d7&pid_2401&mi_02&col03#8&bbbb&0&0002#{4d1e55b2}";
+        string listing;
+        string listingState = ControllerDetectionService.ParseCandidate(
+            "Found 2 candidate(s):\r\n\r\n" +
+            FabricatedCandidate(0, "Flydigi APEX 6 Pro", "0x37D7:0x2403", 64, pathA) +
+            FabricatedCandidate(1, "Flydigi APEX 5", "0x37D7:0x2401", 33, pathB), out listing);
+        Assert(listingState == ControllerDetectionService.Ambiguous, "The two-controller listing was not parsed.");
+        var keys = ControllerDetectionService.SplitCandidates(listing).Select(ControllerDetectionService.KeyOf).ToArray();
+        Func<string, string, ControllerDetectionService.CandidateReader> reader = (candidate, status) =>
+            delegate(out string fingerprint) { fingerprint = candidate; return status; };
+        var indexSettings = new TraySettings
+        {
+            SelectedControllerKey = keys.Length > 1 ? keys[1] : null,
+            DualBridgeEnabled = false
+        };
+        var ambiguousReader = reader(listing, ControllerDetectionService.Ambiguous);
+        Assert(EngineSessionManager.DevicePathArgumentForSession(indexSettings, ambiguousReader) ==
+            " --device-path \"" + keys[1] + "\"",
+            "Single-bridge selection lost its physical HID path.");
+        indexSettings.DualBridgeEnabled = true;
+        Assert(EngineSessionManager.DevicePathArgumentForSession(indexSettings, ambiguousReader) == "",
+            "Dual bridge mode appended a positional controller index.");
+        Assert(EngineSessionManager.DevicePathArgumentForSession(null, ambiguousReader) == "",
+            "A session without settings appended a controller index.");
+
+        var timeoutSettings = new TraySettings { DualBridgeEnabled = false };
+        Assert(EngineSessionManager.StartupTimeoutSeconds(timeoutSettings) == 30 &&
+               EngineSessionManager.StartupTimeoutSeconds(null) == 30,
+            "The automatic single-bridge startup timeout changed.");
+        timeoutSettings.InitializationTimeoutSeconds = 60;
+        Assert(EngineSessionManager.StartupTimeoutSeconds(timeoutSettings) == 60,
+            "The configured single-bridge startup timeout changed.");
+        timeoutSettings.ForcedProfile = "standard";
+        Assert(EngineSessionManager.StartupTimeoutSeconds(timeoutSettings) == 105,
+            "The manual single-bridge reconnect allowance changed.");
+        timeoutSettings.DualBridgeEnabled = true;
+        Assert(EngineSessionManager.StartupTimeoutSeconds(timeoutSettings) == 135,
+            "A manual dual bridge did not add the 30 s dual startup allowance.");
+        timeoutSettings.ForcedProfile = "none";
+        Assert(EngineSessionManager.StartupTimeoutSeconds(timeoutSettings) == 90,
+            "An automatic dual bridge did not add the 30 s dual startup allowance.");
+        Assert(EngineSessionManager.StartupTimeoutSeconds(new TraySettings()) == 60,
+            "The experimental dual-by-default settings did not get the dual startup allowance.");
+    }
+
+    private static void TestDualBridgeWaitingAndErrorLocalization()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var window = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml.cs"), Encoding.UTF8);
+        var xaml = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml"), Encoding.UTF8);
+        var localizer = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Common", "SessionErrorMessage.cs"), Encoding.UTF8);
+        var manager = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Services", "EngineSessionManager.cs"), Encoding.UTF8);
+        var app = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "App.xaml.cs"), Encoding.UTF8);
+        var ru = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Resources", "Languages", "ru.json"), Encoding.UTF8);
+        Assert(window.Contains("manualWaitingForControllers") &&
+               window.Contains("Loc_SessionWaitingSecondController") &&
+               window.Contains("ConnectedControllerCount >= 2") &&
+               window.Contains("StartForcedManualSessionAsync") &&
+               window.Contains("TryStartForcedManualSessionWhenReadyAsync") &&
+               window.Contains("dualBridgeImplicitManual = !manualWasForced") &&
+               window.Contains("if (manualForced && implicitManual)") &&
+               window.Contains("else if (manualForced)") &&
+               window.Contains("SessionErrorMessage.Localize(reason)") &&
+               window.Contains("SessionErrorMessage.Localize(error)"),
+            "Dual bridge waiting, automatic start or explicit manual retention is not wired.");
+        Assert(xaml.Contains("ToolTip=\"{DynamicResource Loc_DockProfileSyncHint}\"") &&
+               xaml.Contains("ToolTip=\"{DynamicResource Loc_SpeakerAudioRoutingHint}\"") &&
+               xaml.Contains("ToolTip=\"{DynamicResource Loc_MicrophoneRoutingHint}\"") &&
+               !xaml.Contains("Text=\"{DynamicResource Loc_DockProfileSyncHint}\"") &&
+               !xaml.Contains("Text=\"{DynamicResource Loc_SpeakerAudioRoutingHint}\"") &&
+               !xaml.Contains("Text=\"{DynamicResource Loc_MicrophoneRoutingHint}\""),
+            "Dock profile / audio gain / recording device descriptions must be hover-only tooltips.");
+        Assert(localizer.Contains("Loc_ErrNoApexHid") &&
+               localizer.Contains("Loc_ErrNoApexDualBridge") &&
+               localizer.Contains("Loc_ErrSeveralApexControllers") &&
+               manager.Contains("Loc_ErrEngineUnexpectedExit") &&
+               manager.Contains("Loc_ErrExternalSessionActive") &&
+               manager.Contains("Loc_ErrEngineMissing") &&
+               manager.Contains("Loc_ErrStopNotConfirmed") &&
+               !manager.Contains("Le moteur s'est arrêté") &&
+               app.Contains("SessionErrorMessage.Localize(err)") &&
+               ru.Contains("Ожидание 2 контроллера") &&
+               ru.Contains("Не найден контроллер APEX 4/5/6 для двух мостов") &&
+               ru.Contains("Не удалось определить APEX"),
+            "Raw engine errors and red dashboard labels are not fully localized.");
+    }
+
+    private static void TestDualBridgeLocalization()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var directory = Path.Combine(root, "ApexSenseBridgeTray", "Resources", "Languages");
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        var english = serializer.Deserialize<Dictionary<string, object>>(
+            File.ReadAllText(Path.Combine(directory, "en.json"), Encoding.UTF8));
+        var keys = new[] { "Loc_SectionExperimental", "Loc_DualBridge", "Loc_DualBridgeTooltip", "Loc_DualBridgeHint" };
+        Assert((string)english["Loc_DualBridge"] == "Dual bridge",
+            "The English dual-bridge title changed.");
+        Assert((string)english["Loc_SectionExperimental"] == "BETA" &&
+               (string)english["Loc_BtnTriggerStudioOpen"] == "Trigger Effect Editor" &&
+               (string)english["Loc_TriggerStudioTitle"] == "Trigger editor",
+            "The English settings section or Trigger Effect Editor title changed.");
+        Assert(((string)english["Loc_DualBridgeHint"]).Contains("two") &&
+               ((string)english["Loc_DualBridgeHint"]).Contains("APEX 5") &&
+               ((string)english["Loc_DualBridgeHint"]).Contains("APEX 6 Pro") &&
+               ((string)english["Loc_DualBridgeHint"]).Contains("Audio routing") &&
+               ((string)english["Loc_DualBridgeHint"]).Contains("dock") &&
+               ((string)english["Loc_DualBridgeHint"]).Contains("profile") &&
+               ((string)english["Loc_DualBridgeHint"]).Contains("On by default in this beta build"),
+            "The English dual-bridge hint no longer explains the requirement, default and limitations.");
+        foreach (var language in new[] { "en", "es", "fr", "ja", "ko", "pt", "ru", "vi", "zh" })
+        {
+            var entries = serializer.Deserialize<Dictionary<string, object>>(
+                File.ReadAllText(Path.Combine(directory, language + ".json"), Encoding.UTF8));
+            Assert(entries.Count == english.Count,
+                language + " does not have the same localization key count as English.");
+            foreach (var key in english.Keys)
+                Assert(entries.ContainsKey(key), language + " is missing " + key + ".");
+            foreach (var key in keys)
+            {
+                object value;
+                Assert(entries.TryGetValue(key, out value) && !string.IsNullOrWhiteSpace(value as string),
+                    language + " has no " + key + ".");
+                Assert(!((string)value).Contains("\n") && !((string)value).Contains("\r"),
+                    language + " has a multi-line " + key + ".");
+                if (language != "en" && key != "Loc_SectionExperimental")
+                    Assert((string)value != (string)english[key],
+                        language + " reuses the English " + key + ".");
+            }
+        }
+        var russian = serializer.Deserialize<Dictionary<string, object>>(
+            File.ReadAllText(Path.Combine(directory, "ru.json"), Encoding.UTF8));
+        Assert((string)russian["Loc_DualBridge"] == "Два моста",
+            "The Russian dual-bridge title changed.");
+        Assert((string)russian["Loc_SectionExperimental"] == "Два геймпада · Бета" &&
+               (string)russian["Loc_BtnTriggerStudioOpen"] == "Редактор эффектов триггера" &&
+               (string)russian["Loc_TriggerStudioTitle"] == "Редактор триггеров" &&
+               (string)russian["Loc_NavTriggerStudioTitle"] == "Редактор эффектов триггера APEX 6 Pro",
+            "The Russian BETA section or Trigger Effect Editor title changed.");
+        Assert(((string)russian["Loc_DualBridgeHint"]).Contains("APEX 5") &&
+               ((string)russian["Loc_DualBridgeHint"]).Contains("APEX 6 Pro") &&
+               ((string)russian["Loc_DualBridgeHint"]).Contains("док-станции") &&
+               ((string)russian["Loc_DualBridgeTooltip"]).Contains("по умолчанию") &&
+               ((string)russian["Loc_DualBridgeHint"]).Contains("отдельный DualSense"),
+             "The Russian dual-bridge hint dropped the controller example, default or dock limitation.");
+        Assert((string)english["Loc_DockPresetOnion"] == "Onion Skin",
+            "The English onion-skin toggle must be named Onion Skin.");
+        Assert((string)russian["Loc_DockPresetOnion"] == "Показывать предыдущий кадр",
+            "The Russian onion-skin toggle must be named Показывать предыдущий кадр.");
+        foreach (var language in new[] { "en", "es", "fr", "ja", "ko", "pt", "ru", "vi", "zh" })
+        {
+            var entries = serializer.Deserialize<Dictionary<string, object>>(
+                File.ReadAllText(Path.Combine(directory, language + ".json"), Encoding.UTF8));
+            Assert(!entries.ContainsKey("Loc_DockPresetFireEffect") &&
+                   !entries.ContainsKey("Loc_DockPresetFireConfirm") &&
+                   !entries.ContainsKey("Loc_DockPresetFireDone"),
+                language + " still contains removed campfire localization.");
+            if (language != "en")
+                Assert(!string.IsNullOrWhiteSpace(entries["Loc_DockPresetOnion"] as string) &&
+                       (string)entries["Loc_DockPresetOnion"] != (string)english["Loc_DockPresetOnion"],
+                    language + " has no localized Onion Skin label.");
+        }
+
+        var window = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml"), Encoding.UTF8);
+        Assert(window.Contains("x:Name=\"TileDualBridge\"") &&
+               window.Contains("x:Name=\"TileSettingDualBridge\"") &&
+               window.Contains("{DynamicResource Loc_DualBridgeHint}") &&
+               window.Contains("{DynamicResource Loc_DualBridge}") &&
+               window.Contains("{DynamicResource Loc_SectionExperimental}"),
+            "The Tray does not expose the dual-bridge settings row and home tile.");
+        var code = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml.cs"), Encoding.UTF8);
+        Assert(code.Contains("if (TileDualBridge != null) items.Add(TileDualBridge);") &&
+               System.Text.RegularExpressions.Regex.IsMatch(code, @"TileSettingLanguage,\s*TileSettingDualBridge") &&
+               code.Contains("OnToggleDualBridgeClick") &&
+               code.Contains("OnSettingDualBridgeToggled"),
+            "The dual-bridge tiles are not wired into navigation or handlers.");
+    }
+
+    private static void TestBugReportTargetsProject()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var code = File.ReadAllText(
+            Path.Combine(root, "ApexSenseBridgeTray", "BugReportWindow.xaml.cs"), Encoding.UTF8);
+        Assert(code.Contains("https://github.com/ReynArts/ApexSenseBridge/issues/new") &&
+               code.Contains("GitHubNewIssueUrl +") &&
+               code.Contains("BuildIssueTitle") && code.Contains("BuildIssueBody"),
+            "Bug reports must open a draft issue in the project's GitHub repository.");
+        var xaml = File.ReadAllText(
+            Path.Combine(root, "ApexSenseBridgeTray", "BugReportWindow.xaml"), Encoding.UTF8);
+        Assert(xaml.Contains("x:Name=\"BtnSendAnonymous\"") &&
+               xaml.Contains("Visibility=\"Collapsed\""),
+            "The upstream anonymous relay button must stay hidden from users.");
+    }
+
+    private static void TestUpdateRateLimitFallback()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var code = File.ReadAllText(
+            Path.Combine(root, "ApexSenseBridgeTray", "Services", "UpdateCheckerService.cs"), Encoding.UTF8);
+        Assert(code.Contains("https://api.github.com/repos/ReynArts/ApexSenseBridge/releases/latest") &&
+               code.Contains("releases/expanded_assets/") &&
+               code.Contains("TryFetchLatestFromApiAsync") &&
+               code.Contains("TryFetchLatestFromGitHubWebAsync") &&
+               code.Contains("ExtractTagFromReleaseUri") &&
+               code.Contains("ApplyAssetsFromReleasePageAsync") &&
+               code.Contains("if (!checkSucceeded)"),
+            "Update checks must fall back from the rate-limited GitHub API to the public release pages.");
+    }
+
+    private static void TestStartupAndAutoUpdateWiring()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var settings = new TraySettings();
+        Assert(settings.CheckUpdatesOnStartup && !settings.LaunchAtStartup,
+            "Startup update check must default on and autostart must default off.");
+        var xaml = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml"), Encoding.UTF8);
+        var window = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml.cs"), Encoding.UTF8);
+        var app = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "App.xaml.cs"), Encoding.UTF8);
+        Assert(xaml.Contains("x:Name=\"TileSettingStartupCheck\"") &&
+               xaml.Contains("x:Name=\"TileSettingAutostart\"") &&
+               window.Contains("OnSettingStartupCheckToggled") &&
+               window.Contains("OnSettingAutostartToggled") &&
+               window.Contains("StartupRegistrationService.TrySetEnabled") &&
+               app.Contains("StartupRegistrationService.Reconcile(settings.LaunchAtStartup)") &&
+               app.Contains("if (settings.CheckUpdatesOnStartup)") &&
+               app.Contains("PromptForUpdateAsync(startupUpdate)"),
+            "Startup update check / autostart settings are not wired into the Tray.");
+        var checker = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Services", "UpdateCheckerService.cs"), Encoding.UTF8);
+        var portable = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Services", "PortableUpdateService.cs"), Encoding.UTF8);
+        var helper = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "PortableUpdateWindow.xaml.cs"), Encoding.UTF8);
+        Assert(checker.Contains("TryApplyPortableUpdateAsync") &&
+               checker.Contains("PortableZipUrl") && checker.Contains("ChecksumUrl") &&
+               portable.Contains("SHA256SUMS.txt") && portable.Contains("ComputeSha256") &&
+               portable.Contains("ApexSenseBridge-Portable.zip") && portable.Contains("ApplyPayload") &&
+               portable.Contains("Loc_PortableUpdateDownloading") &&
+               helper.Contains("PortableUpdateService.ExecuteAsync") &&
+               portable.Contains("HelperArgument"),
+            "The automatic portable update flow is incomplete.");
+        var appSource = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "App.xaml.cs"), Encoding.UTF8);
+        Assert(appSource.Contains("PortableUpdateService.HelperArgument") &&
+               appSource.Contains("PortableUpdateHelper.Run(e.Args[1])"),
+            "The Tray does not enter the update helper mode.");
+    }
+
+    private static void TestStartBridgeAtStartupAndStatusPolish()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var settings = new TraySettings();
+        Assert(!settings.StartBridgeAtStartup, "Start bridge at startup must default off.");
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        Assert(serializer.Deserialize<TraySettings>("{\"StartBridgeAtStartup\":true}").StartBridgeAtStartup,
+            "The durable Start bridge setting was not deserialized.");
+
+        var xaml = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml"), Encoding.UTF8);
+        var window = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml.cs"), Encoding.UTF8);
+        var app = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "App.xaml.cs"), Encoding.UTF8);
+        var detection = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Services", "ControllerDetectionService.cs"), Encoding.UTF8);
+        Assert(xaml.Contains("x:Name=\"TileSettingStartBridge\"") &&
+               xaml.Contains("x:Name=\"BadgeSettingStartBridge\"") &&
+               xaml.Contains("Loc_StartBridgeAtStartupHint") &&
+               window.Contains("OnSettingStartBridgeToggled") &&
+               window.Contains("StartBridgeAtStartup = !settings.StartBridgeAtStartup") &&
+               window.Contains("UpdateSettingToggle(BadgeSettingStartBridge, DotSettingStartBridge, settings.StartBridgeAtStartup)") &&
+               app.Contains("bool startBridgeOnLaunch = startupOptions.ForceAlwaysOn || settings.StartBridgeAtStartup") &&
+               app.Contains("StartForcedAlwaysOnSession(startupOptions.ForceAlwaysOn)") &&
+               app.Contains("ControllerDetectionService.ReadConnectedControllerCount()") &&
+               app.Contains("int needed = settings.DualBridgeEnabled ? 2 : 1") &&
+               detection.Contains("internal static int ReadConnectedControllerCount()"),
+            "The Start bridge at Windows startup setting is not fully wired.");
+
+        Assert(window.Contains("if (external.Phase == SessionPhase.Failed) reason = external.Message;") &&
+               window.Contains("!unknownExternal && sessionManager != null && phase == \"Failed\"") &&
+               window.Contains("bool activeStyle = anyActive && phase == \"Ready\"") &&
+               !window.Contains("external.Phase == SessionPhase.Ready ? null : external.Message"),
+            "Start/stop progress reasons can still be shown as red dashboard errors.");
+        Assert(window.Contains("IsManualBridgeSessionActive()") &&
+               window.Contains("if (started && !IsForcedManualStandard)") &&
+               window.Contains("sessionManager.IsBusy || manualForcedStartPending") &&
+               window.Contains("if (manualForced && !IsForcedManualStandard)"),
+            "Disabling forced activation during startup or a stale manual session is not handled.");
+        var localizer = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Common", "SessionErrorMessage.cs"), Encoding.UTF8);
+        Assert(localizer.Contains("Bridge initialization started.") &&
+               localizer.Contains("Bridge cleanup in progress.") &&
+               localizer.Contains("Manual bridge disabled") &&
+               localizer.Contains("Loc_ManualBridgeDisabled") &&
+               localizer.Contains("Loc_ErrBridgeStartupInterrupted"),
+            "Engine start/stop progress messages are not localized.");
+        var dialogXaml = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "UpdateDialogWindow.xaml"), Encoding.UTF8);
+        Assert(dialogXaml.Contains("Source=\"Resources/logo.png\"") &&
+               !dialogXaml.Contains("M 19,7 A 8,8 0 0 0 5.6,10.4"),
+            "The update dialog header was not switched to the application logo.");
+    }
+
+    private static void TestReattachRecoveryLocalizationAndOwnerGuard()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var engine = File.ReadAllText(Path.Combine(root, "src", "platform", "windows",
+            "WindowsPhysicalControllerIsolation.cpp"), Encoding.UTF8);
+        Assert(engine.Contains("Never tear down isolation that is still owned") &&
+               engine.Contains("if (exists && mode == detail::ApexRecoveryMode::StaleSession &&") &&
+               engine.Contains("processIsRunning(snapshot.ownerProcessId)") &&
+               engine.Contains("Another ApexSenseBridge process owns the active controller isolation."),
+            "Stale-session recovery must not take ownership away from a live bridge process.");
+
+        var localizer = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Common", "SessionErrorMessage.cs"), Encoding.UTF8);
+        var ru = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Resources", "Languages", "ru.json"), Encoding.UTF8);
+        Assert(localizer.Contains("Loc_ErrPhysicalApexDidNotReturn") &&
+               localizer.Contains("Loc_ErrIsolationRefreshFailed") &&
+               localizer.Contains("Loc_ErrRecoveryMarkerMismatch") &&
+               localizer.Contains("Loc_ErrIsolationOwnedByAnother") &&
+               localizer.Contains("Loc_ErrControllerNotVisibleYet") &&
+               localizer.Contains("Loc_ErrHidHideInactiveDuringReconnect") &&
+               ru.Contains("Геймпад APEX не вернулся после переподключения") &&
+               ru.Contains("маркер восстановления контроллера больше не принадлежит этому сеансу") &&
+               ru.Contains("Активной изоляцией контроллера владеет другой процесс ApexSenseBridge"),
+            "Controller reattach / isolation recovery errors are not localized.");
+    }
+
     private static void TestGameExecutableSettings()
     {
         var settings = new TraySettings();
@@ -1330,6 +1863,518 @@ internal static class TrayLearningTests
         settings.ZoneEmulation = false;
         var disabledEmulation = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
         Assert(!disabledEmulation.ZoneEmulation, "Disabled trigger emulation did not survive serialization.");
+    }
+
+    private static void TestCustomGamesSettings()
+    {
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var settings = new TraySettings();
+        Assert(settings.CustomGames != null && settings.CustomGames.Count == 0 &&
+               settings.GetCustomGames().Count == 0,
+            "New settings did not start with an empty custom-game list.");
+
+        var empty = new CustomGame();
+        Assert(empty.Title == string.Empty && empty.Normalized == string.Empty &&
+               empty.Executable == string.Empty && empty.CreatedUtc == string.Empty,
+            "A new CustomGame did not initialize its strings to empty values.");
+        var emptySupported = empty.ToSupportedGame();
+        Assert(emptySupported.IsCustom && emptySupported.CustomExecutable == string.Empty &&
+               emptySupported.Title == string.Empty && emptySupported.Normalized == string.Empty &&
+               emptySupported.Profile == "standard" && emptySupported.IconUrl == string.Empty &&
+               emptySupported.Executables != null && emptySupported.Executables.Length == 0 &&
+               !emptySupported.AdaptiveTriggers && !emptySupported.HapticFeedback &&
+               !emptySupported.AdaptiveTriggersManualFix && !emptySupported.HapticFeedbackManualFix &&
+               emptySupported.SteamAppId == 0 && !emptySupported.SteamAppIdVerified &&
+               !emptySupported.AddedAt.HasValue,
+            "CustomGame.ToSupportedGame() did not produce an empty standard custom game.");
+
+        const string firstPath = @"D:\Games\Custom\My Game.EXE";
+        var first = new CustomGame
+        {
+            Title = "  My Game  ",
+            Normalized = CloudGameListService.Normalize("My Game"),
+            Executable = firstPath,
+            CreatedUtc = "2026-12-23T12:00:00.0000000Z"
+        };
+        Assert(settings.AddCustomGame(first), "A valid custom game was rejected.");
+        Assert(settings.CustomGames.Count == 1 && settings.CustomGames[0].Title == "My Game" &&
+               settings.CustomGames[0].Normalized == "mygame" &&
+               settings.CustomGames[0].Executable == firstPath &&
+               settings.CustomGames[0].CreatedUtc == "2026-12-23T12:00:00.0000000Z",
+            "The custom game was not stored in normalized form.");
+        Assert(!ReferenceEquals(settings.CustomGames[0], first),
+            "The custom game was stored by reference instead of cloned.");
+
+        var supported = settings.CustomGames[0].ToSupportedGame();
+        Assert(supported.IsCustom && supported.CustomExecutable == firstPath &&
+               supported.Title == "My Game" && supported.Normalized == "mygame" &&
+               supported.Profile == "standard" && supported.Executables.Length == 0 &&
+               supported.IconUrl == string.Empty && !supported.AdaptiveTriggers && !supported.HapticFeedback,
+            "The stored custom game did not project to a custom SupportedGame.");
+
+        var listed = settings.GetCustomGames();
+        listed[0].Title = "Mutated";
+        Assert(settings.CustomGames[0].Title == "My Game", "GetCustomGames() did not return clones.");
+
+        Assert(!settings.AddCustomGame(null), "A null custom game was accepted.");
+        Assert(!settings.AddCustomGame(new CustomGame { Title = "Invalid", Normalized = "invalid", Executable = "" }),
+            "A custom game without an executable was accepted.");
+        Assert(!settings.AddCustomGame(new CustomGame { Title = "Invalid", Normalized = "invalid", Executable = "relative.exe" }),
+            "A custom game with a relative executable path was accepted.");
+        Assert(!settings.AddCustomGame(new CustomGame { Title = "Invalid", Normalized = "invalid", Executable = @"D:\Games\Invalid\note.txt" }),
+            "A custom game with a non-.exe executable was accepted.");
+        Assert(!settings.AddCustomGame(new CustomGame { Title = "No Normalized", Normalized = "", Executable = @"D:\Games\No\No.exe" }),
+            "A custom game without a normalized identity was accepted.");
+        Assert(!settings.AddCustomGame(new CustomGame { Title = " ", Normalized = "x", Executable = @"D:\Games\X\X.exe" }),
+            "A custom game without a title was accepted.");
+        Assert(!settings.AddCustomGame(new CustomGame
+            {
+                Title = "my  game!",
+                Normalized = "mygame",
+                Executable = @"D:\Other\Another.exe"
+            }), "A duplicate normalized identity was accepted (case-insensitively).");
+        Assert(!settings.AddCustomGame(new CustomGame
+            {
+                Title = "Other Game",
+                Normalized = "othergame",
+                Executable = @"d:\games\custom\MY GAME.exe"
+            }), "A duplicate executable path was accepted (case-insensitively).");
+        Assert(settings.CustomGames.Count == 1, "Rejected custom games changed the list.");
+
+        var second = new CustomGame
+        {
+            Title = "Zeta Custom",
+            Normalized = CloudGameListService.Normalize("Zeta Custom"),
+            Executable = @"D:\Games\Zeta\Zeta.exe"
+        };
+        Assert(settings.AddCustomGame(second), "A second distinct custom game was rejected.");
+        Assert(settings.GetCustomGames().Select(game => game.Title).SequenceEqual(new[] { "My Game", "Zeta Custom" }),
+            "GetCustomGames() was not sorted by title (ordinal ignore case).");
+
+        CustomGame lookedUp;
+        Assert(settings.TryGetCustomGameForExecutable(@"d:\games\custom\my game.exe", out lookedUp) &&
+               lookedUp != null && lookedUp.Title == "My Game" && lookedUp.Normalized == "mygame",
+            "TryGetCustomGameForExecutable did not match a differently cased path.");
+        Assert(settings.TryGetCustomGameForExecutable(@"D:\Games\Custom\..\Custom\My Game.exe", out lookedUp) &&
+               lookedUp != null && lookedUp.Normalized == "mygame",
+            "TryGetCustomGameForExecutable did not normalize a relative path segment.");
+        lookedUp.Title = "Mutated";
+        Assert(settings.CustomGames[0].Title == "My Game",
+            "TryGetCustomGameForExecutable did not return a clone.");
+        Assert(!settings.TryGetCustomGameForExecutable(@"D:\Games\Custom\My Game2.exe", out lookedUp) && lookedUp == null,
+            "TryGetCustomGameForExecutable matched by prefix or basename.");
+        Assert(!settings.TryGetCustomGameForExecutable("My Game.exe", out lookedUp) && lookedUp == null,
+            "TryGetCustomGameForExecutable accepted a non-absolute path.");
+        Assert(!settings.TryGetCustomGameForExecutable(null, out lookedUp) && lookedUp == null,
+            "TryGetCustomGameForExecutable accepted a null path.");
+
+        var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(restored != null && restored.CustomGames != null && restored.CustomGames.Count == 2,
+            "Custom games did not survive the Save()/Load() serialization round-trip.");
+        CustomGame roundTripped;
+        Assert(restored.TryGetCustomGameForExecutable(@"D:\Games\Custom\My Game.exe", out roundTripped) &&
+               roundTripped.Title == "My Game" && roundTripped.Normalized == "mygame" &&
+               roundTripped.Executable == firstPath &&
+               roundTripped.CreatedUtc == "2026-12-23T12:00:00.0000000Z",
+            "A round-tripped custom game lost fields or executable matching.");
+        Assert(restored.GetCustomGames().Select(game => game.Title)
+                   .SequenceEqual(new[] { "My Game", "Zeta Custom" }),
+            "Round-tripped custom games lost their sorted order.");
+
+        // Load() migration: null list, malformed entries and non-canonical values.
+        var legacy = serializer.Deserialize<TraySettings>("{\"AutoDetectGames\":true,\"CustomGames\":null}");
+        Assert(legacy.CustomGames == null, "The migration fixture did not deserialize a null custom-game list.");
+        legacy.CustomGames = TraySettings.NormalizeCustomGames(legacy.CustomGames);
+        Assert(legacy.CustomGames != null && legacy.CustomGames.Count == 0,
+            "The Load() custom-game migration did not replace a null list with an empty list.");
+        var messy = TraySettings.NormalizeCustomGames(new List<CustomGame>
+        {
+            null,
+            new CustomGame(),
+            new CustomGame
+            {
+                Title = "  Messy Game ",
+                Normalized = "not-the-canonical-id",
+                Executable = @"d:\games\messy\messy.exe"
+            },
+            new CustomGame { Title = "Messy Game", Normalized = "messy", Executable = @"D:\Games\Messy\Messy.exe" },
+            new CustomGame { Title = "Messy Game", Normalized = "messygame", Executable = @"D:\Games\Messy\Other.exe" },
+            new CustomGame { Title = "Bad Exe", Normalized = "badexe", Executable = "Bad.exe" }
+        });
+        Assert(messy.Count == 1 && messy[0].Title == "Messy Game" &&
+               messy[0].Normalized == "messygame" &&
+               messy[0].Executable == @"d:\games\messy\messy.exe" &&
+               messy[0].CreatedUtc == string.Empty,
+            "The Load() custom-game migration did not canonicalize, deduplicate and drop invalid entries.");
+        var root = Path.GetFullPath(Path.Combine(
+            AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var traySettingsSource = File.ReadAllText(Path.Combine(
+            root, "ApexSenseBridgeTray", "Models", "TraySettings.cs"), Encoding.UTF8);
+        Assert(traySettingsSource.Contains("if (settings.CustomGames == null) settings.CustomGames = new List<CustomGame>();") &&
+               traySettingsSource.Contains("settings.CustomGames = NormalizeCustomGames(settings.CustomGames);"),
+            "TraySettings.Load() does not null-guard and migrate the persisted custom games.");
+
+        // RemoveCustomGame cleans the custom entry and all per-game settings keyed
+        // by either its normalized identity or its display title.
+        var cleanup = new TraySettings();
+        Assert(cleanup.AddCustomGame(new CustomGame { Title = "Keep Me", Normalized = "keepme", Executable = @"D:\Games\Keep\Keep.exe" }) &&
+               cleanup.AddCustomGame(new CustomGame { Title = "Remove Me", Normalized = "removeme", Executable = @"D:\Games\Remove\Remove.exe" }),
+            "The custom-game cleanup fixture could not be added.");
+        cleanup.SetGameTuning("removeme", "Remove Me", new GameTuning { TriggerStrengthPercent = 33 });
+        cleanup.SetGameTuning("keepme", "Keep Me", new GameTuning { TriggerStrengthPercent = 77 });
+        cleanup.SetGameTuning("certified", "Certified Game", new GameTuning { TriggerStrengthPercent = 88 });
+        cleanup.SetApexProfileSlot("removeme", 2);
+        cleanup.SetApexProfileSlot("Remove Me", 3);
+        cleanup.SetApexProfileSlot("keepme", 4);
+        cleanup.SetApexProfileSlot("certified", 1);
+        cleanup.SetGameExcludedAliases("removeme", "Remove Me", true);
+        cleanup.SetGameExcluded("keepme", true);
+        cleanup.SetGameExcluded("certified", true);
+        cleanup.SetManualFixAllowed("removeme", true);
+        cleanup.SetManualFixAllowed("Remove Me", true);
+        cleanup.SetManualFixAllowed("keepme", true);
+        cleanup.SetManualFixAllowed("certified", true);
+        cleanup.SetGameExecutable("removeme", @"D:\Games\Remove\Remove.exe");
+        cleanup.SetGameExecutable("Remove Me", @"D:\Games\Remove\RemoveAlt.exe");
+        cleanup.SetGameExecutable("keepme", @"D:\Games\Keep\Keep.exe");
+        cleanup.SetGameExecutable("certified", @"D:\Games\Certified\Certified.exe");
+
+        Assert(cleanup.GameTunings.ContainsKey("removeme") &&
+               cleanup.GameTunings.ContainsKey("Remove Me") &&
+               cleanup.ApexProfileSlots.ContainsKey("Remove Me") &&
+               cleanup.GameExecutables.ContainsKey("Remove Me"),
+            "The cleanup fixture did not store title-keyed aliases.");
+
+        Assert(!cleanup.RemoveCustomGame("certified"),
+            "RemoveCustomGame reported removing a certified game.");
+        Assert(cleanup.GameTunings.ContainsKey("certified") &&
+               cleanup.ApexProfileSlots.ContainsKey("certified") &&
+               cleanup.IsGameExcluded("certified") &&
+               cleanup.IsManualFixAllowed("certified") &&
+               cleanup.GetGameExecutable("certified") == @"D:\Games\Certified\Certified.exe",
+            "Trying to remove a non-custom game disturbed its per-game settings.");
+
+        Assert(cleanup.RemoveCustomGame("REMOVEME"),
+            "RemoveCustomGame did not accept a case-insensitive normalized identity.");
+        Assert(cleanup.CustomGames.Count == 1 && cleanup.CustomGames[0].Normalized == "keepme",
+            "RemoveCustomGame removed the wrong custom game.");
+        Assert(!cleanup.RemoveCustomGame("removeme"),
+            "Removing an already removed custom game returned true.");
+        Assert(cleanup.GameTunings.Keys.All(key =>
+                   !key.Equals("removeme", StringComparison.OrdinalIgnoreCase) &&
+                   !key.Equals("Remove Me", StringComparison.OrdinalIgnoreCase)) &&
+               cleanup.GameTunings.ContainsKey("keepme") &&
+               cleanup.GameTunings.ContainsKey("certified"),
+            "RemoveCustomGame did not clean GameTunings for the custom game's normalized identity and title.");
+        Assert(cleanup.ApexProfileSlots.Keys.All(key =>
+                   !key.Equals("removeme", StringComparison.OrdinalIgnoreCase) &&
+                   !key.Equals("Remove Me", StringComparison.OrdinalIgnoreCase)) &&
+               cleanup.ApexProfileSlots.ContainsKey("keepme") &&
+               cleanup.ApexProfileSlots.ContainsKey("certified"),
+            "RemoveCustomGame did not clean ApexProfileSlots for the custom game's normalized identity and title.");
+        Assert(!cleanup.IsGameExcluded("removeme") && !cleanup.IsGameExcluded("Remove Me") &&
+               cleanup.IsGameExcluded("keepme") && cleanup.IsGameExcluded("certified"),
+            "RemoveCustomGame did not clean ExcludedGames for the custom game's normalized identity and title.");
+        Assert(!cleanup.IsManualFixAllowed("removeme") && !cleanup.IsManualFixAllowed("Remove Me") &&
+               cleanup.IsManualFixAllowed("keepme") && cleanup.IsManualFixAllowed("certified"),
+            "RemoveCustomGame did not clean ManualFixAllowedGames for the custom game's normalized identity and title.");
+        Assert(cleanup.GetGameExecutable("removeme") == string.Empty &&
+               cleanup.GetGameExecutable("Remove Me") == string.Empty &&
+               cleanup.GetGameExecutable("keepme") == @"D:\Games\Keep\Keep.exe" &&
+               cleanup.GetGameExecutable("certified") == @"D:\Games\Certified\Certified.exe" &&
+               cleanup.GameExecutables.Count == 2,
+            "RemoveCustomGame did not clean GameExecutables for the custom game's normalized identity and title.");
+        Assert(!cleanup.RemoveCustomGame(null) && !cleanup.RemoveCustomGame("") && !cleanup.RemoveCustomGame("unknown"),
+            "RemoveCustomGame accepted an empty or unknown normalized identity.");
+    }
+
+    private static void TestCloudGameListCustomGamesOverlay()
+    {
+        const string catalogJson = "{\"games\":[" +
+            "{\"title\":\"Alpha Game\",\"normalized\":\"alphagame\",\"adaptiveTriggers\":true,\"hapticFeedback\":true," +
+            "\"profile\":\"standard\",\"steamAppId\":10,\"steamAppIdVerified\":true,\"executables\":[\"AlphaGame.exe\"]}," +
+            "{\"title\":\"Gamma Game\",\"normalized\":\"gammagame\",\"hapticFeedback\":true," +
+            "\"profile\":\"standard\",\"steamAppId\":30,\"steamAppIdVerified\":true,\"executables\":[\"GammaGame.exe\"]}]}";
+        var service = CreateGameList(catalogJson);
+        int updated = 0;
+        service.GamesUpdated += () => updated++;
+
+        var zeta = new CustomGame
+        {
+            Title = "Zeta Custom",
+            Normalized = CloudGameListService.Normalize("Zeta Custom"),
+            Executable = @"D:\Custom\Zeta\Zeta.exe",
+            CreatedUtc = "2026-01-01T00:00:00Z"
+        };
+        var beta = new CustomGame
+        {
+            Title = "Beta Custom",
+            Normalized = CloudGameListService.Normalize("Beta Custom"),
+            Executable = @"D:\Custom\Beta\Beta.exe",
+            CreatedUtc = "2026-01-02T00:00:00Z"
+        };
+
+        service.SetCustomGames(new[]
+        {
+            null, zeta,
+            new CustomGame(),
+            new CustomGame { Title = "No Executable", Normalized = "noexecutable" },
+            new CustomGame { Title = "No Normalized", Executable = @"D:\Custom\No\No.exe" },
+            beta
+        });
+        Assert(updated == 1, "Setting a new custom-game overlay did not raise GamesUpdated exactly once.");
+
+        SupportedGame game;
+        Assert(service.TryFindExactGame("Zeta Custom", out game) &&
+               game != null && game.Title == "Zeta Custom" && game.Normalized == "zetacustom" &&
+               game.IsCustom && game.CustomExecutable == zeta.Executable &&
+               game.Profile == "standard" && !game.AdaptiveTriggers && !game.HapticFeedback &&
+               game.Executables.Length == 0 && game.IconUrl == string.Empty,
+            "TryFindExactGame did not see the custom game as a custom SupportedGame.");
+        Assert(service.TryFindExactGame("beta custom", out game) && game.IsCustom && game.Title == "Beta Custom",
+            "TryFindExactGame did not normalize the custom lookup.");
+        Assert(service.TryFindGame("Zeta Custom", out game) && game.IsCustom && game.Title == "Zeta Custom",
+            "TryFindGame did not see the custom game overlay.");
+        Assert(service.TryFindGame("Beta Custom Deluxe Edition", out game) && game.IsCustom &&
+               game.Title == "Beta Custom",
+            "Fuzzy TryFindGame did not include custom games.");
+        Assert(!service.TryFindByExecutable(zeta.Executable, out game) &&
+               !service.TryFindByExecutable("Zeta.exe", out game),
+            "A custom game was indexed by its bare executable name.");
+        Assert(service.TryFindByExecutable("AlphaGame.exe", out game) && !game.IsCustom,
+            "The certified executable index was disturbed by the custom overlay.");
+
+        var titles = service.GetAllGames().Select(item => item.Title).ToArray();
+        Assert(titles.SequenceEqual(new[] { "Alpha Game", "Beta Custom", "Gamma Game", "Zeta Custom" }),
+            "GetAllGames() did not merge and sort custom games by title: " + string.Join(", ", titles));
+        Assert(service.TotalGamesLoaded == 4 && service.GetAllGames().Count(item => item.IsCustom) == 2,
+            "GetAllGames()/TotalGamesLoaded did not include the custom games.");
+
+        service.SetCustomGames(new[] { beta, zeta });
+        Assert(updated == 1, "Re-setting the same custom-game overlay raised GamesUpdated.");
+        service.SetCustomGames(new[] { zeta, beta, new CustomGame(), null });
+        Assert(updated == 1, "Invalid custom entries alone changed the effective overlay.");
+
+        service.SetCustomGames(null);
+        Assert(updated == 2, "Clearing the custom-game overlay did not raise GamesUpdated exactly once.");
+        Assert(!service.TryFindExactGame("Zeta Custom", out game) &&
+               service.GetAllGames().All(item => !item.IsCustom) &&
+               service.GetAllGames().Count == 2,
+            "Clearing the overlay left custom games in the lookups.");
+        service.SetCustomGames(new CustomGame[0]);
+        Assert(updated == 2, "Clearing an already empty overlay raised GamesUpdated.");
+
+        service.SetCustomGames(new[] { zeta, beta });
+        Assert(updated == 3, "Re-adding custom games after a clear did not raise GamesUpdated.");
+        const string replacementJson = "{\"games\":[{" +
+            "\"title\":\"Delta Game\",\"normalized\":\"deltagame\",\"hapticFeedback\":true," +
+            "\"profile\":\"standard\",\"steamAppId\":40,\"steamAppIdVerified\":true," +
+            "\"executables\":[\"DeltaGame.exe\"]}]}";
+        ReloadGameList(service, replacementJson);
+        Assert(service.TryFindExactGame("Zeta Custom", out game) && game.IsCustom &&
+               service.TryFindExactGame("Beta Custom", out game) && game.IsCustom,
+            "A custom game did not survive a catalogue reload.");
+        Assert(service.GetAllGames().Select(item => item.Title)
+                   .SequenceEqual(new[] { "Beta Custom", "Delta Game", "Zeta Custom" }),
+            "GetAllGames() after a reload lost custom games or their title order.");
+        Assert(service.TryFindByExecutable("DeltaGame.exe", out game) && game.Title == "Delta Game" &&
+               !service.TryFindByExecutable("Zeta.exe", out game),
+            "A reload published the wrong executable index alongside the custom overlay.");
+
+        // A custom entry colliding with a certified normalized identity is skipped.
+        var collisionService = CreateGameList(catalogJson);
+        int collisionEvents = 0;
+        collisionService.GamesUpdated += () => collisionEvents++;
+        collisionService.SetCustomGames(new[]
+        {
+            new CustomGame
+            {
+                Title = "Alpha Game",
+                Normalized = "alphagame",
+                Executable = @"D:\Custom\Alpha\Alpha.exe"
+            },
+            zeta
+        });
+        Assert(collisionEvents == 1, "Adding a custom game beside a colliding entry did not raise GamesUpdated once.");
+        Assert(collisionService.TryFindExactGame("Alpha Game", out game) &&
+               !game.IsCustom && game.SteamAppId == 10,
+            "A colliding custom game replaced the certified game.");
+        Assert(collisionService.TotalGamesLoaded == 3 &&
+               collisionService.GetAllGames().Count(item => item.Normalized == "alphagame") == 1,
+            "A colliding custom game was added to GetAllGames().");
+        Assert(collisionService.TryFindExactGame("Zeta Custom", out game) && game.IsCustom,
+            "A non-colliding custom entry was lost while skipping a collision.");
+
+        // A custom entry that starts colliding after a catalogue reload is hidden.
+        collisionService.SetCustomGames(new[] { zeta, beta });
+        ReloadGameList(collisionService,
+            "{\"games\":[{\"title\":\"Beta Custom\",\"normalized\":\"betacustom\"," +
+            "\"hapticFeedback\":true,\"profile\":\"standard\"}]}");
+        Assert(collisionService.TryFindExactGame("Beta Custom", out game) && !game.IsCustom,
+            "A custom game shadowed a newly certified game after a catalogue reload.");
+        Assert(collisionService.GetAllGames().Select(item => item.Title)
+                   .SequenceEqual(new[] { "Beta Custom", "Zeta Custom" }) &&
+               collisionService.GetAllGames().Count(item => item.IsCustom) == 1,
+            "A newly colliding custom game was duplicated or removed after a reload.");
+    }
+
+    private static void TestCustomGameActivationPolicy()
+    {
+        var settings = new TraySettings();
+        var custom = new CustomGame
+        {
+            Title = "My Custom Game",
+            Normalized = "mycustomgame",
+            Executable = @"D:\Games\MyCustom\MyCustom.exe"
+        }.ToSupportedGame();
+        Assert(settings.TriggerOnAdaptiveTriggers && settings.TriggerOnHapticFeedback,
+            "New settings must keep both trigger criteria enabled by default.");
+        Assert(custom.IsCustom && !custom.AdaptiveTriggers && !custom.HapticFeedback,
+            "The custom-game fixture unexpectedly carries certified feature flags.");
+        Assert(GameActivationPolicy.ShouldActivate(custom, settings, "MyCustom", "MyCustom", "MyCustom.exe"),
+            "A custom game did not activate with the default trigger criteria.");
+        Assert(!GameActivationPolicy.IsBlockedByManualFix(custom, settings, "MyCustom", "MyCustom", "MyCustom.exe") &&
+               !GameActivationPolicy.CanToggleManualFix(custom, false),
+            "A custom game was blocked by the certified manual-fix gate.");
+
+        settings.TriggerOnAdaptiveTriggers = false;
+        Assert(GameActivationPolicy.ShouldActivate(custom, settings, "MyCustom", "MyCustom", "MyCustom.exe"),
+            "A custom game stopped activating while haptic feedback was still enabled.");
+        settings.TriggerOnHapticFeedback = false;
+        Assert(!GameActivationPolicy.ShouldActivate(custom, settings, "MyCustom", "MyCustom", "MyCustom.exe"),
+            "A custom game activated with both trigger criteria disabled.");
+        settings.TriggerOnAdaptiveTriggers = true;
+        Assert(GameActivationPolicy.ShouldActivate(custom, settings, "MyCustom", "MyCustom", "MyCustom.exe"),
+            "A custom game did not activate when adaptive triggers alone was enabled.");
+
+        settings.TriggerOnHapticFeedback = true;
+        settings.SetGameExcluded(custom.Normalized, true);
+        Assert(!GameActivationPolicy.ShouldActivate(custom, settings, "MyCustom", "MyCustom", "MyCustom.exe"),
+            "An excluded custom game still activated.");
+        settings.SetGameExcluded(custom.Normalized, false);
+        settings.SetGameExcludedAliases(custom.Normalized, custom.Title, true);
+        Assert(!GameActivationPolicy.ShouldActivate(custom, settings, "MyCustom", "MyCustom", "MyCustom.exe"),
+            "A custom game excluded by its display title still activated.");
+        settings.SetGameExcludedAliases(custom.Normalized, custom.Title, false);
+        settings.SetGameExcluded("MyCustom", true);
+        Assert(!GameActivationPolicy.ShouldActivate(custom, settings, "MyCustom", "MyCustom", "MyCustom.exe"),
+            "A custom game excluded by its executable title still activated.");
+        settings.SetGameExcluded("MyCustom", false);
+
+        var certified = new SupportedGame
+        {
+            Title = "Certified Game",
+            Normalized = "certifiedgame",
+            AdaptiveTriggers = true,
+            HapticFeedback = false
+        };
+        Assert(GameActivationPolicy.ShouldActivate(certified, settings, "Certified", "Certified", "Certified.exe"),
+            "The certified activation behaviour changed.");
+        settings.TriggerOnAdaptiveTriggers = false;
+        Assert(!GameActivationPolicy.ShouldActivate(certified, settings, "Certified", "Certified", "Certified.exe"),
+            "A certified game activated with its only enabled feature criterion turned off.");
+        Assert(GameActivationPolicy.ShouldActivate(custom, settings, "MyCustom", "MyCustom", "MyCustom.exe"),
+            "The custom game lost its independent activation criterion.");
+    }
+
+    private static void TestProcessMonitorCustomGameResolution(string root)
+    {
+        var exePath = Path.GetFullPath(Path.Combine(root, "Custom Games", "My Custom Game.exe"));
+        var otherPath = Path.GetFullPath(Path.Combine(root, "Custom Games", "Unrelated.exe"));
+        Directory.CreateDirectory(Path.GetDirectoryName(exePath));
+        File.WriteAllText(exePath, "custom-game-test");
+        File.WriteAllText(otherPath, "unrelated-test");
+
+        var settings = new TraySettings();
+        var custom = new CustomGame
+        {
+            Title = "My Custom Game",
+            Normalized = CloudGameListService.Normalize("My Custom Game"),
+            Executable = exePath
+        };
+        Assert(settings.AddCustomGame(custom), "The custom-game detection fixture was rejected.");
+        Assert(settings.GetGameExecutable("mycustomgame") == string.Empty &&
+               settings.GetGameExecutable("My Custom Game") == string.Empty,
+            "The custom-game fixture unexpectedly uses the GameExecutables map.");
+
+        var catalog = CreateGameList("{\"games\":[{\"title\":\"Alpha Game\",\"normalized\":\"alphagame\"," +
+            "\"profile\":\"standard\",\"adaptiveTriggers\":true,\"hapticFeedback\":true}]}");
+        catalog.SetCustomGames(settings.GetCustomGames());
+
+        var manager = new EngineSessionManager(
+            () => null, "Local\\ASB.CustomGameTest." + Guid.NewGuid().ToString("N"), () => false);
+        try
+        {
+            using (var monitor = new ProcessMonitorService(catalog, manager, null, settings, false))
+            {
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var resolve = typeof(ProcessMonitorService).GetMethod("TryResolveGame", flags);
+                Assert(resolve != null, "The private TryResolveGame method was not found.");
+
+                var lookupPath = exePath.ToUpperInvariant();
+                var args = new object[] { lookupPath, "My Custom Game", "Custom Games", "My Custom Game.exe", null, null };
+                bool resolved = (bool)resolve.Invoke(monitor, args);
+                var game = args[4] as SupportedGame;
+                var matchedBy = args[5] as string;
+                Assert(resolved && game != null && game.IsCustom && game.Title == "My Custom Game" &&
+                       game.Normalized == "mycustomgame" && game.CustomExecutable == exePath,
+                    "TryResolveGame did not resolve the custom game by its exact executable path.");
+                Assert(matchedBy == "custom game exact path '" + lookupPath + "'",
+                    "The custom-game match evidence changed: " + matchedBy);
+
+                // A different executable must not resolve to the custom game by name.
+                args = new object[] { otherPath, "Unrelated", "Custom Games", "Unrelated.exe", null, null };
+                Assert(!(bool)resolve.Invoke(monitor, args),
+                    "A different executable resolved to the custom game without a path match.");
+
+                // The custom exact-path branch precedes the configured GameExecutables branch.
+                settings.SetGameExecutable("alphagame", exePath);
+                args = new object[] { exePath, "My Custom Game", "Custom Games", "My Custom Game.exe", null, null };
+                resolved = (bool)resolve.Invoke(monitor, args);
+                game = args[4] as SupportedGame;
+                matchedBy = args[5] as string;
+                Assert(resolved && game != null && game.IsCustom && game.Title == "My Custom Game" &&
+                       matchedBy == "custom game exact path '" + exePath + "'",
+                    "The configured GameExecutables mapping took priority over the custom exact path.");
+
+                // The certified configured-exact-path branch still works when no custom game matches.
+                settings.SetGameExecutable("alphagame", otherPath);
+                args = new object[] { otherPath, "Unrelated", "Custom Games", "Unrelated.exe", null, null };
+                resolved = (bool)resolve.Invoke(monitor, args);
+                game = args[4] as SupportedGame;
+                matchedBy = args[5] as string;
+                Assert(resolved && game != null && !game.IsCustom && game.Title == "Alpha Game" &&
+                       matchedBy == "configured exact path '" + otherPath + "'",
+                    "The certified configured-exact-path resolution changed for non-custom games.");
+            }
+        }
+        finally
+        {
+            manager.Dispose();
+        }
+    }
+
+    private static void TestCustomGamesStartupWiring()
+    {
+        var root = Path.GetFullPath(Path.Combine(
+            AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var app = File.ReadAllText(Path.Combine(
+            root, "ApexSenseBridgeTray", "App.xaml.cs"), Encoding.UTF8);
+        const string initialize = "gameListService.Initialize();";
+        const string overlay = "gameListService.SetCustomGames(settings.GetCustomGames());";
+        int initializeIndex = app.IndexOf(initialize, StringComparison.Ordinal);
+        int overlayIndex = app.IndexOf(overlay, StringComparison.Ordinal);
+        Assert(initializeIndex >= 0 && overlayIndex > initializeIndex &&
+               app.Substring(initializeIndex + initialize.Length,
+                   overlayIndex - initializeIndex - initialize.Length).Trim().Length == 0,
+            "The Tray does not apply the custom-game overlay right after initializing the game list.");
+
+        var monitor = File.ReadAllText(Path.Combine(
+            root, "ApexSenseBridgeTray", "Services", "ProcessMonitorService.cs"), Encoding.UTF8);
+        Assert(monitor.Contains("settings.TryGetCustomGameForExecutable(exePath, out customGame)") &&
+               monitor.Contains("matchedBy = \"custom game exact path '\" + exePath + \"'\";") &&
+               monitor.Contains("gameListService.TryFindExactGame(customGame.Normalized, out game)"),
+            "TryResolveGame does not contain the custom exact-path branch.");
     }
 
     private static void TestApex6Rate2kHzSetting()
@@ -1586,6 +2631,9 @@ internal static class TrayLearningTests
         var settings = serializer.Deserialize<TraySettings>(
             "{\"TriggerStrengthPercent\":35,\"VibrationStrengthPercent\":60,\"HapticThresholdPercent\":24," +
             "\"EnableRumble\":false,\"SyncLightbar\":true,\"Apex4GyroStrengthPercent\":175,\"Apex4GyroYawStrengthPercent\":225}");
+        // These fork-origin expectations cover the post-warning extended range;
+        // TestExtendedVibrationGate covers the unacknowledged gate itself.
+        settings.ExtendedVibrationAcknowledged = true;
         foreach (var status in new[] { null, "", "disconnected", "unavailable", "unsupported", "APEX5" })
             Assert(settings.GetControllerCalibration(status) == null, "An unverified model unlocked calibration.");
         var a4 = settings.GetControllerCalibration("apex4");
@@ -1599,13 +2647,14 @@ internal static class TrayLearningTests
             "RGB leaked to an unsupported controller.");
         Assert(a4.GyroStrengthPercent == 175 && a4.GyroYawStrengthPercent == 225 &&
             a5.GyroStrengthPercent == 100 && a6.GyroYawStrengthPercent == 100, "Gyro tuning crossed model boundary.");
-        a6.TriggerStrengthPercent = 80;
-        a6.VibrationStrengthPercent = 90;
+        a6.TriggerStrengthPercent = 180;
+        a6.VibrationStrengthPercent = 190;
         a6.EnableRumble = true;
         Assert(a4.TriggerStrengthPercent == 35 && a5.VibrationStrengthPercent == 60 &&
             settings.TriggerStrengthPercent == 35, "Editing APEX 6 changed another profile or migration source.");
         var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
-        Assert(restored.GetControllerCalibration("apex6").TriggerStrengthPercent == 80 &&
+        Assert(restored.GetControllerCalibration("apex6").TriggerStrengthPercent == 180 &&
+            restored.GetControllerCalibration("apex6").VibrationStrengthPercent == 190 &&
             restored.GetControllerCalibration("apex5").TriggerStrengthPercent == 35, "Per-model tuning did not survive serialization.");
         a4.TriggerStrengthPercent = -10;
         a4.GyroStrengthPercent = 900;
@@ -1619,13 +2668,13 @@ internal static class TrayLearningTests
         var arguments = settings.BuildControllerCalibrationArguments();
         Assert(arguments.Contains("--controller-calibration apex4:0:60:24:0:0:400:225:100") &&
             arguments.Contains("--controller-calibration apex5:35:200:24:0:1:100:100:40") &&
-            arguments.Contains("--controller-calibration apex6:80:90:0:1:0:100:100:100"),
+            arguments.Contains("--controller-calibration apex6:180:190:0:1:0:100:100:100"),
             "Controller profiles were not bounded/serialized to the native protocol.");
         a6.SyncLightbar = true;
         a6.LightbarBrightnessPercent = 40;
         a4.SyncLightbar = true;
         var rgbArguments = settings.BuildControllerCalibrationArguments();
-        Assert(rgbArguments.Contains("--controller-calibration apex6:80:90:0:1:1:100:100:40") &&
+        Assert(rgbArguments.Contains("--controller-calibration apex6:180:190:0:1:1:100:100:40") &&
             rgbArguments.Contains("--controller-calibration apex4:0:60:24:0:0:400:225:100"),
             "RGB sync was not enabled for the APEX 6 Pro only, or it leaked to the APEX 4.");
         a6.SyncLightbar = false;
@@ -1646,10 +2695,12 @@ internal static class TrayLearningTests
             "A settings file without the brightness limit did not keep the full brightness.");
         a4.VibrationStrengthPercent = 150;
         a5.VibrationStrengthPercent = 175;
-        a6.VibrationStrengthPercent = 200;
+        a6.TriggerStrengthPercent = 999;
+        a6.VibrationStrengthPercent = 999;
         settings.BuildControllerCalibrationArguments();
         Assert(a4.VibrationStrengthPercent == 150 && a5.VibrationStrengthPercent == 175 &&
-            a6.VibrationStrengthPercent == 100, "Conventional-motor amplification crossed the APEX 6 boundary.");
+            a6.TriggerStrengthPercent == 200 && a6.VibrationStrengthPercent == 200,
+            "The model gain limits were not applied.");
         restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
         Assert(restored.GetControllerCalibration("apex4").VibrationStrengthPercent == 150 &&
             restored.GetControllerCalibration("apex5").VibrationStrengthPercent == 175,
@@ -1663,20 +2714,23 @@ internal static class TrayLearningTests
         Assert(settings.GetGameTuning("alpha") == null, "A game had tuning it was never given.");
         settings.SetGameTuning("alpha", "Alpha", new GameTuning
         {
-            TriggerStrengthPercent = 55, VibrationStrengthPercent = 160, HapticThresholdPercent = 40
+            TriggerStrengthPercent = 155, VibrationStrengthPercent = 160, HapticThresholdPercent = 40
         });
         var stored = settings.GetGameTuning("ALPHA");
-        Assert(stored != null && stored.TriggerStrengthPercent == 55 && stored.VibrationStrengthPercent == 160 &&
+        Assert(stored != null && stored.TriggerStrengthPercent == 155 && stored.VibrationStrengthPercent == 160 &&
             stored.HapticThresholdPercent == 40 && settings.GetGameTuning("Alpha") != null,
             "The per-game tuning was not stored under both the normalized name and the title.");
         sessionArguments = (string)builder.Invoke(null, new object[] { "standard", settings, 3, "Alpha" });
-        Assert(sessionArguments.Contains("--controller-calibration apex4:55:160:40:0:0:400:225") &&
-            sessionArguments.Contains("--controller-calibration apex5:55:160:40:0:1:100:100") &&
-            sessionArguments.Contains("--controller-calibration apex6:55:100:0:1:0:100:100"),
-            "The per-game tuning did not replace the three settings within each model's limits.");
+        Assert(sessionArguments.Contains("--controller-calibration apex4:100:160:40:1:0:400:225") &&
+            sessionArguments.Contains("--controller-calibration apex5:100:160:40:1:1:100:100") &&
+            sessionArguments.Contains("--controller-calibration apex6:155:160:0:1:0:100:100"),
+            "The per-game tuning did not replace the three settings within each model's limits or enable rumble for that game.");
         sessionArguments = (string)builder.Invoke(null, new object[] { "standard", settings, 3, "Beta" });
-        Assert(sessionArguments.EndsWith(arguments, StringComparison.Ordinal),
-            "A per-game tuning leaked to another game.");
+        Assert(sessionArguments.Contains("--controller-calibration apex4:0:0:24:1:0:400:225:100") &&
+            sessionArguments.Contains("--controller-calibration apex5:0:0:24:1:1:100:100:40") &&
+            sessionArguments.Contains("--controller-calibration apex6:200:200:0:1:0:100:100:100") &&
+            !sessionArguments.Contains("apex6:155:160:"),
+            "A per-game tuning leaked to another game; another game must get its own/global strengths (muted where global rumble is off).");
         restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
         Assert(restored.GetGameTuning("alpha") != null && restored.GetGameTuning("alpha").HapticThresholdPercent == 40,
             "The per-game tuning did not survive serialization.");
@@ -1685,11 +2739,14 @@ internal static class TrayLearningTests
             TriggerStrengthPercent = 500, VibrationStrengthPercent = 500, HapticThresholdPercent = 500
         });
         stored = settings.GetGameTuning("alpha");
-        Assert(stored.TriggerStrengthPercent == 100 && stored.VibrationStrengthPercent == 200 && stored.HapticThresholdPercent == 95,
+        Assert(stored.TriggerStrengthPercent == 200 && stored.VibrationStrengthPercent == 200 && stored.HapticThresholdPercent == 95,
             "The per-game tuning was not bounded.");
         settings.SetGameTuning("alpha", "Alpha", null);
         Assert(settings.GetGameTuning("alpha") == null && settings.GetGameTuning("Alpha") == null &&
             settings.GameTunings.Count == 0, "Clearing the per-game tuning left an override behind.");
+        sessionArguments = (string)builder.Invoke(null, new object[] { "standard", settings, 3, "Beta" });
+        Assert(sessionArguments.EndsWith(arguments, StringComparison.Ordinal),
+            "Removing the last per-game tuning did not restore the global calibration arguments.");
         Assert(ControllerDetectionService.ParseVerifiedModel("Verified: Apex 4 (k4)") == "apex4" &&
             ControllerDetectionService.ParseVerifiedModel("Verified: Apex 5 (k5)") == "apex5" &&
             ControllerDetectionService.ParseVerifiedModel("Verified: Apex 6 Pro (k6)") == "apex6",
@@ -1844,6 +2901,15 @@ internal static class TrayLearningTests
                ControllerSelection.DeviceIndexArgument(keys[1], reader("", "disconnected")) == "" &&
                ControllerSelection.DeviceIndexArgument(keys[1], reader("", "unavailable")) == "",
             "A missing, empty or single-controller selection produced a device index.");
+
+        Assert(ControllerSelection.DevicePathArgument(pathB, reader(both, ambiguous)) ==
+               ControllerSelection.DevicePathArgument(pathB, reader(swapped, ambiguous)) &&
+               ControllerSelection.DevicePathArgument(pathB, reader(swapped, ambiguous)) ==
+               " --device-path \"" + pathB + "\"",
+               "The explicit HID selection changed when reordered.");
+        Assert(ControllerSelection.DevicePathArgument(pathB, reader("", "unavailable")) ==
+               " --device-path \"" + pathB + "\"",
+               "An enumeration failure silently dropped the chosen target.");
 
         string listingNow = single, state = null, published = null;
         int reads = 0, changes = 0;
@@ -2023,9 +3089,20 @@ internal static class TrayLearningTests
             reads = identityReads;
             detector.Scan(null);
             Assert(identityReads == reads && lastPublished == "apex6", "An active session gained a competing HID identity reader.");
+            int editionChanges = 0;
+            detector.ControllersChanged += () => editionChanges++;
+            foreach (int type in new[] { 152, 153 })
+            {
+                active.Controller = "Apex 6 Pro (k6, DeviceType " + type + ", features 0x9F)";
+                detector.Scan(null);
+                Assert(detector.CurrentDeviceType == type && detector.SelectedController.DeviceType == type &&
+                       identityReads == reads, "The active edition did not follow the bridge identity.");
+            }
+            Assert(editionChanges == 2, "A same-model edition change was not published.");
             active.Phase = SessionPhase.Failed;
             detector.Scan(null);
-            Assert(lastPublished == "unavailable" && identityReads == reads, "A failed session unlocked a stale model.");
+            Assert(lastPublished == "unavailable" && identityReads == reads && detector.CurrentDeviceType == 0,
+                "A failed session retained a stale model or edition.");
             active = null; owner = true;
             detector.Scan(null);
             Assert(lastPublished == "unavailable" && identityReads == reads, "An uninspectable owned engine triggered hardware identification.");
@@ -2046,6 +3123,38 @@ internal static class TrayLearningTests
             Assert(identityReads == reads && lastPublished == "disconnected", "A disposed detector published stale identity.");
         }
         finally { detector.Dispose(); }
+    }
+
+    private static void TestControllerBridgeHandover()
+    {
+        string error;
+        var executable = Assembly.GetExecutingAssembly().Location;
+        var discovery = "Local\\ASB.ControllerHandover." + Guid.NewGuid().ToString("N");
+        var manager = new EngineSessionManager(() => executable, discovery, () => false);
+        var settings = new TraySettings { DualBridgeEnabled = false };
+        const string target = @"\\?\hid#controllerB";
+        try
+        {
+            Assert(manager.StartSession("Example Game", "standard", settings, 3, out error),
+                "Initial bridge failed: " + error);
+            var before = BridgeSession.ReadActiveSession(discovery);
+            bool gapProtected = false;
+            manager.SessionStopped += reason =>
+            {
+                if (reason == EngineSessionManager.ControllerSwitchReason)
+                    gapProtected = manager.IsBusy && manager.AutomaticActivationBlocked;
+            };
+            settings.SelectedControllerKey = target;
+            Assert(manager.SwitchController(target, settings, out error), "Handover failed: " + error);
+            var after = BridgeSession.ReadActiveSession(discovery);
+            Assert(before != null && after != null && before.Token != after.Token &&
+                after.ControllerKey == target && manager.ActiveControllerKey == target &&
+                manager.ActiveController == "APEX test USB" && after.Game == before.Game &&
+                after.Profile == before.Profile && gapProtected && !manager.IsBusy,
+                "Handover did not preserve the game/profile or use the chosen controller.");
+            manager.StopSession("Test stop");
+        }
+        finally { manager.Dispose(); }
     }
 
     private static int RunFakeSession(string[] args)
@@ -2082,7 +3191,10 @@ internal static class TrayLearningTests
                 Thread.Sleep(150);
             }
             progress.Write(8, fail ? 7u : 15u);
-            var bytes = Encoding.UTF8.GetBytes(fail ? failureMessage : "ASB_READY|APEX test USB");
+            int pathIndex = Array.IndexOf(args, "--device-path");
+            string readyMessage = "ASB_READY|APEX test USB";
+            if (pathIndex >= 0) readyMessage += "|" + args[pathIndex + 1];
+            var bytes = Encoding.UTF8.GetBytes(fail ? failureMessage : readyMessage);
             view.Write(0, 0x53425341u);
             view.Write(4, (ushort)1);
             view.Write(6, (ushort)(fail ? 5 : 2));
@@ -2172,8 +3284,20 @@ internal static class TrayLearningTests
     private static void TestLiveTuningResolution()
     {
         var settings = new TraySettings();
+        // Fork-origin boosted per-game expectations: accept the APEX 6 warning
+        // first; the unacknowledged gate is covered by TestExtendedVibrationGate.
+        settings.ExtendedVibrationAcknowledged = true;
         var a5 = settings.GetControllerCalibration("apex5");
         var a6 = settings.GetControllerCalibration("apex6");
+        a6.TriggerStrengthPercent = 60;
+        settings.SetGameTuning("testgame", "Test Game", new GameTuning { TriggerStrengthPercent = 80 });
+        Assert(settings.BuildLiveTuning("Test Game", "apex6").TriggerStrengthPercent == 80u &&
+            settings.BuildControllerCalibrationArguments(settings.GetGameTuning("testgame")).Contains("apex6:80:") &&
+            settings.BuildLiveTuning("Other", "apex6").TriggerStrengthPercent == 60u,
+            "The game limit must replace the global one only for the selected game.");
+        settings.SetGameTuning("testgame", "Test Game", null);
+        Assert(settings.BuildLiveTuning("Test Game", "apex6").TriggerStrengthPercent == 60u,
+            "Removing an override must restore the global limit.");
         a6.TriggerStrengthPercent = 70;
         a6.VibrationStrengthPercent = 55;
         a5.TriggerStrengthPercent = 80;
@@ -2181,8 +3305,10 @@ internal static class TrayLearningTests
         var change = settings.BuildLiveTuning("Alpha", "apex6");
         Assert(change != null && change.TriggerStrengthPercent == 70u && change.VibrationStrengthPercent == 55u,
             "Live tuning ignored the APEX 6 calibration.");
-        Assert(change.GripMute == null && change.TriggerEffectsOff == null && change.TouchpadProfile == null &&
+        Assert(change.GripMute == false && change.TriggerEffectsOff == false && change.TouchpadProfile == null &&
             change.ApexProfileSlot == null, "Live tuning changed fields the settings do not own.");
+        Assert(change.TouchpadStickMode == 0u && change.TouchpadStickButtons == 0x40u,
+            "Live tuning did not include the default touchpad-stick settings.");
         change = settings.BuildLiveTuning("Alpha", "apex5");
         Assert(change.TriggerStrengthPercent == 80u && change.VibrationStrengthPercent == 150u,
             "Live tuning ignored the APEX 5 calibration.");
@@ -2190,17 +3316,50 @@ internal static class TrayLearningTests
             settings.BuildLiveTuning("Alpha", "unavailable") == null, "An unverified model received live tuning.");
         settings.SetGameTuning("alpha", "Alpha", new GameTuning
         {
-            TriggerStrengthPercent = 20, VibrationStrengthPercent = 180, HapticThresholdPercent = 5
+            TriggerStrengthPercent = 150, VibrationStrengthPercent = 180, HapticThresholdPercent = 5
         });
         change = settings.BuildLiveTuning("Alpha", "apex6");
-        Assert(change.TriggerStrengthPercent == 20u && change.VibrationStrengthPercent == 100u,
-            "A per-game override did not apply, or exceeded the APEX 6 vibration limit.");
+        Assert(change.TriggerStrengthPercent == 150u && change.VibrationStrengthPercent == 180u,
+            "A boosted APEX 6 per-game override did not apply.");
         change = settings.BuildLiveTuning("Alpha", "apex4");
-        Assert(change.TriggerStrengthPercent == 20u && change.VibrationStrengthPercent == 180u,
-            "A per-game override was clamped below the APEX 4/5 vibration limit.");
+        Assert(change.TriggerStrengthPercent == 100u && change.VibrationStrengthPercent == 180u,
+            "A per-game override exceeded the APEX 4/5 trigger limit or lost vibration gain.");
         change = settings.BuildLiveTuning("Beta", "apex6");
         Assert(change.TriggerStrengthPercent == 70u && change.VibrationStrengthPercent == 55u,
             "A per-game override leaked to another game.");
+        settings.SetTouchpadStickMode("apex6", "split");
+        settings.SetTouchpadStickButtons("apex6", "LM,RM,FN,TURBO");
+        change = settings.BuildLiveTuning("Beta", "apex6");
+        Assert(change.TouchpadStickMode == 2u && change.TouchpadStickButtons == 0xF0u,
+            "Live tuning did not encode the selected touchpad mode/buttons (split, LM+RM+FN+TURBO).");
+        Assert(settings.GetTouchpadStickMode("apex5") == "off" &&
+               settings.GetTouchpadStickButtons("apex5") == "FN",
+            "APEX 6 touchpad edits leaked into the APEX 5 profile.");
+        settings.SetTouchpadStickMode("apex5", "split");
+        settings.SetTouchpadStickButtons("apex5", "M2");
+        change = settings.BuildLiveTuning("Beta", "apex5");
+        Assert(change.TouchpadStickMode == 2u && change.TouchpadStickButtons == 2u,
+            "APEX 5 live tuning did not use its own touchpad mode/buttons.");
+        Assert(settings.GetTouchpadStickMode("apex6") == "split" &&
+               settings.GetTouchpadStickButtons("apex6") == "LM,RM,FN,TURBO",
+            "APEX 5 touchpad edits leaked into the APEX 6 profile.");
+        Assert(TraySettings.TouchpadStickModelKey("apex4") == null &&
+               TraySettings.TouchpadStickModelKey("apex5") == "apex5" &&
+               TraySettings.TouchpadStickModelKey("apex6") == "apex6",
+            "APEX 4 must not get a stick-touchpad profile.");
+        change = settings.BuildLiveTuning("Beta", "apex4");
+        Assert(change.TouchpadStickMode == 0u && change.TouchpadStickButtons == 0u,
+            "APEX 4 live tuning still carried a stick-touchpad configuration.");
+        settings.SetTouchpadStickMode("apex6", "off");
+        settings.SetTouchpadStickButtons("apex6", "none");
+        change = settings.BuildLiveTuning("Beta", "apex6");
+        Assert(change.TouchpadStickMode == 0u && change.TouchpadStickButtons == 0u,
+            "Turning the touchpad off did not encode an off/empty live configuration.");
+        settings.SetTouchpadStickMode("apex6", "center");
+        settings.SetTouchpadStickButtons("apex6", "M1");
+        change = settings.BuildLiveTuning("Beta", "apex6");
+        Assert(change.TouchpadStickMode == 1u && change.TouchpadStickButtons == 1u,
+            "A single M1 touchpad modifier was not encoded as bit 0.");
         var manager = new EngineSessionManager();
         try
         {
@@ -2242,6 +3401,86 @@ internal static class TrayLearningTests
         Assert(reloaded.StatisticsOptOutApplied == "2027-01-02 08:00:00" &&
             !reloaded.ApplyInstallerStatisticsChoice("2027-01-02 08:00:00"),
             "The applied installer choice was not persisted.");
+    }
+
+    private static void TestPerGameVibrationEnable()
+    {
+        var settings = new TraySettings();
+        settings.ExtendedVibrationAcknowledged = true;
+        foreach (var model in new[] { "apex4", "apex5", "apex6" })
+        {
+            var calibration = settings.GetControllerCalibration(model);
+            calibration.EnableRumble = false;
+            calibration.TriggerStrengthPercent = 0;
+            calibration.VibrationStrengthPercent = 0;
+            calibration.HapticThresholdPercent = 0;
+        }
+
+        var arguments = settings.BuildControllerCalibrationArguments();
+        Assert(arguments.Contains("--controller-calibration apex4:0:0:0:0:") &&
+            arguments.Contains("--controller-calibration apex5:0:0:0:0:") &&
+            arguments.Contains("--controller-calibration apex6:0:0:0:0:"),
+            "Disabled rumble still routed with nonzero strengths when no game override exists.");
+        var change = settings.BuildLiveTuning("Some Other Game", "apex6");
+        Assert(change.TriggerStrengthPercent == 0u && change.VibrationStrengthPercent == 0u &&
+            change.GripMute == true && change.TriggerEffectsOff == true,
+            "The global rumble-off state did not mute both live channels.");
+
+        settings.SetGameTuning("gta6", "GTA 6", new GameTuning
+        {
+            TriggerStrengthPercent = 200, VibrationStrengthPercent = 200, HapticThresholdPercent = 0
+        });
+        var gameArguments = settings.BuildControllerCalibrationArguments(settings.GetGameTuning("gta6"));
+        Assert(gameArguments.Contains("--controller-calibration apex6:200:200:0:1:") &&
+            gameArguments.Contains("--controller-calibration apex5:100:200:0:1:") &&
+            gameArguments.Contains("--controller-calibration apex4:100:200:0:1:"),
+            "A per-game vibration override did not enable rumble routing when the global switch is off.");
+        change = settings.BuildLiveTuning("GTA 6", "apex6");
+        Assert(change.TriggerStrengthPercent == 200u && change.VibrationStrengthPercent == 200u &&
+            change.GripMute == false && change.TriggerEffectsOff == false,
+            "A per-game vibration override did not unmute trigger and grip channels live.");
+
+        // A manual bridge is launched with a generic title: keep routing ready
+        // when any game override exists, but start silent until live tuning
+        // resolves the running game.
+        var manualArguments = settings.BuildControllerCalibrationArguments();
+        Assert(manualArguments.Contains("--controller-calibration apex6:0:0:0:1:") &&
+            manualArguments.Contains("--controller-calibration apex5:0:0:0:1:") &&
+            manualArguments.Contains("--controller-calibration apex4:0:0:0:1:"),
+            "A manual bridge with a saved per-game override did not keep rumble routing ready at zero strength.");
+
+        settings.SetGameTuning("gta6", "GTA 6", new GameTuning
+        {
+            TriggerStrengthPercent = 120, VibrationStrengthPercent = 0, HapticThresholdPercent = 0
+        });
+        change = settings.BuildLiveTuning("GTA 6", "apex6");
+        Assert(change.TriggerStrengthPercent == 120u && change.VibrationStrengthPercent == 0u &&
+            change.TriggerEffectsOff == false && change.GripMute == true,
+            "A trigger-only per-game override did not enable only trigger effects.");
+
+        settings.SetGameTuning("gta6", "GTA 6", new GameTuning
+        {
+            TriggerStrengthPercent = 0, VibrationStrengthPercent = 150, HapticThresholdPercent = 0
+        });
+        change = settings.BuildLiveTuning("GTA 6", "apex6");
+        Assert(change.TriggerStrengthPercent == 0u && change.VibrationStrengthPercent == 150u &&
+            change.TriggerEffectsOff == true && change.GripMute == false,
+            "A grip-only per-game override did not enable only grip rumble.");
+
+        settings.GetControllerCalibration("apex6").EnableRumble = true;
+        settings.SetGameTuning("gta6", "GTA 6", new GameTuning
+        {
+            TriggerStrengthPercent = 0, VibrationStrengthPercent = 0, HapticThresholdPercent = 0
+        });
+        change = settings.BuildLiveTuning("GTA 6", "apex6");
+        Assert(change.TriggerEffectsOff == false && change.GripMute == false,
+            "The global rumble switch did not unmute channels even with zero per-game strengths.");
+
+        settings.GetControllerCalibration("apex6").EnableRumble = false;
+        settings.SetGameTuning("gta6", "GTA 6", null);
+        change = settings.BuildLiveTuning("GTA 6", "apex6");
+        Assert(change.GripMute == true && change.TriggerEffectsOff == true,
+            "Removing the per-game override did not restore the global rumble-off mutes.");
     }
 
     private static void TestExtendedVibrationGate()
@@ -2362,7 +3601,8 @@ internal static class TrayLearningTests
                     "The first tuning request was not written.");
                 Assert(view.ReadUInt32(8) == 2u && view.ReadUInt32(12) == 0xFFFFFFFFu &&
                     view.ReadUInt32(16) == 42u && view.ReadUInt32(20) == 1u && view.ReadUInt32(24) == 0xFFFFFFFFu &&
-                    view.ReadUInt32(28) == 0xFFFFFFFFu && view.ReadUInt32(32) == 0xFFFFFFFFu,
+                    view.ReadUInt32(28) == 0xFFFFFFFFu && view.ReadUInt32(32) == 0xFFFFFFFFu &&
+                    view.ReadUInt32(36) == 0xFFFFFFFFu,
                     "The first request did not match the engine layout.");
                 Assert(client.Submit(new SessionTuningChange
                 {
@@ -2370,11 +3610,17 @@ internal static class TrayLearningTests
                 }), "The second tuning request was not written.");
                 Assert(view.ReadUInt32(8) == 4u && view.ReadUInt32(12) == 10u && view.ReadUInt32(16) == 0xFFFFFFFFu &&
                     view.ReadUInt32(20) == 0xFFFFFFFFu && view.ReadUInt32(24) == 0u &&
-                    view.ReadUInt32(28) == 3u && view.ReadUInt32(32) == 2u,
+                    view.ReadUInt32(28) == 3u && view.ReadUInt32(32) == 2u && view.ReadUInt32(36) == 0xFFFFFFFFu,
                     "Unspecified fields were not left unchanged, or the sequence did not advance by two.");
+                Assert(client.Submit(new SessionTuningChange
+                {
+                    TouchpadStickMode = 2, TouchpadStickButtons = 0xB1
+                }), "The touchpad tuning request was not written.");
+                Assert(view.ReadUInt32(8) == 6u && view.ReadUInt32(36) == 0x800200B1u,
+                    "The touchpad live configuration did not match the packed engine layout.");
                 view.Write(40, 1u);
                 Assert(client.ReadApplied() == null, "A half-written applied state was returned.");
-                view.Write(44, 4u);
+                view.Write(44, 6u);
                 view.Write(48, 10u);
                 view.Write(52, 42u);
                 view.Write(56, 1u);
@@ -2383,12 +3629,15 @@ internal static class TrayLearningTests
                 view.Write(68, 2u);
                 view.Write(72, 2000u);
                 view.Write(76, 6u);
+                view.Write(80, 2u);
+                view.Write(84, 0xB1u);
                 view.Write(40, 2u);
                 var applied = client.ReadApplied();
-                Assert(applied != null && applied.RequestSequence == 4u && applied.TriggerStrengthPercent == 10u &&
+                Assert(applied != null && applied.RequestSequence == 6u && applied.TriggerStrengthPercent == 10u &&
                     applied.VibrationStrengthPercent == 42u && applied.GripMute && !applied.TriggerEffectsOff &&
                     applied.TouchpadProfile == 3u && applied.ApexProfileSlot == 2u && applied.SampleRateHz == 2000u &&
-                    applied.ControllerModel == 6u, "The applied state was not read back correctly.");
+                    applied.ControllerModel == 6u && applied.TouchpadStickMode == 2u &&
+                    applied.TouchpadStickButtons == 0xB1u, "The applied state was not read back correctly.");
                 view.Write(68, 0xFFu);
                 Assert(client.ReadApplied().ApexProfileSlot == null, "An unset APEX slot was reported as a slot.");
             }
@@ -2484,7 +3733,8 @@ internal static class TrayLearningTests
         Assert((string)reply["language"] == "fr", "The Tray language was not sent to the widget.");
         Assert((bool)reply["active"] && (string)reply["phase"] == "Ready" && (string)reply["owner"] == "Tray" &&
             (string)reply["game"] == "Alpha" && (bool)reply["canSave"], "The active session status was incomplete.");
-        Assert((int)tuning["trigger"] == 100 && (int)tuning["maxVibration"] == 100 && (int)tuning["model"] == 6 &&
+        Assert((int)tuning["trigger"] == 100 && (int)tuning["maxTrigger"] == 200 &&
+            (int)tuning["maxVibration"] == 200 && (int)tuning["model"] == 6 &&
             (string)tuning["touchpadProfileName"] == "spider-man-2" && tuning["slot"] == null, "The tuning state was wrong.");
         var remap = (Dictionary<string, object>)((object[])reply["remaps"])[0];
         Assert(((object[])reply["remaps"]).Length == 1 && (bool)remap["hold"] && (string)remap["output"] == "SwipeLeft" && ((object[])remap["buttons"])[0].ToString() == "View" && ((object[])reply["profiles"]).Length == 8,
@@ -2500,11 +3750,13 @@ internal static class TrayLearningTests
             "The reply did not carry the applied state.");
 
         var submittedBefore = backend.Submitted.Count;
-        Assert((string)WidgetReply(service, "{\"cmd\":\"set\",\"trigger\":150,\"vibration\":101,\"touchpadProfile\":99,\"gripMute\":\"yes\"}")["error"] == "nothing_to_set" &&
+        Assert((string)WidgetReply(service, "{\"cmd\":\"set\",\"trigger\":201,\"vibration\":201,\"touchpadProfile\":99,\"gripMute\":\"yes\"}")["error"] == "nothing_to_set" &&
             backend.Submitted.Count == submittedBefore, "Out-of-range or mistyped values were submitted.");
-        Assert(WidgetReply(service, "{\"cmd\":\"set\",\"vibration\":150,\"triggerEffectsOff\":true}").ContainsKey("acknowledged") &&
-            backend.Submitted[backend.Submitted.Count - 1].VibrationStrengthPercent == null &&
-            backend.Submitted[backend.Submitted.Count - 1].TriggerEffectsOff == true, "An APEX 6 vibration above 100 was accepted.");
+        reply = WidgetReply(service, "{\"cmd\":\"set\",\"trigger\":150,\"vibration\":200,\"triggerEffectsOff\":true}");
+        change = backend.Submitted[backend.Submitted.Count - 1];
+        Assert((bool)reply["acknowledged"] && change.TriggerStrengthPercent == 150u &&
+            change.VibrationStrengthPercent == 200u && change.TriggerEffectsOff == true,
+            "The widget lost the APEX 6 gain or the explicit mute request.");
 
         var calibration = settings.GetControllerCalibration("apex6");
         calibration.HapticThresholdPercent = 0;
@@ -2524,9 +3776,9 @@ internal static class TrayLearningTests
         var otherService = new WidgetControlService(other, new TrayWidgetTuningStore(otherSettings, title => title, () => widgetPersistCalls++), null, null, () => "fr");
         reply = WidgetReply(otherService, "{\"cmd\":\"status\"}");
         Assert(!(bool)reply["canSave"] && ((object[])reply["remaps"]).Length == 0, "A Playnite session was offered persistence.");
-        reply = WidgetReply(otherService, "{\"cmd\":\"set\",\"vibration\":180,\"save\":true}");
+        reply = WidgetReply(otherService, "{\"cmd\":\"set\",\"trigger\":150,\"vibration\":180,\"save\":true}");
         Assert((bool)reply["ok"] && !(bool)reply["saved"] && otherSettings.GetGameTuning("Alpha") == null &&
-            other.Submitted[0].VibrationStrengthPercent == 180u && widgetPersistCalls == 1,
+            other.Submitted[0].TriggerStrengthPercent == null && other.Submitted[0].VibrationStrengthPercent == 180u && widgetPersistCalls == 1,
             "A Playnite session wrote Tray settings, or the APEX 5 limit was wrong.");
     }
 
@@ -3078,11 +4330,9 @@ internal static class TrayLearningTests
         var window = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml.cs"), Encoding.UTF8);
         var managerSource = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Services", "EngineSessionManager.cs"), Encoding.UTF8);
         Assert(window.Contains("TryRestartForcedManualSessionAfterModelChangeAsync") &&
-               window.Contains("_ = TryRestartForcedManualSessionAfterModelChangeAsync();") &&
                window.Contains("sessionManager.ConsumeModelChangeRestart()") &&
                window.Contains("sessionManager.SessionStopped += OnSessionStopped") &&
-               window.Contains("Loc_ManualBridgeGameTitle") &&
-               window.Contains("settings.ForcedProfile, \"standard\"") &&
+               window.Contains("TryStartForcedManualSessionWhenReadyAsync") &&
                managerSource.Contains("ModelChangedInterruption") &&
                managerSource.Contains("ConsumeModelChangeRestart"),
             "The Tray does not re-arm the forced-manual start after a model-change stop.");
@@ -4390,7 +5640,7 @@ internal static class TrayLearningTests
         return path;
     }
 
-    private static string FindRepositoryFile(string relativePath)
+    internal static string FindRepositoryFile(string relativePath)
     {
         string directory = AppDomain.CurrentDomain.BaseDirectory;
         for (int depth = 0; depth < 8 && !string.IsNullOrEmpty(directory); depth++)
@@ -4478,6 +5728,64 @@ internal static class TrayLearningTests
         }
     }
 
+    private static void TestDockColorTools()
+    {
+        byte r, g, b;
+        // Stored bytes are linear LED drive. #FF1F1F raw (255,31,31) is pink on
+        // the dock and must be pink in the preview; pure red stays red.
+        DockColorTools.PreviewColor(255, 31, 31, 100, out r, out g, out b);
+        Assert(r == 255 && g == 98 && b == 98,
+            "raw 255,31,31 at 100% must preview as pink 255,98,98, got " + r + "," + g + "," + b);
+        DockColorTools.PreviewColor(255, 0, 0, 100, out r, out g, out b);
+        Assert(r == 255 && g == 0 && b == 0, "pure linear red must stay pure red");
+        DockColorTools.PreviewColor(255, 255, 255, 100, out r, out g, out b);
+        Assert(r == 255 && g == 255 && b == 255, "100% dock brightness must be full white");
+        DockColorTools.PreviewColor(255, 255, 255, 60, out r, out g, out b);
+        Assert(r == g && g == b && r == 203,
+            "60% of the dock maximum must give 203 for white, got " + r);
+        DockColorTools.PreviewColor(255, 255, 255, 50, out r, out g, out b);
+        Assert(r == g && g == b && r == 188,
+            "50% of the dock maximum must give 188 for white, got " + r);
+        DockColorTools.PreviewColor(0, 0, 0, 60, out r, out g, out b);
+        Assert(r == 0 && g == 0 && b == 0, "black must stay black at any brightness");
+
+        // 100% physical = protocol byte 60 (per the user's dock measurement).
+        Assert(DockColorTools.BrightnessByteToPercent(60) == 100 &&
+               DockColorTools.BrightnessByteToPercent(30) == 50,
+            "protocol byte 60 must map to 100% and 30 to 50%");
+        Assert(DockColorTools.BrightnessPercentToByte(100) == 60 &&
+               DockColorTools.BrightnessPercentToByte(50) == 30 &&
+               DockColorTools.BrightnessPercentToByte(1) == 1,
+            "physical percent must map to the 1..60 protocol byte");
+        Assert(DockColorTools.BrightnessPercentToByte(150) == 60 &&
+               DockColorTools.BrightnessPercentToByte(0) == 1,
+            "protocol brightness must be clamped to 1..60");
+
+        // sRGB input -> linear storage -> sRGB preview round trip (8-bit).
+        Assert(DockColorTools.SrgbToLinearByte(255) == 255 &&
+               DockColorTools.SrgbToLinearByte(0) == 0,
+            "white and black must survive the sRGB/linear conversion");
+        byte linearGreen = DockColorTools.SrgbToLinearByte(31);
+        Assert(linearGreen >= 2 && linearGreen <= 5,
+            "sRGB 31 must become a small linear value, got " + linearGreen);
+        byte displayGreen = DockColorTools.LinearToSrgbByte(31);
+        Assert(displayGreen >= 95 && displayGreen <= 100,
+            "linear 31 must look pink in sRGB, got " + displayGreen);
+
+        // Colour groups compare displayed (sRGB) colours, not raw linear bytes.
+        Assert(DockColorTools.IsSameColorGroup(255, 0, 0, 255, 0, 0, 0),
+            "exact colours must match at tolerance 0");
+        Assert(!DockColorTools.IsSameColorGroup(255, 0, 0, 255, 31, 31, 16),
+            "pure red and raw 255,31,31 (pink) must not be one group at tolerance 16");
+        Assert(DockColorTools.IsSameColorGroup(255, 0, 0, 255, 31, 31, 100),
+            "raw red and pink must be one group at a wide tolerance");
+        Assert(DockColorTools.IsSameColorGroup(255, 0, 0, 239, 1, 0, 16),
+            "a near-red display shade must be grouped within tolerance 16");
+        Assert(!DockColorTools.IsLit(0, 0, 0) && DockColorTools.IsLit(1, 0, 0) &&
+               DockColorTools.IsLit(0, 0, 1),
+            "only a pure black LED counts as off");
+    }
+
     private static void TestDockEditorPreviewAndPauseContract()
     {
         // Must match dockPresetsContentSignature() (64-bit FNV-1a, lowercase hex).
@@ -4507,6 +5815,869 @@ internal static class TrayLearningTests
                cpp.Contains("editorPreviewFile"),
             "The in-bridge dock sync does not honor the editor pause/preview receipt.");
     }
+
+    private static void TestLearnedSettingsAndCustomGameUiContract()
+    {
+        var root = Path.GetFullPath(Path.Combine(
+            AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var xaml = File.ReadAllText(Path.Combine(root,
+            "ApexSenseBridgeTray", "GameListWindow.xaml"), Encoding.UTF8);
+        var code = File.ReadAllText(Path.Combine(root,
+            "ApexSenseBridgeTray", "GameListWindow.xaml.cs"), Encoding.UTF8);
+        var dialogXaml = File.ReadAllText(Path.Combine(root,
+            "ApexSenseBridgeTray", "CustomGameWindow.xaml"), Encoding.UTF8);
+        var dialogCode = File.ReadAllText(Path.Combine(root,
+            "ApexSenseBridgeTray", "CustomGameWindow.xaml.cs"), Encoding.UTF8);
+        var project = File.ReadAllText(Path.Combine(root,
+            "ApexSenseBridgeTray", "ApexSenseBridgeTray.csproj"), Encoding.UTF8);
+
+        Assert(xaml.Contains("CertifiedDetailHost") &&
+               xaml.Contains("LearnedDetailHost") &&
+               xaml.Contains("x:Name=\"DetailPanel\"") &&
+               xaml.Contains("PnlDetailLearnedHint") &&
+               xaml.Contains("BtnDeleteCustomGame") &&
+               xaml.Contains("BtnAddCustomGameCertified") &&
+               xaml.Contains("BtnAddCustomGameLearned") &&
+               xaml.Contains("BadgeDetailCustom") &&
+               xaml.Contains("RadMyGames") &&
+               xaml.Contains("IsDetailSelected"),
+            "The Learned tab no longer shares the certified detail editor, or custom-game controls are missing.");
+        Assert(code.Contains("AttachDetailPanelForTab") &&
+               code.Contains("selectedLearnedGame") &&
+               code.Contains("ResolveLearnedGame") &&
+               code.Contains("currentTabIndex == 2") &&
+               code.Contains("OnAddCustomGameClick") &&
+               code.Contains("ValidateCustomGameInput") &&
+               code.Contains("OnDeleteCustomGameClick") &&
+               code.Contains("TryGetCustomGameForExecutable") &&
+               code.Contains("EnsureCustomGameLearnedBindings") &&
+               code.Contains("EnsureManualBinding") &&
+               code.Contains("MarkCustomGameLearnedBindingSeeded") &&
+               code.Contains("RadMyGames") &&
+               code.Contains(".OrderBy(g => g.IsCustom ? 0 : 1)") &&
+               code.Contains("Loc_LearnedDetailSettingsHint"),
+            "Learned-file settings are not linked to the certified game view model or custom-game handlers are missing.");
+        Assert(dialogXaml.Contains("TxtTitle") &&
+               dialogXaml.Contains("TxtExecutable") &&
+               dialogXaml.Contains("TxtError") &&
+               dialogXaml.Contains("BtnBrowse") &&
+               dialogCode.Contains("Validator") &&
+               dialogCode.Contains("SuggestTitleFromExecutable") &&
+               project.Contains("CustomGameWindow.xaml") &&
+               project.Contains("CustomGameWindow.xaml.cs"),
+            "The Add custom game dialog is missing or not part of the Tray project.");
+
+        string[] newKeys =
+        {
+            "Loc_AddCustomGame", "Loc_AddCustomGameHint", "Loc_CustomGameDialogHint",
+            "Loc_CustomGameTitleLabel", "Loc_CustomGameTitlePlaceholder",
+            "Loc_CustomGameExecutableLabel", "Loc_CustomGameExecutablePlaceholder",
+            "Loc_CustomGameBrowse", "Loc_CustomGameAdd", "Loc_CustomGameTitleRequired",
+            "Loc_CustomGameExecutableRequired", "Loc_CustomGameExecutableInvalid",
+            "Loc_CustomGameDuplicateName", "Loc_CustomGameDuplicateExecutable",
+            "Loc_BadgeCustomGame", "Loc_CustomGameDelete", "Loc_CustomGameDeleteConfirm",
+            "Loc_CustomGameDeleteTitle", "Loc_CustomGameExecuted",
+            "Loc_LearnedDetailSettingsHint", "Loc_TabMyGames", "Loc_DetectionMethodManual"
+        };
+        foreach (var language in new[] { "en", "ru", "es", "fr", "ja", "ko", "pt", "vi", "zh" })
+        {
+            var json = File.ReadAllText(Path.Combine(root,
+                "ApexSenseBridgeTray", "Resources", "Languages", language + ".json"), Encoding.UTF8);
+            foreach (var key in newKeys)
+            {
+                Assert(json.Contains("\"" + key + "\""),
+                    "Language " + language + " is missing the 1.2.5 localization key " + key);
+            }
+        }
+    }
+
+    private static void TestManualCustomGameBindings(string root)
+    {
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var settings = new TraySettings();
+        var custom = new CustomGame
+        {
+            Title = "My Custom Game",
+            Normalized = CloudGameListService.Normalize("My Custom Game"),
+            Executable = @"D:\Games\Custom\MyCustom.exe"
+        };
+        Assert(settings.AddCustomGame(custom), "The custom game for the manual-binding test was rejected.");
+        Assert(!settings.GetCustomGames().Single().LearnedBindingSeeded,
+            "A freshly added custom game must start without the learned-binding seed flag.");
+        Assert(settings.MarkCustomGameLearnedBindingSeeded("mycustomgame"),
+            "The learned-binding seed flag was not set for the custom game.");
+        Assert(!settings.MarkCustomGameLearnedBindingSeeded("mycustomgame"),
+            "Setting the learned-binding seed flag twice must report no change.");
+        var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(restored.GetCustomGames().Single().LearnedBindingSeeded,
+            "The learned-binding seed flag did not survive the settings round-trip.");
+
+        var cachePath = Path.Combine(root, "manual-custom-learning.json");
+        var executable = Path.GetFullPath(@"D:\Games\Custom\MyCustom.exe");
+        using (var service = new ExecutableLearningService(cachePath, TimeSpan.Zero))
+        {
+            Assert(service.EnsureManualBinding(executable, "My Custom Game", "mycustomgame"),
+                "EnsureManualBinding did not create the learned row for the custom game.");
+            Assert(service.Count == 1, "The manual binding was not added exactly once.");
+            var binding = service.GetBindings().Single();
+            Assert(ExecutableLearningService.IsManualCustomBinding(binding) &&
+                   binding.Path == executable &&
+                   binding.Executable == "MyCustom.exe" &&
+                   binding.GameTitle == "My Custom Game" &&
+                   binding.GameNormalized == "mycustomgame" &&
+                   binding.SuccessfulSessions == 0,
+                "The manual custom-game binding had unexpected fields.");
+            Assert(service.EnsureManualBinding(executable, "My Custom Game", "mycustomgame") &&
+                   service.Count == 1,
+                "Repeating EnsureManualBinding duplicated or dropped the existing binding.");
+            Assert(!service.EnsureManualBinding(executable, "Other Game", "othergame"),
+                "EnsureManualBinding reassigned a binding owned by another game.");
+            Assert(!service.EnsureManualBinding(@"D:\Games\Custom\Bad.txt", "Bad", "bad"),
+                "EnsureManualBinding accepted a non-.exe path.");
+        }
+
+        using (var reloaded = new ExecutableLearningService(cachePath, TimeSpan.Zero))
+        {
+            reloaded.InitializeAsync();
+            WaitUntil(() => reloaded.Count == 1, TimeSpan.FromSeconds(2),
+                "The manual custom-game binding did not survive a cache reload.");
+            var binding = reloaded.GetBindings().Single();
+            Assert(ExecutableLearningService.IsManualCustomBinding(binding) &&
+                   binding.SuccessfulSessions == 0,
+                "A reloaded manual binding lost its marker or gained a fake session count.");
+        }
+    }
+
+    private static void TestRgbSettings()
+    {
+        var settings = new TraySettings();
+        Assert(!settings.DefaultRgbEnabled && settings.DefaultRgbColor == "#003791" &&
+               settings.GameRgbColors != null && settings.GameRgbColors.Count == 0,
+            "A fresh TraySettings must default to a disabled #003791 lightbar color with no per-game overrides.");
+
+        Assert(TraySettings.NormalizeRgbHex("#003791") == "#003791" &&
+               TraySettings.NormalizeRgbHex("a1b2c3") == "#A1B2C3" &&
+               TraySettings.NormalizeRgbHex("  #AbCdEf  ") == "#ABCDEF" &&
+               TraySettings.NormalizeRgbHex(null) == "" &&
+               TraySettings.NormalizeRgbHex("") == "" &&
+               TraySettings.NormalizeRgbHex("#12345") == "" &&
+               TraySettings.NormalizeRgbHex("#1234567") == "" &&
+               TraySettings.NormalizeRgbHex("12345g") == "" &&
+               TraySettings.NormalizeRgbHex("#12 345") == "" &&
+               TraySettings.NormalizeRgbHex("##003791") == "",
+            "NormalizeRgbHex did not enforce the canonical #RRGGBB form.");
+
+        byte r, g, b;
+        Assert(TraySettings.TryParseRgbHex("#003791", out r, out g, out b) && r == 0 && g == 0x37 && b == 0x91,
+            "TryParseRgbHex did not decode #003791.");
+        Assert(TraySettings.TryParseRgbHex("a1B2c3", out r, out g, out b) && r == 0xA1 && g == 0xB2 && b == 0xC3,
+            "TryParseRgbHex did not accept a bare hex color.");
+        r = g = b = 7;
+        Assert(!TraySettings.TryParseRgbHex("red", out r, out g, out b) && r == 0 && g == 0 && b == 0,
+            "TryParseRgbHex accepted an invalid color or left stale components.");
+
+        var colors = new TraySettings();
+        colors.SetGameRgbColor("alphagame", "Alpha Game", "112233");
+        Assert(colors.GameRgbColors.Count == 2 &&
+               colors.GetGameRgbColor("alphagame") == "#112233" &&
+               colors.GetGameRgbColor("ALPHAGAME") == "#112233" &&
+               colors.GetGameRgbColor("Alpha Game") == "#112233" &&
+               colors.GetGameRgbColor(" alpha game ") == "#112233" &&
+               colors.GetGameRgbColor("unknown") == "" &&
+               colors.GetGameRgbColor(null) == "" &&
+               colors.GetGameRgbColor("") == "",
+            "SetGameRgbColor did not store/read normalized and title aliases case-insensitively.");
+        colors.SetGameRgbColor("alphagame", "Alpha Game", "#aabbcc");
+        Assert(colors.GameRgbColors.Count == 2 &&
+               colors.GetGameRgbColor("alphagame") == "#AABBCC" &&
+               colors.GetGameRgbColor("Alpha Game") == "#AABBCC",
+            "Updating a per-game RGB color duplicated aliases or lost the canonical value.");
+        colors.SetGameRgbColor("alphagame", "Alpha Game", "not-a-color");
+        Assert(colors.GameRgbColors.Count == 0 && colors.GetGameRgbColor("alphagame") == "" &&
+               colors.GetGameRgbColor("Alpha Game") == "",
+            "An invalid per-game RGB color did not remove the override and both aliases.");
+        colors.SetGameRgbColor("alphagame", "Alpha Game", "#112233");
+        colors.SetGameRgbColor("alphagame", "Alpha Game", "");
+        Assert(colors.GameRgbColors.Count == 0,
+            "An empty per-game RGB color did not remove the override and both aliases.");
+
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        settings.DefaultRgbEnabled = true;
+        settings.DefaultRgbColor = "#AABBCC";
+        settings.SetGameRgbColor("betagame", "Beta Game", "#112233");
+        var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(restored.DefaultRgbEnabled && restored.DefaultRgbColor == "#AABBCC" &&
+               restored.GetGameRgbColor("betagame") == "#112233" &&
+               restored.GetGameRgbColor("Beta Game") == "#112233",
+            "RGB settings did not survive a serializer round-trip.");
+        var missing = serializer.Deserialize<TraySettings>("{\"AutoDetectGames\":true}");
+        Assert(!missing.DefaultRgbEnabled && missing.DefaultRgbColor == "#003791" &&
+               missing.GameRgbColors != null && missing.GameRgbColors.Count == 0,
+            "Missing RGB fields must fall back to the documented defaults.");
+
+        var messy = serializer.Deserialize<TraySettings>(
+            "{\"DefaultRgbEnabled\":true,\"DefaultRgbColor\":\"not-a-color\"," +
+            "\"GameRgbColors\":{\"alphagame\":\"#112233\",\"Alpha Game\":\"aabbcc\"," +
+            "\"betagame\":\"#12345\",\"broken\":\"#zzzzzz\",\"   \":\"#445566\",\"gammagame\":null}}");
+        messy.NormalizeRgbSettings();
+        Assert(messy.DefaultRgbColor == "#003791" &&
+               messy.GameRgbColors != null && messy.GameRgbColors.Count == 2 &&
+               messy.GetGameRgbColor("alphagame") == "#112233" &&
+               messy.GetGameRgbColor("Alpha Game") == "#AABBCC" &&
+               messy.GetGameRgbColor("betagame") == "" && messy.GetGameRgbColor("broken") == "" &&
+               messy.GetGameRgbColor("gammagame") == "",
+            "NormalizeRgbSettings did not restore defaults and drop malformed per-game colors.");
+        var nullRgb = serializer.Deserialize<TraySettings>(
+            "{\"DefaultRgbColor\":null,\"GameRgbColors\":null}");
+        nullRgb.NormalizeRgbSettings();
+        Assert(nullRgb.DefaultRgbColor == "#003791" && nullRgb.GameRgbColors != null &&
+               nullRgb.GameRgbColors.Count == 0,
+            "NormalizeRgbSettings did not null-guard the persisted RGB fields.");
+
+        var cleanup = new TraySettings();
+        Assert(cleanup.AddCustomGame(new CustomGame { Title = "Remove Me", Normalized = "removeme", Executable = @"D:\Games\Remove\Remove.exe" }) &&
+               cleanup.AddCustomGame(new CustomGame { Title = "Keep Me", Normalized = "keepme", Executable = @"D:\Games\Keep\Keep.exe" }),
+            "Could not create the RGB cleanup custom games.");
+        cleanup.SetGameRgbColor("removeme", "Remove Me", "#112233");
+        cleanup.SetGameRgbColor("keepme", "Keep Me", "#445566");
+        Assert(cleanup.RemoveCustomGame("REMOVEME"),
+            "RemoveCustomGame did not remove the custom game for RGB cleanup.");
+        Assert(cleanup.GetGameRgbColor("removeme") == "" &&
+               cleanup.GetGameRgbColor("Remove Me") == "" &&
+               cleanup.GetGameRgbColor("keepme") == "#445566" &&
+               cleanup.GetGameRgbColor("Keep Me") == "#445566" &&
+               cleanup.GameRgbColors.Count == 2,
+            "RemoveCustomGame did not clean both RGB aliases for the removed custom game.");
+
+        var root = Path.GetFullPath(Path.Combine(
+            AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var source = File.ReadAllText(Path.Combine(
+            root, "ApexSenseBridgeTray", "Models", "TraySettings.cs"), Encoding.UTF8);
+        Assert(source.Contains("settings.NormalizeRgbSettings();") &&
+               source.Contains("DefaultRgbColorHex = \"#003791\""),
+            "TraySettings.Load() does not normalize the persisted RGB settings.");
+    }
+
+    private static void TestRgbBridgeArguments()
+    {
+        var builder = typeof(EngineSessionManager).GetMethod("BuildArguments", BindingFlags.Static | BindingFlags.NonPublic);
+        Assert(builder != null, "EngineSessionManager.BuildArguments was not found.");
+        Func<TraySettings, string, string> build = (settings, gameTitle) =>
+            (string)builder.Invoke(null, new object[] { "standard", settings, 2, gameTitle });
+        string stateFileArgument = " --lightbar-state-file \"" + LightbarIdleService.StateFilePath + "\"";
+
+        var plain = new TraySettings();
+        string baseline = build(plain, "Alpha Game");
+        Assert(!baseline.Contains("--lightbar-default-color") && !baseline.Contains("--lightbar-game-color") &&
+               !baseline.Contains("--lightbar-state-file"),
+            "An unconfigured RGB setup must not add lightbar color or state-file arguments.");
+        Assert(baseline.Contains("--controller-calibration apex5:") &&
+               baseline.Contains("--touchpad-stick-buttons "),
+            "The RGB change dropped existing bridge arguments.");
+
+        var defaults = new TraySettings { DefaultRgbEnabled = true, DefaultRgbColor = "a1b2c3" };
+        defaults.GetControllerCalibration("apex5").SyncLightbar = false;
+        string defaultArgs = build(defaults, "Alpha Game");
+        Assert(defaultArgs.Contains(" --lightbar-default-color A1B2C3") &&
+               !defaultArgs.Contains("--lightbar-game-color") &&
+               !defaultArgs.Contains("#A1B2C3") &&
+               defaultArgs.Contains(stateFileArgument) &&
+               defaultArgs.IndexOf(" --lightbar-default-color ", StringComparison.Ordinal) >
+               defaultArgs.IndexOf("--controller-calibration apex6:", StringComparison.Ordinal),
+            "An enabled default RGB color was not passed after the calibration args, or the SyncLightbar toggle gated it.");
+
+        defaults.DefaultRgbColor = "#003791";
+        string hashArgs = build(defaults, "Alpha Game");
+        Assert(hashArgs.Contains(" --lightbar-default-color 003791") &&
+               !hashArgs.Contains("--lightbar-default-color #"),
+            "A #RRGGBB default color must be sent as bare uppercase RRGGBB.");
+
+        defaults.DefaultRgbColor = "red";
+        string invalidDefault = build(defaults, "Alpha Game");
+        Assert(!invalidDefault.Contains("--lightbar-default-color"),
+            "An invalid default RGB color was passed to the bridge.");
+        Assert(invalidDefault.Contains(stateFileArgument),
+            "An enabled default RGB policy must still pass the live state file when its color is invalid.");
+        defaults.DefaultRgbEnabled = false;
+        defaults.DefaultRgbColor = "#A1B2C3";
+        string disabledDefault = build(defaults, "Alpha Game");
+        Assert(!disabledDefault.Contains("--lightbar-default-color") &&
+               !disabledDefault.Contains("--lightbar-state-file"),
+            "A disabled default RGB color without per-game colors was passed to the bridge.");
+
+        var perGame = new TraySettings();
+        perGame.GetControllerCalibration("apex5").SyncLightbar = false;
+        perGame.GetControllerCalibration("apex6").SyncLightbar = false;
+        perGame.SetGameRgbColor("alphagame", "Alpha Game", "112233");
+        string alphaArgs = build(perGame, "Alpha Game");
+        Assert(alphaArgs.Contains(" --lightbar-game-color 112233") &&
+               alphaArgs.Contains(stateFileArgument) &&
+               !alphaArgs.Contains("--lightbar-default-color"),
+            "The active game's per-game RGB override or the live state file was not passed to the bridge.");
+        string otherArgs = build(perGame, "Other Game");
+        Assert(!otherArgs.Contains("--lightbar-game-color") &&
+               otherArgs.Contains(stateFileArgument),
+            "A per-game RGB policy must pass the live state file to any session without leaking the active game color.");
+        string manualArgs = build(perGame, "Forced manual bridge");
+        Assert(!manualArgs.Contains("--lightbar-game-color") &&
+               manualArgs.Contains(stateFileArgument),
+            "A manual bridge session (generic session title) must still pass the live state file for the running game.");
+        perGame.SetGameRgbColor("alphagame", "Alpha Game", "not-a-color");
+        string removedArgs = build(perGame, "Alpha Game");
+        Assert(!removedArgs.Contains("--lightbar-game-color") &&
+               !removedArgs.Contains("--lightbar-state-file"),
+            "An invalid per-game RGB override was passed to the bridge, or the state file stayed after the policy was removed.");
+
+        // A color stored only under the normalized identity must still resolve
+        // when StartSession passes the display title.
+        var normalizedOnly = new TraySettings();
+        normalizedOnly.GameRgbColors = new Dictionary<string, string> { { "alphagame", "#445566" } };
+        string normalizedArgs = build(normalizedOnly, "Alpha Game");
+        Assert(normalizedArgs.Contains(" --lightbar-game-color 445566") &&
+               normalizedArgs.Contains(stateFileArgument),
+            "The per-game lookup did not resolve the display title to a normalized-keyed color, or dropped the state file.");
+
+        var both = new TraySettings
+        {
+            DefaultRgbEnabled = true,
+            DefaultRgbColor = "#003791"
+        };
+        both.GetControllerCalibration("apex5").SyncLightbar = false;
+        both.GetControllerCalibration("apex6").SyncLightbar = false;
+        both.SetGameRgbColor("alphagame", "Alpha Game", "#AABBCC");
+        string bothArgs = build(both, "Alpha Game");
+        int defaultIndex = bothArgs.IndexOf(" --lightbar-default-color 003791", StringComparison.Ordinal);
+        int gameIndex = bothArgs.IndexOf(" --lightbar-game-color AABBCC", StringComparison.Ordinal);
+        int stateIndex = bothArgs.IndexOf(" --lightbar-state-file \"", StringComparison.Ordinal);
+        int calibrationIndex = bothArgs.IndexOf("--controller-calibration apex6:", StringComparison.Ordinal);
+        Assert(defaultIndex > calibrationIndex && gameIndex > defaultIndex && stateIndex > gameIndex,
+            "Default, per-game and state-file RGB arguments must be appended after the calibration args in a stable order.");
+        Assert(bothArgs.Contains("--lightbar-default-color 003791") &&
+               bothArgs.Contains("--lightbar-game-color AABBCC") &&
+               bothArgs.Contains(stateFileArgument),
+            "Default, per-game and state-file RGB arguments must be able to coexist.");
+    }
+
+    private static void TestLightbarIdleStateText(string testRoot)
+    {
+        const string catalogJson = "{\"games\":[" +
+            "{\"title\":\"Alpha Game\",\"normalized\":\"alphagame\",\"profile\":\"standard\",\"steamAppId\":1101,\"steamAppIdVerified\":true,\"executables\":[\"AlphaGame.exe\",\"AlphaLauncher.exe\"]}," +
+            "{\"title\":\"Beta Game\",\"normalized\":\"betagame\",\"profile\":\"standard\",\"steamAppId\":1102,\"steamAppIdVerified\":true,\"executables\":[\"Beta.exe\"]}," +
+            "{\"title\":\"Gamma Game\",\"normalized\":\"gammagame\",\"profile\":\"standard\",\"steamAppId\":1103,\"steamAppIdVerified\":true,\"executables\":[\"Gamma.exe\"]}," +
+            "{\"title\":\"GTA 6\",\"normalized\":\"gta6\",\"profile\":\"standard\",\"steamAppId\":1105,\"steamAppIdVerified\":true,\"executables\":[\"GTA6.exe\"]}," +
+            "{\"title\":\"Learned Game\",\"normalized\":\"learnedgame\",\"profile\":\"standard\",\"steamAppId\":1104,\"steamAppIdVerified\":true,\"executables\":[\"LearnedGame.exe\"]}" +
+            "]}";
+        var games = CreateGameList(catalogJson);
+        Func<TraySettings, ExecutableLearningService, string> buildState = (settings, learning) =>
+        {
+            games.SetCustomGames(settings.GetCustomGames());
+            using (var service = new LightbarIdleService(settings, games, learning))
+                return service.BuildStateText();
+        };
+        Func<TraySettings, ExecutableLearningService, Func<string>, string> buildStateWithProvider =
+            (settings, learning, provider) =>
+            {
+                games.SetCustomGames(settings.GetCustomGames());
+                using (var service = new LightbarIdleService(settings, games, learning, provider))
+                    return service.BuildStateText();
+            };
+
+        var empty = new TraySettings();
+        Assert(buildState(empty, null) == "",
+            "A fresh profile with no RGB settings must not produce helper state.");
+        Assert(buildStateWithProvider(empty, null, () => "GTA 6") == "",
+            "A running game without any RGB policy must not produce helper state.");
+
+        var defaultOnly = new TraySettings { DefaultRgbEnabled = true, DefaultRgbColor = "a1b2c3" };
+        defaultOnly.GetControllerCalibration("apex5").LightbarBrightnessPercent = 30;
+        defaultOnly.GetControllerCalibration("apex6").LightbarBrightnessPercent = 80;
+        string defaultState = buildState(defaultOnly, null);
+        Assert(defaultState == "version=1\ndefaultEnabled=1\ndefault=A1B2C3\napex5Brightness=30\napex6Brightness=80\ngameRunning=0\n",
+            "Default-only lightbar state is wrong: " + defaultState.Replace("\n", "\\n"));
+
+        var plainDefault = new TraySettings { DefaultRgbEnabled = true };
+        string plainState = buildState(plainDefault, null);
+        Assert(plainState.Contains("default=003791\n") &&
+               plainState.Contains("apex5Brightness=100\n") &&
+               plainState.Contains("apex6Brightness=100\n") &&
+               plainState.Contains("gameRunning=0\n") &&
+               !plainState.Contains("activeGameColor="),
+            "Missing calibrations must default to full brightness, #003791 and gameRunning=0.");
+
+        var clamped = new TraySettings { DefaultRgbEnabled = true, DefaultRgbColor = "#112233" };
+        clamped.ControllerCalibrations = new Dictionary<string, ControllerCalibration>
+        {
+            { "apex5", new ControllerCalibration { LightbarBrightnessPercent = 250 } },
+            { "apex6", new ControllerCalibration { LightbarBrightnessPercent = -7 } }
+        };
+        string clampedState = buildState(clamped, null);
+        Assert(clampedState.Contains("apex5Brightness=100\n") &&
+               clampedState.Contains("apex6Brightness=0\n"),
+            "The lightbar brightness values were not clamped to 0..100.");
+
+        var catalogState = new TraySettings();
+        catalogState.SetGameRgbColor("gammagame", "Gamma Game", "#334455");
+        catalogState.SetGameRgbColor("alphagame", "Alpha Game", "112233");
+        string state = buildState(catalogState, null);
+        Assert(state.Contains("defaultEnabled=0\n") && state.Contains("default=003791\n"),
+            "A disabled default color must still be written when a usable game line exists.");
+        Assert(state.Contains("game=112233|AlphaGame.exe|AlphaLauncher.exe\n"),
+            "The catalog executable filenames were not emitted for the per-game color: " +
+            state.Replace("\n", "\\n"));
+        Assert(state.Contains("game=334455|Gamma.exe\n"),
+            "The second configured game did not produce its own line.");
+        Assert(state.Contains("gameRunning=0\n") && !state.Contains("activeGameColor="),
+            "Without a running game the state must set gameRunning=0 and omit activeGameColor.");
+        Assert(state.Split('\n').Count(line => line.StartsWith("game=112233|", StringComparison.Ordinal)) == 1,
+            "The normalized/title aliases produced duplicate game lines.");
+        int alphaIndex = state.IndexOf("game=112233|", StringComparison.Ordinal);
+        int gammaIndex = state.IndexOf("game=334455|", StringComparison.Ordinal);
+        Assert(alphaIndex > 0 && gammaIndex > alphaIndex,
+            "Game lines are not sorted deterministically by canonical game identity.");
+
+        string unconfiguredRunning = buildStateWithProvider(catalogState, null, () => "Beta Game");
+        Assert(unconfiguredRunning.Contains("gameRunning=1\n") &&
+               !unconfiguredRunning.Contains("activeGameColor=") &&
+               unconfiguredRunning.Contains("game=112233|AlphaGame.exe|AlphaLauncher.exe\n"),
+            "A running game without an RGB override must set gameRunning=1 without an activeGameColor line.");
+        string activeWithoutDefault = buildStateWithProvider(catalogState, null, () => "Alpha Game");
+        Assert(activeWithoutDefault.Contains("defaultEnabled=0\n") &&
+               activeWithoutDefault.Contains("gameRunning=1\n") &&
+               activeWithoutDefault.Contains("activeGameColor=112233\n"),
+            "A running per-game color must be emitted even when the default RGB toggle is off.");
+
+        var syncOn = new TraySettings { DefaultRgbEnabled = true };
+        syncOn.GetControllerCalibration("apex5").SyncLightbar = true;
+        syncOn.GetControllerCalibration("apex6").SyncLightbar = true;
+        Assert(buildState(syncOn, null).Contains("defaultEnabled=1\n"),
+            "The idle lightbar state must not depend on the SyncLightbar toggle.");
+
+        var badDefault = new TraySettings { DefaultRgbEnabled = true, DefaultRgbColor = "bad" };
+        badDefault.SetGameRgbColor("betagame", "Beta Game", "#112233");
+        string badDefaultState = buildState(badDefault, null);
+        Assert(badDefaultState.Contains("defaultEnabled=0\n") &&
+               !badDefaultState.Contains("default=") &&
+               badDefaultState.Contains("game=112233|Beta.exe\n"),
+            "An invalid default color with a valid per-game color must disable the default without dropping game lines.");
+
+        string learnedRoot = Path.Combine(testRoot, "rgb-idle-learning");
+        Directory.CreateDirectory(learnedRoot);
+        string cachePath = Path.Combine(learnedRoot, "learned_executables.json");
+        using (var learning = new ExecutableLearningService(cachePath, TimeSpan.Zero))
+        {
+            Assert(learning.EnsureManualBinding(@"D:\Games\Learned\LearnedGame.exe", "Learned Game", "learnedgame"),
+                "Could not seed the learned RGB test binding.");
+            var mixed = new TraySettings();
+            mixed.SetGameExecutable("betagame", @"E:\Games\Beta\Beta.exe");
+            mixed.SetGameRgbColor("betagame", "Beta Game", "#AABBCC");
+            mixed.SetGameRgbColor("learnedgame", "Learned Game", "#00FF00");
+            string mixedState = buildState(mixed, learning);
+            Assert(mixedState.Contains("game=AABBCC|E:\\Games\\Beta\\Beta.exe|Beta.exe\n"),
+                "The configured settings executable was not emitted before the catalog filename.");
+            Assert(mixedState.Contains("game=00FF00|D:\\Games\\Learned\\LearnedGame.exe|LearnedGame.exe\n"),
+                "The learned binding path was not emitted before the catalog filename.");
+        }
+
+        var customSettings = new TraySettings();
+        Assert(customSettings.AddCustomGame(new CustomGame
+        {
+            Title = "My Custom",
+            Normalized = "mycustom",
+            Executable = @"D:\Games\Custom\MyCustom.exe"
+        }), "Could not add the custom game for the RGB state test.");
+        customSettings.SetGameRgbColor("mycustom", "My Custom", "#445566");
+        string customState = buildState(customSettings, null);
+        Assert(customState.Contains("game=445566|D:\\Games\\Custom\\MyCustom.exe\n"),
+            "The custom game executable was not emitted in the lightbar state.");
+        Assert(customState.Split('\n').Count(line => line.StartsWith("game=445566|", StringComparison.Ordinal)) == 1,
+            "The custom game's normalized/title aliases produced duplicate game lines.");
+        string runningCustomState = buildStateWithProvider(customSettings, null, () => "My Custom");
+        Assert(runningCustomState.Contains("gameRunning=1\n") &&
+               runningCustomState.Contains("activeGameColor=445566\n"),
+            "A running custom game title did not resolve its per-game active color.");
+
+        // The motivating case: a manual bridge runs under its generic title
+        // while GTA 6 is actually running; the state file must carry its blue.
+        var gtaSettings = new TraySettings { DefaultRgbEnabled = true, DefaultRgbColor = "#003791" };
+        gtaSettings.SetGameRgbColor("gta6", "GTA 6", "#00007C");
+        string gtaState = buildStateWithProvider(gtaSettings, null, () => "GTA 6");
+        Assert(gtaState.Contains("gameRunning=1\n") &&
+               gtaState.Contains("activeGameColor=00007C\n") &&
+               !gtaState.Contains("activeGameColor=#") &&
+               gtaState.Contains("game=00007C|GTA6.exe\n"),
+            "The running GTA 6 game did not emit gameRunning=1 and its bare activeGameColor: " +
+            gtaState.Replace("\n", "\\n"));
+        int brightnessLine = gtaState.IndexOf("apex6Brightness=", StringComparison.Ordinal);
+        int runningLine = gtaState.IndexOf("gameRunning=", StringComparison.Ordinal);
+        int activeLine = gtaState.IndexOf("activeGameColor=", StringComparison.Ordinal);
+        int gameLine = gtaState.IndexOf("game=00007C|", StringComparison.Ordinal);
+        Assert(brightnessLine >= 0 && runningLine > brightnessLine && activeLine > runningLine &&
+               gameLine > activeLine,
+            "gameRunning/activeGameColor must sit after brightness and before game lines.");
+
+        var normalizedRunning = new TraySettings { DefaultRgbEnabled = true };
+        normalizedRunning.GameRgbColors = new Dictionary<string, string> { { "gta6", "#00007C" } };
+        Assert(buildStateWithProvider(normalizedRunning, null, () => "GTA 6").Contains("activeGameColor=00007C\n"),
+            "A running display title must resolve a per-game color stored only under its normalized identity.");
+
+        string whitespaceRunning = buildStateWithProvider(gtaSettings, null, () => "   ");
+        Assert(whitespaceRunning.Contains("gameRunning=0\n") &&
+               !whitespaceRunning.Contains("activeGameColor="),
+            "A whitespace running-game title must behave like no running game.");
+        string throwingRunning = buildStateWithProvider(gtaSettings, null,
+            () => { throw new InvalidOperationException("running game probe failed"); });
+        Assert(throwingRunning.Contains("gameRunning=0\n") &&
+               !throwingRunning.Contains("activeGameColor=") &&
+               throwingRunning.Contains("default=003791\n"),
+            "A throwing running-game provider must be ignored without dropping the rest of the state.");
+        string nullRunning = buildStateWithProvider(gtaSettings, null, () => null);
+        Assert(nullRunning.Contains("gameRunning=0\n") &&
+               !nullRunning.Contains("activeGameColor="),
+            "A null running-game title must behave like no running game.");
+
+        var junk = new TraySettings();
+        junk.GameExecutables = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "junkgame", "D:\\Games\\Bad|Name.exe" },
+            { "junkgame2", "D:\\Games\\Bad\r\nName.exe" },
+            { "junkgame3", "   " }
+        };
+        junk.GameRgbColors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "junkgame", "#112233" },
+            { "junkgame2", "#223344" },
+            { "junkgame3", "#334455" }
+        };
+        Assert(buildState(junk, null) == "",
+            "Games whose only executable patterns are empty/|/newline values must be skipped.");
+
+        var badColors = new TraySettings();
+        badColors.GameRgbColors = new Dictionary<string, string>
+        {
+            { "alphagame", "#zzzzzz" },
+            { "betagame", "#12345" },
+            { "gammagame", null }
+        };
+        Assert(buildState(badColors, null) == "",
+            "Malformed per-game RGB colors must be ignored.");
+
+        var noPatterns = new TraySettings();
+        noPatterns.SetGameRgbColor("unknown game", "Unknown Game", "#112233");
+        Assert(buildState(noPatterns, null) == "",
+            "A valid color without any executable patterns must not produce a game line or helper state.");
+        Assert(buildStateWithProvider(noPatterns, null, () => "Unknown Game") == "",
+            "A running game without a usable state rule must not produce helper state.");
+    }
+
+    private static void TestLightbarIdleWiringContract()
+    {
+        var root = Path.GetFullPath(Path.Combine(
+            AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var app = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "App.xaml.cs"), Encoding.UTF8);
+        var service = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Services", "LightbarIdleService.cs"), Encoding.UTF8);
+        var engine = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Services", "EngineSessionManager.cs"), Encoding.UTF8);
+        var traySettingsSource = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Models", "TraySettings.cs"), Encoding.UTF8);
+        var trayProject = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "ApexSenseBridgeTray.csproj"), Encoding.UTF8);
+        var testProject = File.ReadAllText(Path.Combine(root, "tests", "ApexSenseBridgeTray.LearningTests.csproj"), Encoding.UTF8);
+
+        int fieldIndex = app.IndexOf("private LightbarIdleService lightbarIdleService;", StringComparison.Ordinal);
+        int learnIndex = app.IndexOf("learningService.InitializeAsync();", StringComparison.Ordinal);
+        int createIndex = app.IndexOf("new LightbarIdleService(settings, gameListService, learningService, GetLightbarRunningGameTitle)", StringComparison.Ordinal);
+        int startIndex = app.IndexOf("lightbarIdleService.Start();", StringComparison.Ordinal);
+        int monitorIndex = app.IndexOf("monitorService = new ProcessMonitorService(", StringComparison.Ordinal);
+        const string disposeCall = "lightbarIdleService.Dispose();";
+        int disposeCount = (app.Length - app.Replace(disposeCall, "").Length) / disposeCall.Length;
+        Assert(fieldIndex >= 0 && learnIndex >= 0 && monitorIndex >= 0 && createIndex > learnIndex &&
+               createIndex > monitorIndex && startIndex > createIndex && disposeCount >= 2,
+            "App does not create (after monitorService/learning), start and dispose the LightbarIdleService in both cleanup paths.");
+        Assert(trayProject.Contains("<Compile Include=\"Services\\LightbarIdleService.cs\" />") &&
+               testProject.Contains("<Compile Include=\"..\\ApexSenseBridgeTray\\Services\\LightbarIdleService.cs\">") &&
+               testProject.Contains("<Link>Production\\LightbarIdleService.cs</Link>"),
+            "LightbarIdleService.cs is not compiled by the Tray and learning-test projects.");
+
+        int providerStart = app.IndexOf("private string GetLightbarRunningGameTitle()", StringComparison.Ordinal);
+        int providerEnd = providerStart >= 0
+            ? app.IndexOf("internal void RefreshDockProfileSync()", providerStart, StringComparison.Ordinal)
+            : -1;
+        string provider = providerStart >= 0 && providerEnd > providerStart
+            ? app.Substring(providerStart, providerEnd - providerStart)
+            : string.Empty;
+        Assert(provider.Contains("BridgeSession.ReadActiveSession()") &&
+               provider.Contains("LocalizationManager.Get(\"Loc_ManualBridgeGameTitle\")") &&
+               provider.Contains("TryGetRunningGameWindow") &&
+               provider.Contains("catch") &&
+               provider.Contains("return null;"),
+            "App's running-game provider does not prefer the auto-session title and fall back to the running game window.");
+
+        Assert(LightbarIdleService.StateFilePath ==
+               Path.Combine(TriggerStudioPaths.DataDirectory, "lightbar_idle_state.txt") &&
+               LightbarIdleService.StopFilePath ==
+               Path.Combine(TriggerStudioPaths.DataDirectory, "lightbar_idle.stop"),
+            "The lightbar idle state/stop files are not in the shared data directory.");
+        Assert(LightbarIdleService.BuildHelperArguments(4321, @"C:\Data\lightbar_idle.stop", @"C:\Data\lightbar_idle_state.txt") ==
+               "lightbar-idle --owner-pid 4321 --stop-file \"C:\\Data\\lightbar_idle.stop\" --state-file \"C:\\Data\\lightbar_idle_state.txt\" --poll-ms 500",
+            "The lightbar-idle helper command line does not match the engine contract.");
+        Assert(service.Contains("InstallLocator.ResolveHelper(\"ApexSenseBridgeRGB.exe\")") &&
+               service.Contains("CreateNoWindow = true") &&
+               service.Contains("Process.GetCurrentProcess().Id") &&
+               service.Contains("--poll-ms 500") &&
+               service.Contains("[LightbarIdle]") &&
+               service.Contains("new UTF8Encoding(false)") &&
+               service.Contains("File.Replace(") &&
+               service.Contains("WaitForExit(2000)") &&
+               service.Contains("Kill()") &&
+               service.Contains("stateTimer.Change(1000, 1000)") &&
+               service.Contains("restartTimer.Change(3000, 5000)") &&
+               service.Contains("internal string BuildStateText()") &&
+               service.Contains("lightbar_idle_state.txt") &&
+               service.Contains("lightbar_idle.stop"),
+            "The lightbar-idle supervisor does not implement the expected lifecycle contract.");
+        Assert(service.Contains("Func<string> runningGameTitleProvider = null") &&
+               service.Contains("runningGameTitleProvider") &&
+               service.Contains("ReadRunningGameTitle") &&
+               service.Contains("gameRunning=") &&
+               service.Contains("activeGameColor="),
+            "LightbarIdleService does not expose the running-game provider or the live policy state lines.");
+        Assert(engine.Contains("BuildLightbarColorArguments(settings, gameTitle)") &&
+               engine.Contains("--lightbar-default-color") &&
+               engine.Contains("--lightbar-game-color") &&
+               engine.Contains("--lightbar-state-file") &&
+               engine.Contains("LightbarIdleService.StateFilePath") &&
+               engine.Contains("settings.DefaultRgbEnabled") &&
+               engine.Contains("settings.GetGameRgbColor(gameTitle)"),
+            "EngineSessionManager does not append the lightbar RGB or live state-file arguments.");
+        Assert(traySettingsSource.Contains("settings.NormalizeRgbSettings();") &&
+               traySettingsSource.Contains("if (GameRgbColors != null) RemoveDictionaryKeys(GameRgbColors, keys);"),
+            "TraySettings does not normalize RGB settings on load or clean them with custom games.");
+    }
+
+    private static void TestRgbUiContract()
+    {
+        var root = Path.GetFullPath(Path.Combine(
+            AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var trayDir = Path.Combine(root, "ApexSenseBridgeTray");
+        var xaml = File.ReadAllText(Path.Combine(trayDir, "GameListWindow.xaml"), Encoding.UTF8);
+        var code = File.ReadAllText(Path.Combine(trayDir, "GameListWindow.xaml.cs"), Encoding.UTF8);
+        var project = File.ReadAllText(Path.Combine(trayDir, "ApexSenseBridgeTray.csproj"), Encoding.UTF8);
+        var pickerXamlPath = Path.Combine(trayDir, "RgbColorWindow.xaml");
+        var pickerCodePath = Path.Combine(trayDir, "RgbColorWindow.xaml.cs");
+
+        Assert(File.Exists(pickerXamlPath) && File.Exists(pickerCodePath),
+            "The RGB color picker RgbColorWindow.xaml/.xaml.cs is missing.");
+        var pickerXaml = File.ReadAllText(pickerXamlPath, Encoding.UTF8);
+        var pickerCode = File.ReadAllText(pickerCodePath, Encoding.UTF8);
+
+        // --- RgbColorWindow: modal chrome, presets, sliders, validation, result ---
+        Assert(project.Contains("<Page Include=\"RgbColorWindow.xaml\">") &&
+               project.Contains("<Compile Include=\"RgbColorWindow.xaml.cs\">") &&
+               project.Contains("<DependentUpon>RgbColorWindow.xaml</DependentUpon>"),
+            "RgbColorWindow.xaml/.xaml.cs are not registered in ApexSenseBridgeTray.csproj.");
+        Assert(pickerXaml.Contains("x:Key=\"ColorCircleButton\"") &&
+               pickerXaml.Contains("Tag=\"#003791\"") && pickerXaml.Contains("Tag=\"#00A2FF\"") &&
+               pickerXaml.Contains("Tag=\"#FF2222\"") && pickerXaml.Contains("Tag=\"#00E676\"") &&
+               pickerXaml.Contains("Tag=\"#FFB300\"") && pickerXaml.Contains("Tag=\"#9D4EDD\"") &&
+               pickerXaml.Contains("Tag=\"#FFFFFF\"") &&
+               pickerXaml.Contains("Click=\"OnColorPresetClick\"") &&
+               pickerXaml.Contains("x:Name=\"SliderR\"") && pickerXaml.Contains("x:Name=\"SliderG\"") &&
+               pickerXaml.Contains("x:Name=\"SliderB\"") && pickerXaml.Contains("x:Name=\"BoxColorPreview\"") &&
+               pickerXaml.Contains("Minimum=\"0\"") && pickerXaml.Contains("Maximum=\"255\"") &&
+               pickerXaml.Contains("x:Name=\"TxtHex\"") && pickerXaml.Contains("OnHexTextChanged") &&
+               pickerXaml.Contains("x:Name=\"BtnOk\"") && pickerXaml.Contains("x:Name=\"BtnCancel\"") &&
+               pickerXaml.Contains("Click=\"OnOkClick\"") && pickerXaml.Contains("Click=\"OnCancelClick\"") &&
+               pickerXaml.Contains("PreviewKeyDown=\"OnPreviewKeyDown\"") &&
+               pickerXaml.Contains("MouseLeftButtonDown=\"OnWindowDrag\"") &&
+               pickerXaml.Contains("WindowStartupLocation=\"CenterOwner\"") &&
+               pickerXaml.Contains("WindowStyle=\"None\"") &&
+               pickerXaml.Contains("ConsoleWindowFrame") &&
+               pickerXaml.Contains("Loc_RgbColorWindowTitle") && pickerXaml.Contains("Loc_RgbColorWindowHint") &&
+               pickerXaml.Contains("Loc_RgbColorRed") && pickerXaml.Contains("Loc_RgbColorGreen") &&
+               pickerXaml.Contains("Loc_RgbColorBlue") && pickerXaml.Contains("Loc_RgbColorHexInvalid") &&
+               pickerXaml.Contains("Loc_BtnApplyRgb") && pickerXaml.Contains("Loc_Cancel"),
+            "RgbColorWindow.xaml is missing presets, RGB sliders/preview, hex validation or modal chrome.");
+        Assert(pickerCode.Contains("public string SelectedHex") &&
+               pickerCode.Contains("public RgbColorWindow(string initialHex") &&
+               pickerCode.Contains("TraySettings.NormalizeRgbHex") &&
+               pickerCode.Contains("TraySettings.TryParseRgbHex") &&
+               pickerCode.Contains("SelectedHex = normalized") &&
+               pickerCode.Contains("Key.Escape") &&
+               pickerCode.Contains("CloseWithResult(true)") &&
+               pickerCode.Contains("DialogResult = result;") &&
+               pickerCode.Contains("OnColorPresetClick") &&
+               pickerCode.Contains("OnRgbSliderChanged") &&
+               pickerCode.Contains("OnHexTextChanged") &&
+               pickerCode.Contains("SetHexValid"),
+            "RgbColorWindow.xaml.cs does not expose a normalized SelectedHex with OK/Cancel/Escape handling.");
+
+        // --- Default RGB setting: rows, handlers and model visibility ---
+        string[] defaultRgbNames =
+        {
+            "TileSettingDefaultRgb", "BadgeSettingDefaultRgb", "DotSettingDefaultRgb",
+            "RowDefaultRgbColor", "SwatchDefaultRgbColor", "TxtDefaultRgbColor",
+            "BtnDefaultRgbColor"
+        };
+        foreach (var name in defaultRgbNames)
+            Assert(CountOf(xaml, "x:Name=\"" + name + "\"") == 1,
+                "GameListWindow.xaml must declare " + name + " exactly once.");
+        int brightnessIndex = xaml.IndexOf("x:Name=\"RowLightbarBrightness\"", StringComparison.Ordinal);
+        int defaultToggleIndex = xaml.IndexOf("x:Name=\"TileSettingDefaultRgb\"", StringComparison.Ordinal);
+        int defaultColorIndex = xaml.IndexOf("x:Name=\"RowDefaultRgbColor\"", StringComparison.Ordinal);
+        int zoneEmulationIndex = xaml.IndexOf("x:Name=\"TileSettingZoneEmulation\"", StringComparison.Ordinal);
+        Assert(brightnessIndex >= 0 && defaultToggleIndex > brightnessIndex &&
+               defaultColorIndex > defaultToggleIndex && zoneEmulationIndex > defaultColorIndex,
+            "The default RGB rows must sit directly under the lightbar rows in the settings column.");
+        Assert(xaml.Contains("MouseLeftButtonDown=\"OnSettingDefaultRgbToggled\"") &&
+               xaml.Contains("Click=\"OnDefaultRgbColorClick\"") &&
+               xaml.Contains("ToolTip=\"{DynamicResource Loc_DefaultRgbHint}\"") &&
+               xaml.Contains("ToolTip=\"{DynamicResource Loc_DefaultRgbColorHint}\"") &&
+               xaml.Contains("Loc_DefaultRgbChooseColor") &&
+               xaml.Contains("Loc_DefaultRgbColor}"),
+            "The default RGB toggle/color row wiring or labels are missing from GameListWindow.xaml.");
+        Assert(code.Contains("OnSettingDefaultRgbToggled") &&
+               code.Contains("settings.DefaultRgbEnabled = !settings.DefaultRgbEnabled;") &&
+               code.Contains("UpdateSettingToggle(BadgeSettingDefaultRgb, DotSettingDefaultRgb, settings.DefaultRgbEnabled)") &&
+               code.Contains("TileSettingDefaultRgb.Visibility = TileSettingSyncLightbar.Visibility;") &&
+               code.Contains("TileSettingDefaultRgb.IsEnabled = TileSettingSyncLightbar.IsEnabled;") &&
+               code.Contains("RowDefaultRgbColor.Visibility = TileSettingSyncLightbar.Visibility;") &&
+               code.Contains("RowDefaultRgbColor.IsEnabled = TileSettingSyncLightbar.IsEnabled;") &&
+               code.Contains("UpdateRgbSettingViews();") &&
+               code.Contains("ApplyRgbSwatch(SwatchDefaultRgbColor, TxtDefaultRgbColor, defaultColor);") &&
+               code.Contains("settings.DefaultRgbColor = normalized;") &&
+               code.Contains("new RgbColorWindow(current, LocalizationManager.Get(\"Loc_DefaultRgb\"))") &&
+               code.Contains("OnDefaultRgbColorClick"),
+            "Default RGB visibility, toggle/color handlers or swatch refresh are not wired in GameListWindow.xaml.cs.");
+
+        int col1Start = code.IndexOf("private FrameworkElement[] GetSettingsCol1Items", StringComparison.Ordinal);
+        int col1End = code.IndexOf("private FrameworkElement GetFocusedSettingsItem", StringComparison.Ordinal);
+        Assert(col1Start >= 0 && col1End > col1Start,
+            "GetSettingsCol1Items was not found in GameListWindow.xaml.cs.");
+        string col1 = code.Substring(col1Start, col1End - col1Start);
+        int col1Brightness = col1.IndexOf("RowLightbarBrightness", StringComparison.Ordinal);
+        int col1DefaultToggle = col1.IndexOf("TileSettingDefaultRgb", StringComparison.Ordinal);
+        int col1DefaultButton = col1.IndexOf("BtnDefaultRgbColor", StringComparison.Ordinal);
+        Assert(col1Brightness >= 0 && col1DefaultToggle > col1Brightness && col1DefaultButton > col1DefaultToggle,
+            "GetSettingsCol1Items must expose TileSettingDefaultRgb and BtnDefaultRgbColor after the lightbar rows.");
+        int activateStart = code.IndexOf("private void ActivateCurrentItem()", StringComparison.Ordinal);
+        int activateEnd = code.IndexOf("private void DeleteLearnedItemPrompt", StringComparison.Ordinal);
+        string activate = activateStart >= 0 && activateEnd > activateStart
+            ? code.Substring(activateStart, activateEnd - activateStart)
+            : string.Empty;
+        Assert(activate.Contains("item == TileSettingDefaultRgb") &&
+               activate.Contains("OnSettingDefaultRgbToggled") &&
+               activate.Contains("item == BtnDefaultRgbColor") &&
+               activate.Contains("OnDefaultRgbColorClick"),
+            "Gamepad activation does not dispatch the default RGB toggle/color button.");
+
+        // --- Per-game RGB in the shared detail panel ---
+        string[] gameRgbNames =
+        {
+            "PnlGameRgb", "TileGameRgb", "BadgeGameRgb", "DotGameRgb", "RowGameRgbColor",
+            "SwatchGameRgbColor", "TxtGameRgbColor", "BtnGameRgbColor"
+        };
+        foreach (var name in gameRgbNames)
+            Assert(CountOf(xaml, "x:Name=\"" + name + "\"") == 1,
+                "GameListWindow.xaml must declare " + name + " exactly once.");
+        Assert(!xaml.Contains("x:Name=\"TxtDefaultRgbHint\"") &&
+               !xaml.Contains("x:Name=\"TxtGameRgbHint\"") &&
+               !code.Contains("TxtDefaultRgbHint") && !code.Contains("TxtGameRgbHint"),
+            "The visible RGB color descriptions under the default and per-game controls must be removed (including Learned files).");
+        int detailIndex = xaml.IndexOf("x:Name=\"DetailPanel\"", StringComparison.Ordinal);
+        int gameRgbIndex = xaml.IndexOf("x:Name=\"PnlGameRgb\"", StringComparison.Ordinal);
+        int learnedHostIndex = xaml.IndexOf("x:Name=\"LearnedDetailHost\"", StringComparison.Ordinal);
+        int excludeIndex = xaml.IndexOf("x:Name=\"BtnDetailToggleExclude\"", StringComparison.Ordinal);
+        Assert(detailIndex >= 0 && gameRgbIndex > detailIndex && gameRgbIndex < learnedHostIndex &&
+               excludeIndex > gameRgbIndex,
+            "The per-game RGB section must live inside the shared DetailPanel before the exclude button.");
+        Assert(xaml.Contains("MouseLeftButtonDown=\"OnGameRgbToggleClick\"") &&
+               xaml.Contains("Click=\"OnGameRgbColorClick\"") &&
+               xaml.Contains("ToolTip=\"{DynamicResource Loc_GameRgbHint}\"") &&
+               xaml.Contains("Loc_GameRgbColor") && xaml.Contains("Loc_GameRgbChooseColor") &&
+               xaml.Contains("Text=\"{DynamicResource Loc_GameRgb}\""),
+            "The per-game RGB toggle/color row wiring or labels are missing from GameListWindow.xaml.");
+        int detailStart = code.IndexOf("private void UpdateDetailPane()", StringComparison.Ordinal);
+        int detailEnd = code.IndexOf("private void OnDetailCoverPropertyChanged", StringComparison.Ordinal);
+        string detail = detailStart >= 0 && detailEnd > detailStart
+            ? code.Substring(detailStart, detailEnd - detailStart)
+            : string.Empty;
+        Assert(detail.Contains("UpdateGameRgbPanel();") &&
+               code.Contains("private void UpdateGameRgbPanel()") &&
+               code.Contains("string color = settings.GetGameRgbColor(game.Normalized);") &&
+               code.Contains("PnlGameRgb.Visibility = Visibility.Collapsed;") &&
+               code.Contains("RowGameRgbColor.Visibility = hasColor ? Visibility.Visible : Visibility.Collapsed;") &&
+               code.Contains("UpdateSettingToggle(BadgeGameRgb, DotGameRgb, hasColor);") &&
+               code.Contains("ApplyRgbSwatch(SwatchGameRgbColor, TxtGameRgbColor, color);"),
+            "UpdateDetailPane does not refresh the shared per-game RGB panel safely.");
+        Assert(code.Contains("private void OnGameRgbToggleClick") &&
+               code.Contains("settings.SetGameRgbColor(game.Normalized, game.Title, string.Empty);") &&
+               code.Contains("settings.SetGameRgbColor(game.Normalized, game.Title, normalized);") &&
+               code.Contains("string starting = TraySettings.NormalizeRgbHex(settings.DefaultRgbColor);") &&
+               code.Contains("TraySettings.DefaultRgbColorHex") &&
+               code.Contains("new RgbColorWindow(current, game.Title)") &&
+               code.Contains("OnGameRgbColorClick"),
+            "The per-game RGB toggle/color handlers are missing or do not persist through SetGameRgbColor.");
+
+        // --- 1.2.5 fix regression guards ---
+        Assert(xaml.Contains("Click=\"OnLearnedSelectionChanged\"") &&
+               code.Contains("private void OnLearnedSelectionChanged"),
+            "The learned bulk-selection checkbox handler must stay wired.");
+
+        // --- Localization: all 9 languages, same key set, valid JSON, RU translated ---
+        string[] newKeys =
+        {
+            "Loc_DefaultRgb", "Loc_DefaultRgbHint", "Loc_DefaultRgbColor", "Loc_DefaultRgbColorHint",
+            "Loc_DefaultRgbChooseColor", "Loc_GameRgb", "Loc_GameRgbHint", "Loc_GameRgbColor",
+            "Loc_GameRgbChooseColor", "Loc_RgbColorWindowTitle", "Loc_RgbColorWindowHint",
+            "Loc_RgbColorRed", "Loc_RgbColorGreen", "Loc_RgbColorBlue", "Loc_RgbColorHexInvalid"
+        };
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var languageDir = Path.Combine(trayDir, "Resources", "Languages");
+        Dictionary<string, object> enDict = null;
+        Dictionary<string, object> ruDict = null;
+        var baselineKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var language in new[] { "en", "ru", "es", "fr", "ja", "ko", "pt", "vi", "zh" })
+        {
+            var json = File.ReadAllText(Path.Combine(languageDir, language + ".json"), Encoding.UTF8);
+            Dictionary<string, object> dict = null;
+            try { dict = serializer.Deserialize<Dictionary<string, object>>(json); }
+            catch { dict = null; }
+            Assert(dict != null, "Language " + language + " is not valid JSON.");
+            if (language == "en")
+            {
+                enDict = dict;
+                baselineKeys = new HashSet<string>(dict.Keys, StringComparer.Ordinal);
+            }
+            else
+            {
+                Assert(dict.Count == baselineKeys.Count && baselineKeys.All(dict.ContainsKey),
+                    "Language " + language + " does not have the same key set as en.json.");
+            }
+            foreach (var key in newKeys)
+            {
+                Assert(dict.ContainsKey(key) && !string.IsNullOrWhiteSpace(Convert.ToString(dict[key])),
+                    "Language " + language + " is missing the 1.2.5 RGB key " + key);
+            }
+            if (language == "ru") ruDict = dict;
+        }
+        foreach (var key in newKeys)
+        {
+            Assert(ruDict != null && enDict != null &&
+                   !string.Equals(Convert.ToString(ruDict[key]), Convert.ToString(enDict[key]), StringComparison.Ordinal),
+                "Russian localization for " + key + " was not translated.");
+        }
+    }
+
+    private static int CountOf(string text, string value)
+    {
+        if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(value)) return 0;
+        int count = 0;
+        int index = 0;
+        while ((index = text.IndexOf(value, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += value.Length;
+        }
+        return count;
+    }
+
 
     private static void Assert(bool condition, string message)
     {

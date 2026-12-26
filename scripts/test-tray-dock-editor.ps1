@@ -156,19 +156,22 @@ try {
         # 4. Leaving replace mode restores painting hints and clears selection.
         (Get-Field "BtnReplaceColor").IsChecked = $false
         Call "OnReplaceModeChanged" @($null, $null)
-        Assert ((Get-Field "TxtPaintHint").Text -eq "Left click paints, right click erases; drag to paint several LEDs") `
+        Assert ((Get-Field "TxtPaintHint").Text -eq [ApexSenseBridgeTray.Common.LocalizationManager]::Get("Loc_DockPresetPaintHint")) `
             "the painting hint was not restored after leaving replace mode"
         Assert ((Get-Field "ReplacePanel").Visibility -eq [Windows.Visibility]::Collapsed) `
             "the replace panel stayed visible after leaving replace mode"
         $count++
 
-        # 5. RGB numeric fields replace the old HEX field: setting 255,31,31
+        # 5. RGB numeric fields and HEX edit the same brush: setting 255,31,31
         # paints visible sRGB #FF1F1F, stored as linear bytes (255,3,3), and
         # previews as soft red rather than the raw pink of linear 31.
-        Assert ($windowType.GetField("TxtHex", $flags) -eq $null) "the old HEX field must be gone"
+        (Get-Field "TxtHex").Text = "#00A2FF"
+        Assert ((Get-Field "TxtG").Text -eq "162" -and (Get-Field "SliderB").Value -eq 255) "HEX to RGB sync failed"
+        (Get-Field "TxtHex").Text = "#XX"
+        Call "OnHexLostFocus" @($null,$null)
+        Assert ((Get-Field "TxtHex").Text -eq "#00A2FF") "invalid HEX input corrupted the brush"
         $palette = $windowType.GetField("PaletteColors", [Reflection.BindingFlags]"Static,NonPublic").GetValue($null)
-        Assert ($palette[$palette.Length - 1] -eq "#FF0000") `
-            "the palette red must be pure #FF0000, got $($palette[$palette.Length - 1])"
+        Assert ($palette -contains "#FF0000") "pure red missing from the palette"
         for ($i = 0; $i -lt $frame.Rgb.Length; $i++) { $frame.Rgb[$i] = 0 }
         Call "DrawFrame" @($frame)
         (Get-Field "TxtR").Text = "255"
@@ -177,6 +180,7 @@ try {
         Call "OnRgbLostFocus" @($null, $null)
         Assert ((Get-Field "brushR") -eq 255 -and (Get-Field "brushG") -eq 31 -and (Get-Field "brushB") -eq 31) `
             "RGB fields did not update the brush"
+        Assert ((Get-Field "TxtHex").Text -eq "#FF1F1F") "RGB to HEX sync failed"
         Call "ApplyPaint" @(0, $frame, $false)
         Assert ($frame.Rgb[0] -eq 255 -and $frame.Rgb[1] -eq 3 -and $frame.Rgb[2] -eq 3) `
             "visible sRGB 255,31,31 was not stored as linear 255,3,3 (got $($frame.Rgb[0]),$($frame.Rgb[1]),$($frame.Rgb[2]))"
@@ -278,8 +282,8 @@ try {
         Call "SelectFrame" @(1)
         $frame = Get-Field "CurrentFrame"
         Assert ((Get-Field "BtnOnionSkin").IsEnabled) "the onion toggle stayed disabled with two frames"
-        Assert ((Get-Field "BtnOnionSkin").Content -eq "Onion Skin") `
-            "the onion toggle label is '$((Get-Field 'BtnOnionSkin').Content)', expected Onion Skin"
+        Assert ([Windows.Automation.AutomationProperties]::GetName((Get-Field "BtnOnionSkin")) -eq "Onion Skin") `
+            "missing accessible name on the onion toggle"
         Assert ($windowType.GetField("BtnFireEffect", $flags) -eq $null) "the campfire button must be removed"
         (Get-Field "BtnOnionSkin").IsChecked = $true
         Call "OnOnionSkinChanged" @($null, $null)
@@ -293,6 +297,86 @@ try {
         $dark = $leds[0].Fill.Color
         Assert ($dark.R -eq 0x1B -and $dark.G -eq 0x23 -and $dark.B -eq 0x32) `
             "turning onion skin off did not restore the dark cell"
+        $count++
+
+        # Mirror and gradient use physical LED positions. Off pixels stay off.
+        $frame.SetPixel(0, 255, 0, 0)
+        $frame.SetPixel(13, 0, 0, 255)
+        $preset.Brightness = 20
+        Call "PickColor" @(13)
+        Assert ((Get-Field "TxtHex").Text -eq "#0000FF") "picker sampled dimmed preview"
+        Call "OnSwapColorsClick" @($null, $null)
+        Call "PickColor" @(0)
+        Call "ApplyGradient" @($false)
+        Assert ($frame.Rgb[0] -eq 255 -and $frame.Rgb[41] -eq 255 -and !$frame.IsPixelOn(1)) "gradient changed unlit LEDs"
+        Call "OnFlipClick" @($null,$null)
+        Assert ($frame.Rgb[2] -eq 255 -and $frame.Rgb[39] -eq 255) "horizontal flip failed"
+        Call "OnUndo" @()
+        $frame = Get-Field "CurrentFrame"
+        Assert ($frame.Rgb[0] -eq 255 -and $frame.Rgb[41] -eq 255) "undo of flip failed"
+        Call "OnBlankFrameClick" @($null,$null)
+        $blank = Get-Field "CurrentFrame"
+        Assert ($preset.Frames.Count -eq 3 -and !$blank.IsPixelOn(0)) "blank frame was not inserted"
+        $angle = Get-Field "SliderGradientAngle"
+        Call "OnGradientDragStarted" @($angle, $null)
+        $angle.Value = 20
+        $angle.Value = 45
+        $preview = (Get-Field "GradientSwatch").Background
+        Assert ($preview.EndPoint.X -gt $preview.StartPoint.X -and
+            $preview.EndPoint.Y -gt $preview.StartPoint.Y) "gradient preview did not rotate"
+        Assert ($blank.Rgb[0] -eq 255 -and $blank.Rgb[41] -gt 0 -and
+            $blank.Rgb[41] -lt 255 -and $blank.Rgb[485] -eq 255) "live diagonal gradient failed"
+        $angle.Value = 270
+        Assert ($blank.Rgb[2] -eq 255 -and $blank.Rgb[483] -eq 255) "upward gradient failed"
+        Call "OnGradientDragCompleted" @($angle, $null)
+        Call "OnUndo" @()
+        $blank = Get-Field "CurrentFrame"
+        Assert (!$blank.IsPixelOn(0) -and !$blank.IsPixelOn(80)) "one undo should revert the whole drag"
+        # A 12-pitch span gives exact LED positions for halves and thirds.
+        foreach ($index in @(0, 2, 4, 6, 8, 12)) { $blank.SetPixel($index, 255, 255, 255) }
+        $stops = Get-Field "GradientColorsPanel"
+        $hex = Get-Field "TxtHex"
+        Call "OnAddGradientColor" @($null, $null)
+        $hex.Text = "#00FF00"
+        $angle.Value = 0
+        Assert ($blank.Rgb[0] -eq 255 -and $blank.Rgb[20] -eq 255 -and $blank.Rgb[37] -eq 255) "three-color gradient failed"
+        Call "OnAddGradientColor" @($null, $null)
+        $hex.Text = "#FFFF00"
+        Assert ($stops.Children.Count -eq 4 -and !(Get-Field "BtnAddGradientColor").IsEnabled) "four-color limit failed"
+        $stops.Children[1].RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+        Assert ($hex.Text -eq "#0000FF") "clicking a gradient color did not load it into the palette"
+        $hex.Text = "#00FFFF"
+        Call "ApplyGradient" @($false)
+        Assert ($blank.Rgb[0] -eq 255 -and $blank.Rgb[13] -eq 255 -and $blank.Rgb[14] -eq 255 -and
+            $blank.Rgb[25] -eq 255 -and $blank.Rgb[26] -eq 0 -and $blank.Rgb[36] -eq 255 -and
+            $blank.Rgb[37] -eq 255 -and !$blank.IsPixelOn(1)) "four-color stops or mask failed"
+        Assert ($blank.Rgb[6] -eq $blank.Rgb[7] -and $blank.Rgb[6] -gt 0 -and $blank.Rgb[6] -lt 255) "interpolation between stops failed"
+        Call "OnSwapColorsClick" @($null, $null)
+        $colors = (Get-Field "GradientSwatch").Background.GradientStops
+        Assert ($colors.Count -eq 4 -and $colors[0].Color -eq [Windows.Media.Colors]::Yellow -and
+            $colors[1].Color -eq [Windows.Media.Colors]::Lime -and $colors[2].Color -eq [Windows.Media.Colors]::Cyan -and
+            $colors[3].Color -eq [Windows.Media.Colors]::Red) "reversing four colors failed"
+        Call "OnRemoveGradientColor" @($null, $null)
+        Assert ($hex.Text -eq "#00FFFF" -and $stops.Children.Count -eq 3) "wrong gradient color removed"
+        Call "OnRemoveGradientColor" @($null, $null)
+        Assert ($stops.Children.Count -eq 2 -and !(Get-Field "BtnRemoveGradientColor").IsEnabled) "two-color minimum failed"
+        $hex.Text = "#0000FF"
+        Call "SelectGradientColor" @(0)
+        $hex.Text = "#FF0000"
+        [Array]::Clear($blank.Rgb, 0, $blank.Rgb.Length)
+        $count++
+        Call "ApplyGradient" @($true)
+        Assert ($blank.Rgb[0] -eq 255 -and $blank.Rgb[485] -eq 255 -and $blank.IsPixelOn(80)) "vertical gradient failed"
+        Call "OnShiftFrameClick" @((Get-Field "BtnEarlier"), $null)
+        Assert ((Get-Field "selectedFrame") -eq 1 -and $preset.Frames[1] -eq $blank) "moving frame left failed"
+        Call "OnAddFrameClick" @($null,$null)
+        Assert ($preset.Frames.Count -eq 4 -and $preset.Frames[2] -ne $blank -and $preset.Frames[2].IsPixelOn(80)) "duplicating frame failed"
+        Call "OnPlayFramesClick" @($null,$null)
+        Call "OnPlayTick" @($null,$null)
+        Call "OnPlayTick" @($null,$null)
+        Assert ((Get-Field "LstFrames").SelectedIndex -eq 3) "timeline did not follow playback"
+        Call "StopPlayback" @()
+        Assert ((Get-Field "LstFrames").SelectedIndex -eq 2) "playback lost the edited frame"
         $count++
 
         # 9. Fifth standard preset ("Off"): the power-symbol artwork, the new
@@ -326,9 +410,11 @@ try {
         $slotMapBefore = @($set.SlotMap | ForEach-Object { $_ })
         # Assign standard preset 1 to the Off profile via the new radio button.
         Call "SelectPreset" @(0)
+        (Get-Field "RbSlot1").IsChecked = $true
+        Call "OnSlotRadioChecked" @((Get-Field "RbSlot1"), $null)
         (Get-Field "RbSlotOff").IsChecked = $true
         Call "OnSlotRadioChecked" @((Get-Field "RbSlotOff"), $null)
-        Assert ($set.SlotMap[4] -eq 0) "the Off radio did not assign the preset to slot 5"
+        Assert ($set.SlotMap[0] -eq 0 -and $set.SlotMap[4] -eq 0) "the Off radio did not assign the preset to slot 5"
         Call "UpdateSlotRadios" @()
         Assert ((Get-Field "RbSlotOff").IsChecked -eq $true) `
             "the Off radio did not stay selected for the preset on slot 5"
@@ -360,6 +446,29 @@ try {
         $set.SlotMap = $slotMapBefore
         Call "RefreshPresetList" @()
         Call "SelectPreset" @($selectedBefore)
+        $count++
+
+        # Resize the editor without opening a desktop window or touching saved presets.
+        $chrome = [Windows.Shell.WindowChrome]::GetWindowChrome($window)
+        Assert ($window.ResizeMode -eq "CanResize" -and $chrome.ResizeBorderThickness.Left -gt 0) "resize border missing"
+        $root = $window.Content
+        $canvas = Get-Field "LedCanvas"
+        $previousWidth = 0
+        foreach ($size in @(@(864,642), @(1280,720), @(1600,1000))) {
+            $width, $height = $size
+            $root.Measure([Windows.Size]::new($width, $height))
+            $root.Arrange([Windows.Rect]::new(0, 0, $width, $height))
+            $root.UpdateLayout()
+            $matrix = $canvas.TransformToAncestor($root).TransformBounds([Windows.Rect]::new($canvas.RenderSize))
+            Assert ($matrix.Width -gt $previousWidth -and
+                [Math]::Abs($matrix.Width / $matrix.Height - $canvas.Width / $canvas.Height) -lt 0.001) "matrix distorted or failed to scale"
+            $previousWidth = $matrix.Width
+            foreach ($name in @("BtnClose", "BtnMaximize", "BtnSave", "BtnGradient", "BtnInsertOff")) {
+                $control = Get-Field $name
+                $bounds = $control.TransformToAncestor($root).TransformBounds([Windows.Rect]::new($control.RenderSize))
+                Assert ($bounds.Width -gt 0 -and $bounds.Right -le $width -and $bounds.Bottom -le $height) "$name outside resized editor"
+            }
+        }
         $count++
     }
     finally {

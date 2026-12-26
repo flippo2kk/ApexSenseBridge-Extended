@@ -102,19 +102,28 @@ void printUsage() {
         << "  stop-active-sessions         Gracefully detach/restore an active bridge\n"
         << "  dock-profile-sync [--owner-pid PID] [--stop-file PATH]\n"
         << "                               Mirror the active Apex profile (1..4) on the Charging Dock 2 Pro\n"
+        << "  lightbar-idle --state-file PATH [--owner-pid PID] [--stop-file PATH] [--poll-ms 100..60000]\n"
+        << "                               Keep the Apex 5 / Apex 6 Pro lightbar at a default or per-game color while idle\n"
+        << "  dock-show-preset <1..N>      Show one charging-dock preset (brightness, pixels, animation)\n"
         << "  identify [index]             Read and verify the Flydigi APEX identity\n"
+        << "  firmware-info [index] [--json]\n"
+        << "                               Read APEX 5 / APEX 6 Pro firmware/battery info for update checks\n"
         << "  virtual-ds [--seconds N] [--json] [--viiper PATH] [--virtual-backend NAME]\n"
         << "                               Create a neutral virtual DualSense and count feedback\n"
-        << "  bridge-triggers [index] [--seconds N] [--viiper PATH]\n"
+        << "  bridge-triggers [index | --device-path PATH] [--seconds N] [--viiper PATH]\n"
         << "                  [--telemetry-json PATH]\n"
         << "                  [--xinput-index 0..3]\n"
         << "                  [--rumble]\n"
         << "                  [--sync-lightbar]\n"
+        << "                  [--lightbar-game-color RRGGBB|#RRGGBB]\n"
+        << "                  [--lightbar-default-color RRGGBB|#RRGGBB]\n"
+        << "                  [--lightbar-state-file PATH]\n"
         << "                  [--no-zone-emulation]\n"
         << "                  APEX 5 only: the PC follows DualSense per-zone force and vibration curves, and plays Galloping and Machine rhythms, by updating the trigger over time. On by default; this option turns it off.\n"
         << "                  [--haptic-threshold 0..95] (APEX 4/5; APEX 6 always uses 0)\n"
-        << "                  [--trigger-strength 0..100] [--vibration-strength 0..200]\n"
-        << "                  Vibration above 100% boosts APEX 4/5 grip motors only; APEX 6 stays capped at 100%.\n"
+        << "                  [--trigger-strength 0..200] [--vibration-strength 0..200]\n"
+        << "                  Trigger gain above 100% boosts quieter APEX 6 Pro trigger vibrations.\n"
+        << "                  Vibration above 100% boosts grip haptics within the existing output limits.\n"
         << "                  [--apex6-haptic-gain 100..200] (experimental native grip PCM only)\n"
         << "                  [--apex6-rate 1000|2000] (Apex 6 Pro grip stream; 2000 is the default with --rumble, 1000 restores the previous stream)\n"
         << "                  [--audio-routing] [--audio-output WINDOWS_ENDPOINT_ID] [--audio-gain 0..200]\n"
@@ -123,9 +132,10 @@ void printUsage() {
         << "                  [--verify-virtual-input]\n"
         << "                  [--virtual-backend auto|integrated|sidecar]\n"
         << "                  [--touchpad-profile NAME]\n"
-        << "                  [--touchpad-stick-mode off|center|split]\n"
-        << "                  APEX 6: hold LM/RM, M1-M4, FN or TURBO and move a stick to control the virtual touchpad. center = one touch point from the middle; split = left stick left side, right stick right side.\n"
+        << "                  [--touchpad-stick-mode off|right|center|split]\n"
+        << "                  APEX 6: hold LM/RM, M1-M4, FN or TURBO and move a stick to control the virtual touchpad. center = left stick touch 1, right stick touch 2 (both from the centre, usable together); split = left stick left side, right stick right side.\n"
         << "                  [--touchpad-stick-buttons M1,M2,M3,M4,LM,RM,FN,TURBO|all|none]\n"
+        << "                  [--touchpad-stick-activation hold|toggle]\n"
         << "                  Choose one or several modifier buttons that arm the touchpad (default: all). Pressing L3/R3 while one is held also presses the touchpad.\n"
         << "                  [--apex-profile 1..4]\n"
         << "                  [--rear-map M1=R1,M2=L1,M3=R3,M4=L3]\n"
@@ -133,15 +143,19 @@ void printUsage() {
         << "                  [--view-hold-swipe-up]\n"
         << "                  [--session-token 32HEX] [--session-owner-pid PID]\n"
         << "                               Route adaptive triggers and optional grip/audio haptics\n"
+        << "  bridge-dual [bridge-triggers options] [--restore]\n"
+        << "                               EXPERIMENTAL: bridge one or two APEX controllers at once\n"
+        << "                               (starts one virtual DualSense per controller; --restore only\n"
+        << "                               restores controller visibility after an interrupted dual session)\n"
         << "  test-rt [index]              Gentle RT FORCEADAPT test (~1.5 s)\n"
         << "  test-trigger [index] [--side lt|rt|both] [--mode resistance|weapon|vibration|bow|normal]\n"
-        << "                       [--level 1..4] [--seconds N] [--sweep]\n"
+        << "                       [--level 1..4] [--seconds N] [--sweep] [--apex6-strength 0..200]\n"
         << "                               Test adaptive triggers on Flydigi APEX controllers\n"
         << "                               APEX 6 Pro: plays the native DualSense effect through the bridge renderer;\n"
         << "                               press the trigger during the test, or --sweep for a scripted travel\n"
         << "                               APEX 6 Pro weapon presets (--mode, --start 0..255 sets the trigger position):\n"
         << "                               machinegun rifle smg lmg pistol shotgun sniperrifle sword blade dagger axe club\n"
-        << "  test-rumble [index] [--left 0..255] [--right 0..255] [--seconds N]\n"
+        << "  test-rumble [index] [--left 0..255] [--right 0..255] [--seconds N] [--apex6-strength 0..200]\n"
         << "                               Grip-motor vibration test\n"
         << "  test-profile-switch [index] [--target 1..4]\n"
         << "                               Temporarily switch an Apex 5 or Apex 6 Pro profile, then restore it\n"
@@ -217,6 +231,15 @@ int run(int argc, char** argv) {
         const bool controllerOk =
             asb::platform::TemporaryPhysicalControllerIsolation::recoverPending(
                 controllerRecovery, controllerError);
+        std::string dualRecoveryError;
+        const bool dualOk =
+            asb::platform::TemporaryDualControllerIsolation::recoverPending(
+                dualRecoveryError);
+        if (!dualOk) {
+            std::cerr << "Dual-controller visibility recovery failed: "
+                      << dualRecoveryError << '\n';
+            return 11;
+        }
         if (!controllerRecovery.visibilityRestored) {
             std::cerr << "Controller visibility recovery failed: "
                       << controllerError << '\n';
@@ -228,7 +251,8 @@ int run(int argc, char** argv) {
                       << controllerError
                       << "\nWake the controller and run this command again.\n";
         } else if (!controllerRecovery.recovered) {
-            std::cout << "No pending controller visibility recovery was found.\n";
+            std::cout << "No pending single-controller recovery was found "
+                         "(dual-controller recovery was also checked).\n";
         } else if (controllerRecovery.notice.empty()) {
             std::cout << "The original controller visibility and Apex profile state were restored.\n";
         } else {
@@ -308,26 +332,19 @@ int run(int argc, char** argv) {
         return reconnected ? 0 : 1;
     }
     if (command == "hidhide-watchdog") {
-        if (argc != 3 && argc != 4) return 1;
-        try {
-            const auto processId = std::stoul(argv[2]);
-            if (processId == 0 || processId > 0xFFFFFFFFUL) return 1;
-            const std::string_view sessionToken = argc == 4 ? argv[3] : "";
-            std::string controllerError;
-            const int controllerStatus =
-                asb::platform::TemporaryPhysicalControllerIsolation::watchAndRecover(
-                    static_cast<std::uint32_t>(processId), sessionToken,
-                    controllerError);
-            return controllerStatus == 0 ? 0 : 2;
-        } catch (...) {
-            return 1;
-        }
+        return commandWatchdog(argc, argv);
     }
     if (command == "list") {
         return commandList();
     }
     if (command == "dock-profile-sync") {
         return commandDockProfileSync(argc, argv);
+    }
+    if (command == "lightbar-idle") {
+        return commandLightbarIdle(argc, argv);
+    }
+    if (command == "dock-show-preset") {
+        return commandDockShowPreset(argc, argv);
     }
     if (command == "audio-devices") {
         return commandAudioDevices(argc, argv);
@@ -347,11 +364,17 @@ int run(int argc, char** argv) {
     if (command == "identify") {
         return commandIdentify(argc, argv);
     }
+    if (command == "firmware-info") {
+        return commandFirmwareInfo(argc, argv);
+    }
     if (command == "virtual-ds") {
         return commandVirtualDs(argc, argv);
     }
     if (command == "bridge-triggers") {
         return commandBridgeTriggers(argc, argv);
+    }
+    if (command == "bridge-dual") {
+        return commandDualBridge(argc, argv);
     }
     if (command == "test-rt") {
         return commandTestRt(argc, argv);

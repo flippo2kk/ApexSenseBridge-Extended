@@ -26,13 +26,25 @@ SessionTuningChange interpretSessionTuningRequest(
     const SessionTuningRequest& request,
     const SessionTuningLimits& limits) noexcept {
     SessionTuningChange change;
-    change.triggerStrengthPercent = boundedValue(request.triggerStrengthPercent, 100U);
+    change.triggerStrengthPercent = boundedValue(request.triggerStrengthPercent, limits.maxTriggerPercent);
     change.vibrationStrengthPercent =
         boundedValue(request.vibrationStrengthPercent, limits.maxVibrationPercent);
     change.gripMute = flagValue(request.gripMute);
     change.triggerEffectsOff = flagValue(request.triggerEffectsOff);
     change.touchpadProfile = boundedValue(request.touchpadProfile, limits.maxTouchpadProfile);
     change.apexProfileSlot = boundedValue(request.apexProfileSlot, limits.maxApexSlot);
+    if (request.touchpadStickConfig != 0 &&
+        request.touchpadStickConfig != kSessionTuningKeep &&
+        (request.touchpadStickConfig & kSessionTuningTouchpadStickFlag) != 0) {
+        const auto mode = (request.touchpadStickConfig >> 16) & 0xFFU;
+        const auto buttons = request.touchpadStickConfig & 0xFFU;
+        if (mode <= limits.maxTouchpadStickMode) {
+            change.touchpadStickMode = mode;
+            change.touchpadStickButtons = buttons;
+            change.touchpadStickToggle =
+                (request.touchpadStickConfig & kSessionTuningTouchpadStickToggleFlag) != 0;
+        }
+    }
     return change;
 }
 

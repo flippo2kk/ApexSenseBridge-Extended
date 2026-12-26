@@ -33,6 +33,7 @@ struct ControllerCalibration {
 
 struct BridgeCommandOptions {
     std::optional<std::size_t> deviceIndex;
+    std::optional<std::string> devicePath;
     std::optional<std::chrono::seconds> duration;
     std::chrono::seconds reattachWindow = kDefaultReattachWindow;
     std::filesystem::path viiperExecutable;
@@ -43,6 +44,13 @@ struct BridgeCommandOptions {
     // Upper limit for the synchronized lightbar; the saved profile brightness
     // is kept when lower.
     unsigned int lightbarBrightnessPercent = 100;
+    // Optional per-game fallback lightbar color and fallback default color
+    // (RRGGBB), applied only on verified RGB-capable controllers.
+    std::optional<std::array<std::uint8_t, 3>> lightbarGameColor;
+    std::optional<std::array<std::uint8_t, 3>> lightbarDefaultColor;
+    // Tray-written live policy state file (default/per-game color, game
+    // running state) polled by the bridge while the session runs.
+    std::string lightbarStateFile;
     bool zoneEmulation = true;
     bool verifyVirtualInput = false;
     // Ask the elevated helper to reconnect the physical controller before the
@@ -60,14 +68,19 @@ struct BridgeCommandOptions {
     asb::dualsense::TouchpadGestureProfile touchpadProfile =
         asb::dualsense::TouchpadGestureProfile::None;
     // APEX 6 only: while LM/RM, M1-M4, FN or TURBO is held, map stick
-    // movement to virtual DualSense touchpad contacts. Center = one touch
-    // point from the middle; Split = left stick left side, right stick right.
+    // movement to virtual DualSense touchpad contacts. Center = left stick
+    // touch 1, right stick touch 2, both from the centre and usable together;
+    // Split = left stick left side, right stick right.
     asb::dualsense::TouchpadStickMode touchpadStickMode =
-        asb::dualsense::TouchpadStickMode::Center;
+        asb::dualsense::TouchpadStickMode::Off;
     // Which expansion buttons arm the stick touchpad: one or several of
-    // M1..M4, LM, RM, FN, TURBO (canonical bits; default all of them).
+    // M1..M4, LM, RM, FN, TURBO (canonical bits; default FN).
     std::uint16_t touchpadStickButtons =
-        asb::dualsense::kAllTouchpadStickButtons;
+        asb::dualsense::kTouchpadStickButtonFn;
+    // Hold = touchpad active only while a selected button is held;
+    // Toggle = a fresh press switches it on/off until pressed again.
+    asb::dualsense::TouchpadStickActivation touchpadStickActivation =
+        asb::dualsense::TouchpadStickActivation::Hold;
     unsigned int hapticThresholdPercent = 12;
     unsigned int triggerStrengthPercent = 100;
     unsigned int vibrationStrengthPercent = 100;
@@ -98,6 +111,17 @@ struct BridgeCommandOptions {
     std::optional<unsigned int> xinputIndex;
     std::optional<std::string> sessionToken;
     std::optional<std::uint32_t> sessionOwnerProcessId;
+    // Experimental dual-bridge child mode: the bridge-dual supervisor owns
+    // session ownership and physical isolation for every controller, so the
+    // child skips both and watches the supervisor process and stop file.
+    bool parallelChild = false;
+    std::filesystem::path stopFile;
+    std::optional<std::uint32_t> parentProcessId;
+    // Stable per-controller identity for the virtual DualSense serial/MAC.
+    std::string virtualIdentity;
+    // Internal bridge-dual rumble mirroring channel; empty in normal sessions.
+    std::string rumbleMirrorName;
+    int rumbleMirrorSlot = -1;
     std::optional<std::uint8_t> apexProfileSlot;
     std::filesystem::path telemetryJson;
     // APEX4, APEX5, APEX6. Applied only after the device identity is verified.

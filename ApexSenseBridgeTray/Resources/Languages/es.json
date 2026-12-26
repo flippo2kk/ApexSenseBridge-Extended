@@ -26,8 +26,6 @@
   "Loc_HidHideBusy": "Otra aplicación está usando HidHide ({0}). Ciérrala o desactiva su integración con HidHide y pulsa Reintentar.",
   "Loc_HidHideBusyUnknown": "Otra aplicación está usando HidHide. Cierra cualquier aplicación que use HidHide (DSX, DS4Windows…) y pulsa Reintentar. Si no hay ninguna abierta, reinicia Windows.",
   "Loc_RefusedIsolation": "No se pudo verificar el aislamiento HidHide.",
-  "Loc_HidHideFilterMissing": "HidHide está instalado, pero no está registrado como filtro de mandos, así que no puede ocultar el APEX. Repara o reinstala HidHide y reinicia Windows.",
-  "Loc_SpaceStationProxyUnverified": "No se pudo verificar el controlador de mando virtual de Flydigi Space Station, así que el APEX no se ocultó. Reinstala Space Station o elimina «GeniTech Virtual Gamepad Device» en el Administrador de dispositivos (Dispositivos del sistema) y vuelve a intentarlo.",
   "Loc_GameExecutable": "Ejecutable del juego (opcional)",
   "Loc_GameExecutableHint": "Asocia el .exe real del juego para una detección más fiable. Los ejecutables aprendidos también aparecen aquí.",
   "Loc_ExecutableAutomatic": "Detección automática",
@@ -38,12 +36,11 @@
   "Loc_ControllerEffects": "Sensaciones del mando",
   "Loc_ControllerCalibrationLocked": "Conecta un mando compatible y espera a que se identifique para editar sus ajustes.",
   "Loc_ControllerCalibrationReady": "{0}: ajustes separados para este modelo. La fuerza de los gatillos y de la vibración también se aplica al instante a una sesión Tray en curso; los demás ajustes se aplican en la próxima sesión.",
+  "Loc_TriggerLimit": "Límite de vibración de gatillos",
+  "Loc_TriggerLimitHint": "Hasta el 100% solo se limitan los picos. Por encima aumentan la ganancia y el límite de pico hasta el 200%. El ajuste del juego sustituye al general.",
   "Loc_TriggerStrength": "Fuerza de los gatillos",
   "Loc_VibrationStrength": "Fuerza de las vibraciones",
   "Loc_VibrationStrengthHint": "APEX 4/5: 0 a 200 %, 100 % por defecto. APEX 6 Pro: 0 a 200 %, aparece una confirmación al superar el 100 %. Más del 100 % amplifica las vibraciones de las empuñaduras hasta el límite del motor (a niveles altos la señal se recorta); no recupera el audio eliminado por el umbral. La resistencia de los gatillos es independiente. La intensidad de Space Station sigue influyendo. Se aplica en directo durante una sesión; empieza con un aumento moderado.",
-  "Loc_VibrationExtendedWarning": "Las intensidades demasiado altas pueden, con el tiempo, dañar los motores o reducir la precisión de las vibraciones.",
-  "Loc_VibrationExtendedConfirm": "Superar el 100 % puede, con el tiempo, dañar los motores o reducir la precisión de las vibraciones: la señal se amplifica hasta recortarse en el límite del mando. Empieza con un aumento pequeño y detente si las empuñaduras se calientan o hacen ruido. ¿Continuar de todos modos?",
-  "Loc_Continue": "Continuar",
   "Loc_Apex4GyroStrength": "Sensibilidad del giroscopio Apex 4",
   "Loc_Apex4GyroYawStrength": "Corrección de guiñada Apex 4",
   "Loc_VibrationThreshold": "Umbral de activación háptica",
@@ -63,6 +60,11 @@
   "Loc_AppSubtitle": "Puente DualSense → Flydigi APEX 4 / APEX 5",
   "Loc_AlreadyRunning": "ApexSenseBridge Tray ya se está ejecutando en la bandeja del sistema.",
   "Loc_StartupError": "Error de inicio: ",
+  "Loc_WindowMinimize": "Minimizar",
+  "Loc_WindowMaximize": "Maximizar",
+  "Loc_WindowRestore": "Restaurar",
+  "Loc_SectionLighting": "Iluminación RGB",
+  "Loc_SectionTouchpad": "Panel táctil",
   "Loc_Close": "Cerrar",
   "Loc_BtnClose": "Cerrar",
   "Loc_Hide": "Ocultar",
@@ -73,10 +75,57 @@
   "Loc_TrayTooltipStandby": "ApexSenseBridge - En espera",
   "Loc_TrayOpen": "Abrir interfaz...",
   "Loc_TrayAutoDetect": "Detección automática",
+  "Loc_TrayStatusFirmwarePause": "Pausa para actualizar el firmware del mando",
+  "Loc_TrayTooltipFirmwarePause": "ApexSenseBridge · Pausa para actualizar el firmware",
+  "Loc_TrayFirmwarePause": "Pausa para actualizar el firmware del mando",
+  "Loc_TrayFirmwarePauseHint": "Detiene el puente y los ayudantes en segundo plano para actualizar el firmware del mando sin cerrar Tray. Se activa automáticamente al iniciar Flydigi FirmwareConsole y mantiene la pausa entre las etapas de grabación mientras la aplicación de escritorio Space Station esté abierta. Para la versión web u otras utilidades, márcalo manualmente y desmárcalo tras actualizar.",
+  "Loc_NotificationFirmwarePauseTitle": "Modo de actualización del firmware del mando",
+  "Loc_NotificationFirmwarePauseBody": "Actualización de firmware de Flydigi (FirmwareConsole) detectada: el puente y los ayudantes en segundo plano están detenidos y el mando está libre. Tray sigue abierto y mantiene la pausa entre etapas mientras la aplicación de escritorio Space Station esté abierta. Al terminar, cierra Space Station y todo se reanudará automáticamente.",
+  "Loc_NotificationFirmwarePauseManualBody": "El puente y los ayudantes en segundo plano están detenidos y el mando está libre. Actualiza el firmware y luego desmarca «Pausa para actualizar el firmware del mando» en el menú de Tray para reanudar.",
+  "Loc_NotificationFirmwareResumeTitle": "Tray vuelve a estar activo",
+  "Loc_NotificationFirmwareResumeBody": "El modo de firmware ha terminado: se reanudaron la detección del mando y los ayudantes en segundo plano.",
+  "Loc_TrayFirmwareUpdate": "Actualización de firmware…",
+  "Loc_BtnFirmwareUpdate": "Actualización de firmware…",
+  "Loc_BtnHeaderFirmwareUpdate": "Actualizar",
+  "Loc_HeaderBatteryTitle": "Nivel de batería",
+  "Loc_HeaderBatteryHint": "Nivel de batería del gamepad. Se actualiza solo mientras esta ventana está activa: en foco, cada 15 minutos y cuando se hace clic en este icono.",
+  "Loc_HeaderBatteryTooltip": "Batería: {0}%. Haga clic para actualizar.",
+  "Loc_HeaderBatteryChargingTooltip": "Batería: {0}% · cargando. Haga clic para actualizar.",
+  "Loc_HeaderBatteryFullTooltip": "Batería: {0}% · completamente cargada. Haga clic para actualizar.",
+  "Loc_HeaderBatteryUnavailableTooltip": "Nivel de batería no disponible. Haga clic para actualizar.",
+  "Loc_HeaderBatteryRefreshing": "Actualizando nivel de batería...",
+  "Loc_FirmwareUpdateHint": "Verifique si hay una actualización del firmware del gamepad a través de Flydigi y continúe en Space Station o el navegador. ApexSenseBridge se cerrará completamente primero.",
+  "Loc_FirmwareUpdateTitle": "Actualización del firmware del mando",
+  "Loc_FirmwareUpdateSubtitle": "ApexSenseBridge · Comprobación de actualización Flydigi",
+  "Loc_FirmwareUpdateChecking": "Comprobando la versión del firmware del gamepad...",
+  "Loc_FirmwareUpdateCheckingHint": "Comparando la versión actual con el servidor de Flydigi.",
+  "Loc_FirmwareUpdateAvailableTitle": "Actualización de firmware disponible",
+  "Loc_FirmwareUpdateAvailableBody": "Para actualizar, ApexSenseBridge se cerrará completamente: el bridge, los ayudantes en segundo plano y la bandeja. Abra Space Station o la versión web en su navegador e inicie la actualización del firmware. Cuando termine, inicie ApexSenseBridge nuevamente.",
+  "Loc_FirmwareUpdateNotesTitle": "Novedades del firmware {0} (notas Flydigi):",
+  "Loc_FirmwareUpdateOpenSpaceStation": "Cerrar ASB y abrir Space Station",
+  "Loc_FirmwareUpdateOpenBrowser": "Cerrar ASB y abrir en el navegador",
+  "Loc_FirmwareUpdateRetry": "Comprobar de nuevo",
+  "Loc_FirmwareUpdateClose": "Cerrar",
+  "Loc_FirmwareUpdateCancel": "Cancelar",
+  "Loc_FirmwareUpdateUpToDateTitle": "El firmware está actualizado",
+  "Loc_FirmwareUpdateUpToDateBody": "Está instalado el último firmware disponible: {0}. No se requiere ninguna actualización.",
+  "Loc_FirmwareUpdateBridgeActiveTitle": "El bridge está funcionando",
+  "Loc_FirmwareUpdateBridgeActiveBody": "El firmware no se puede verificar ni actualizar mientras el bridge está en ejecución. Apague el bridge y haga clic en \"Comprobar de nuevo\".",
+  "Loc_FirmwareUpdateNoControllerTitle": "Mando no encontrado",
+  "Loc_FirmwareUpdateNoControllerBody": "Conecte un Flydigi APEX 5 o APEX 6 Pro y haga clic en \"Comprobar de nuevo\".",
+  "Loc_FirmwareUpdateUnsupportedTitle": "Verificación no disponible",
+  "Loc_FirmwareUpdateUnsupportedBody": "Se admiten comprobaciones automáticas de firmware para Flydigi, APEX 5 y APEX 6 Pro.",
+  "Loc_FirmwareUpdateErrorTitle": "No se pudo buscar actualizaciones",
+  "Loc_FirmwareUpdateErrorBody": "No se pudo obtener información del firmware. Verifique su conexión a Internet y haga clic en \"Comprobar de nuevo\".",
+  "Loc_FirmwareUpdateScreenPart": "Actualización del componente de pantalla/iluminación: {0}",
   "Loc_TrayCheckUpdates": "Buscar actualizaciones...",
   "Loc_TrayControlPanel": "Panel de control...",
   "Loc_TrayLanguage": "Idioma",
   "Loc_TrayExit": "Salir",
+
+  "Loc_TrayRestartFailed": "No se pudo reiniciar ApexSenseBridge:",
+
+  "Loc_TrayRestart": "Reiniciar",
   "Loc_NotificationActivated": "ApexSenseBridge activado",
   "Loc_NotificationGameProfile": "{0}\nPerfil: {1}",
   "Loc_NotificationGame": "Juego",
@@ -117,8 +166,15 @@
   "Loc_ControllerBridgedOneOfMany": "{0} en uso. Hay {1} mandos o receptores APEX conectados; ApexSenseBridge conecta un solo mando a la vez.",
   "Loc_ControllerTestMultiple": "Hay {0} mandos o receptores APEX conectados. Elige el mando que quieres probar con la insignia del mando en la barra superior del panel y vuelve a intentarlo.",
   "Loc_ControllerPickerTitle": "Mandos",
-  "Loc_ControllerPickerHint": "Elige qué mando configurar",
+  "Loc_ControllerPickerHint": "Elige un mando para el puente",
   "Loc_ControllerPickerNotResponding": "No responde",
+  "Loc_ControllerPickerSwitch": "Elige un mando para transferir el puente activo automáticamente.",
+  "Loc_ControllerPickerSingleMode": "Elige un mando para usar un solo puente.",
+  "Loc_ControllerPickerActive": "Puente activo",
+  "Loc_ControllerPickerSelected": "Seleccionado para el puente",
+  "Loc_ControllerPickerDualActive": "Modo de dos puentes",
+  "Loc_ControllerPickerUnverified": "Modelo sin verificar",
+  "Loc_ControllerPickerDisconnected": "El mando elegido ya no está conectado.",
   "Loc_ControllerPickerLocked": "Hay una sesión del puente en curso. Detenla para elegir otro mando.",
   "Loc_StatusUnknown": "Desconocido",
   "Loc_StatusUnavailable": "No disponible",
@@ -131,6 +187,16 @@
   "Loc_CriteriaAdaptive": "Juegos con gatillos adaptativos",
   "Loc_CriteriaHaptic": "Juegos con respuesta háptica",
   "Loc_SectionConfig": "Configuración",
+  "Loc_SeasonTheme": "Tema",
+  "Loc_SeasonAutoHint": "Automático usa la edición del mando. Sin conexión o con un modelo estándar, el tema cambia según la estación.",
+  "Loc_SeasonAuto": "Automático",
+  "Loc_SeasonWinter": "Invierno",
+  "Loc_SeasonSpring": "Primavera",
+  "Loc_SeasonSummer": "Verano",
+  "Loc_SeasonAutumn": "Otoño",
+  "Loc_SeasonOff": "Desactivado",
+  "Loc_ShowRecentGames": "Juegos recientes",
+  "Loc_ShowRecentGamesHint": "Mostrar las novedades en Inicio y cargar sus portadas.",
   "Loc_SectionSystemPreferences": "Sistema y preferencias",
   "Loc_Notifications": "Notificaciones",
   "Loc_NotificationsHint": "Notificación de Windows al activar el puente",
@@ -138,12 +204,19 @@
   "Loc_VersionStatsHint": "Solo envía la versión de la aplicación y un identificador de instalación aleatorio al buscar actualizaciones. No se guarda ninguna dirección IP.",
   "Loc_SyncLightbar": "Sincronización de barra de luz (RGB)",
   "Loc_SyncLightbarHint": "Sincroniza las tiras LED del mando con los colores del juego",
-  "Loc_LightbarBrightness": "Lightbar brightness",
-  "Loc_LightbarBrightnessHint": "Brightness of the synchronized LEDs (0 to 100%, default 100%). The color follows the game; brightness is set by this slider, while the Space Station value is still reported but no longer caps it. Applies to the next session.",
+  "Loc_LightbarBrightness": "Brillo de la barra de luces",
+  "Loc_LightbarBrightnessHint": "Brillo de la barra de luces para sincronización RGB del juego, RGB predeterminado y colores por juego (0 a 100%, 100% predeterminado). Se aplica inmediatamente, incluso en un bridge en funcionamiento; el valor de brillo Space Station todavía se informa pero ya no lo limita.",
   "Loc_ZoneEmulation": "Emulación de efectos de gatillo",
   "Loc_ZoneEmulationHint": "Reproduce en el APEX 5 la fuerza por zonas, la vibración y los efectos rítmicos de los gatillos del DualSense. Desactívalo para volver al comportamiento anterior",
   "Loc_Apex6Rate2kHz": "Háptica de las empuñaduras a 2 kHz (experimental)",
   "Loc_Apex6Rate2kHzHint": "Envía la háptica de las empuñaduras del APEX 6 Pro a 2000 muestras por segundo en lugar de 1000. Requiere la libVIIPER integrada; pueden producirse ligeros tirones durante efectos continuos largos. Desactivado por defecto.",
+  "Loc_SectionExperimental": "BETA",
+  "Loc_DualBridge": "Bridge doble",
+  "Loc_DualBridgeTooltip": "Conecte dos mandos APEX conectados a la vez. Activado de forma predeterminada en esta versión beta. El enrutamiento de audio, la sincronización de la base de carga, el cambio de perfil APEX y el registro de seguimiento del gatillo están deshabilitados en el modo dual; La sincronización de la barra de luces RGB sigue la calibración de cada modelo.",
+  "Loc_DualBridgeHint": "Inicia dos bridges a la vez. Necesita dos mandos APEX conectados en cualquier combinación admitida (dos APEX 5, dos APEX 6 Pro o un APEX 5 y un APEX 6 Pro); Si solo hay un mando conectado, el bridge espera el segundo y se inicia automáticamente cuando ambos están en línea. Cada mando puenteado aparece como su propio DualSense virtual. El enrutamiento de audio, la sincronización de la base de carga, el cambio de perfil integrado APEX y el registro de seguimiento del activador se desactivan cuando se ejecutan dos bridges; La sincronización de la barra de luces RGB sigue la calibración de cada modelo. Activado de forma predeterminada en esta versión beta; apague la palanca para volver a un solo bridge.",
+  "Loc_DualRumbleMirror": "Replicar la vibración en ambos mandos (modo doble)",
+  "Loc_DualRumbleMirrorTooltip": "Si un juego envía vibración solo al primer mando, el segundo la reproduce. En partidas locales de dos jugadores, la vibración del jugador 1 también puede sentirse en el mando del jugador 2. Desactiva esta opción si no lo deseas.",
+  "Loc_DualRumbleMirrorHint": "En el modo de bridge doble, si un DualSense virtual recibe vibración y el otro no, el segundo mando físico la reproduce. Es útil en juegos como Fortnite, que solo hacen vibrar el mando principal. En partidas locales de dos jugadores, el segundo mando también puede reproducir la vibración del jugador 1. Desactiva esta opción para dejar de replicarla.",
   "Loc_ManualBridge": "Forzar activación continua",
   "Loc_ManualBridgeHint": "Mantiene el puente activo continuamente sin esperar un juego",
   "Loc_PreparedLaunch": "Iniciar un juego (.exe)",
@@ -202,6 +275,8 @@
   "Loc_UpdateAvailableBadge": "¡v{0} disponible!",
   "Loc_UpdateDialogTitle": "ApexSenseBridge · Actualizaciones",
   "Loc_UpdateDialogAvailableTitle": "ApexSenseBridge · Actualización disponible",
+
+  "Loc_UpdateHighlightsTitle": "¿Qué hay de nuevo?",
   "Loc_UpdatePrompt": "¡Hay una nueva versión de ApexSenseBridge disponible!\n\nVersión actual: v{0}\nÚltima versión: v{1}\n\n¿Deseas descargarla ahora?",
   "Loc_UpdateUpToDate": "ApexSenseBridge está actualizado (versión v{0}).",
   "Loc_UpdateError": "Error al buscar actualizaciones: ",
@@ -372,7 +447,7 @@
   "Loc_TriggerExplBow": "La tensión aumenta al tensar la cuerda y un único chasquido fuerte la libera. Suelta y vuelve a tensar para repetir.",
   "Loc_TriggerPresetsHeader": "Ajustes de armas (APEX 6 Pro)",
   "Loc_TriggerPresetMachineGun": "Ametralladora",
-  "Loc_TriggerPresetRifle": "Rifle",
+  "Loc_TriggerPresetRifle": "Fusil",
   "Loc_TriggerPresetSubmachineGun": "Subfusil",
   "Loc_TriggerPresetLightMachineGun": "Ametralladora ligera",
   "Loc_TriggerPresetPistol": "Pistola",
@@ -413,6 +488,21 @@
   "Loc_RgbPresetsTitle": "Preajustes de color",
   "Loc_BtnApplyRgb": "Aplicar color",
   "Loc_BtnRestoreRgb": "Restaurar perfil",
+  "Loc_DefaultRgb": "RGB predeterminado",
+  "Loc_DefaultRgbHint": "Color de la barra de luces utilizado cuando el juego no envía RGB propio o envía negro. Funciona en el bridge y sin él; se puede apagar. Los cambios de color se aplican inmediatamente, incluso mientras un bridge está en funcionamiento.",
+  "Loc_DefaultRgbColor": "Color predeterminado",
+  "Loc_DefaultRgbColorHint": "Color de barra de luces predeterminado",
+  "Loc_DefaultRgbChooseColor": "Cambiar color…",
+  "Loc_GameRgb": "Color RGB personalizado para este juego",
+  "Loc_GameRgbHint": "Color de la barra de luces para este juego cuando no envía RGB propio o envía negro. Anula el color predeterminado; cuando el juego transmite un color, la barra de luces sigue el juego. Funciona en el bridge y sin él. Los cambios de color se aplican inmediatamente, incluso mientras un bridge está en funcionamiento.",
+  "Loc_GameRgbColor": "Color del juego",
+  "Loc_GameRgbChooseColor": "Elige color…",
+  "Loc_RgbColorWindowTitle": "Selector de color RGB",
+  "Loc_RgbColorWindowHint": "Elija el color de la barra de luces del mando",
+  "Loc_RgbColorRed": "Rojo",
+  "Loc_RgbColorGreen": "Verde",
+  "Loc_RgbColorBlue": "Azul",
+  "Loc_RgbColorHexInvalid": "Ingrese un color como #RRGGBB",
   "Loc_TestingRgbStatus": "Aplicando color RGB...",
   "Loc_RgbTestSuccess": "¡Color enviado al mando!",
   "Loc_RgbTestFailed": "Error al aplicar el color RGB.",
@@ -454,7 +544,7 @@
   "Loc_ResetToDefault": "Restablecer valores predeterminados",
   "Loc_GameTuningCustomize": "Personalizar los ajustes de este juego",
   "Loc_GameTuningUseGlobal": "Ajustes predeterminados",
-  "Loc_GameTuningHint": "Sustituye la fuerza de los gatillos, la fuerza de vibración y el umbral háptico solo para este juego. «Ajustes predeterminados» vuelve a los valores globales. La fuerza de los gatillos y de la vibración también se aplica al instante si la sesión de este juego está en curso; el umbral háptico se aplica al iniciar la sesión.",
+  "Loc_GameTuningHint": "Reemplaza la fuerza del gatillo, la fuerza de la vibración y el umbral háptico solo para este juego; La \"configuración predeterminada\" restaura los valores globales. La fuerza del gatillo y la vibración se aplica inmediatamente al juego terrestre (un bridge manual también recoge los valores cuando comienza el juego); el umbral háptico se aplica cuando comienza la sesión. Los valores superiores a 0 habilitan la vibración del gatillo y/o el ruido del agarre para este juego incluso si los controles deslizantes globales están en 0 o el interruptor de vibración global está desactivado.",
   "Loc_ExecutableUseAutomatic": "Volver a la detección automática",
   "Loc_ReportCategoryBug": "Error",
   "Loc_ReportCategoryFeature": "Función o mejora",
@@ -476,6 +566,9 @@
   "Loc_ReportSending": "Enviando el informe…",
   "Loc_ReportRelayFailed": "No se pudo enviar el informe ({0}). ¿Guardarlo en un archivo?",
   "Loc_ReportRelaySkipped": "Algunos archivos adjuntos eran demasiado grandes (imágenes de más de 8 MB, registros de más de 10 MB) y no se enviaron.",
+  "Loc_DockProfileSync": "Mostrar perfil activo en la base de carga",
+  "Loc_DockProfileSection": "Base de carga",
+  "Loc_DockProfileSyncHint": "Dibuja el perfil integrado Apex activo (1–4), o el perfil apagado cuando el gamepad está apagado, como un valor preestablecido en el Flydigi Charging Dock 2 Pro. Abra el editor de ajustes preestablecidos para cambiar el brillo, los píxeles y los colores, cargar animaciones GIF/imagen para perfiles, agregar ajustes preestablecidos personalizados y ajustar la animación.",
   "Loc_SectionAudioRouting": "Enrutamiento de audio",
   "Loc_SpeakerAudioRouting": "Enrutamiento del altavoz",
   "Loc_EnableAudioRouting": "Activar enrutamiento de audio",
@@ -492,410 +585,915 @@
   "Loc_MicrophoneRoutingHint": "Envía el sonido del dispositivo de grabación seleccionado al micrófono del DualSense virtual. La captura comienza cuando una aplicación abre el micrófono del controlador.",
   "Loc_AudioDeviceUnavailable": "El dispositivo guardado no está conectado",
   "Loc_AudioDevicesFailed": "No se pudieron cargar los dispositivos de audio",
-  "Loc_AppNameBase": "ApexSenseBridge",
-  "Loc_AppNameSuffix": "Extended",
-  "Loc_SectionExperimental": "BETA",
-  "Loc_DualBridge": "Dual bridge",
-  "Loc_DualBridgeTooltip": "Bridge two connected APEX controllers at once. On by default in this beta build. Audio routing, charging-dock sync, APEX profile switching and the trigger trace log are disabled in dual mode; RGB lightbar sync still follows each model's calibration.",
-  "Loc_DualBridgeHint": "Starts two bridges at once. Needs two connected APEX controllers in any supported combination (two APEX 5, two APEX 6 Pro, or an APEX 5 and an APEX 6 Pro); if only one controller is connected, the bridge waits for the second and starts automatically when both are online. Each bridged controller appears as its own virtual DualSense. Audio routing, charging-dock sync, APEX onboard profile switching and the trigger trace log are disabled when two bridges run; RGB lightbar sync still follows each model's calibration. On by default in this beta build; turn the toggle off to return to a single bridge.",
-  "Loc_DualRumbleMirror": "Mirror rumble to both controllers (dual)",
-  "Loc_DualRumbleMirrorTooltip": "If a game sends rumble only to the first controller, the second one mirrors it. In local two-player games player 1's rumble may also play on player 2's pad; turn off if unwanted.",
-  "Loc_DualRumbleMirrorHint": "In dual bridge mode, when one virtual DualSense receives rumble and the other does not, the second physical controller mirrors it. Helps games such as Fortnite that rumble only the primary controller. In local two-player games player 1's rumble may also appear on the second pad; turn this off to disable mirroring.",
-  "Loc_DockProfileSync": "Show active profile on charging dock",
-  "Loc_DockProfileSection": "Charging dock",
-  "Loc_DockProfileSyncHint": "Draws the active Apex onboard profile (1–4), or the Off profile when the gamepad is powered off, as a preset on the Flydigi Charging Dock 2 Pro. Open the preset editor to change brightness, pixels and colors, load GIF/image animations for profiles, add custom presets and tune animation.",
-  "Loc_NavTriggerStudioTitle": "APEX 6 Pro Trigger Effect Editor",
-  "Loc_NavTriggerStudioSubtitle": "Record a game effect, tune vibration and effects, play it on the selected trigger or both.",
-  "Loc_BtnTriggerStudio": "Open",
-  "Loc_BtnTriggerStudioOpen": "Trigger Effect Editor",
-  "Loc_TriggerStudioTitle": "APEX 6 Pro Trigger Effect Editor",
-  "Loc_TriggerStudioSubtitle": "Record trigger effects per game, tune vibration and effects, and play them live; custom effects are stored as game profiles.",
-  "Loc_TriggerStudioFlowHint": "1. Click Record — the bridge starts automatically; press the trigger in the game. 2. Stop recording: the read effects appear in history with the game process name and effect ID. 3. Tune vibration/effects, rename and save — the modified trigger appears in «Games & triggers». 4. «Edit all recorded effects» opens the timeline: check several to see their tracks on the right and play them together with «Play selected». 5. Play on controller runs on the recorded trigger; enable “Apply to both triggers” for L + R. The bridge stops automatically and Stop leaves it off. 6. Restart the bridge to apply the game's profile. «Restore trigger effects» returns the original game effects.",
-  "Loc_TriggerStudioRecordSection": "Telemetry recording",
-  "Loc_TriggerStudioRecordStart": "● Record telemetry",
-  "Loc_TriggerStudioRecordStop": "■ Stop recording",
-  "Loc_TriggerStudioRecordHint": "Click Record — the bridge starts automatically. Reproduce the trigger effect in the game; the game process and effect ID are assigned when you stop. Use «Edit all recorded effects» to tune every recorded effect in order.",
-  "Loc_TriggerStudioRecording": "Recording… switch to the game and press the trigger.",
-  "Loc_TriggerStudioNotActive": "The bridge is not active. Enable Force continuous activation first, then start recording.",
-  "Loc_TriggerStudioNoEvents": "No trigger effects were recorded. Make sure the bridge was started by this version and the trigger was pressed in the game.",
-  "Loc_TriggerStudioRecordedFormat": "Recorded effects: {0}",
-  "Loc_TriggerStudioSelectEffect": "Select a recorded effect to tune it.",
-  "Loc_TriggerStudioOccurrencesFormat": "triggered {0}×",
-  "Loc_TriggerStudioRawEffect": "Raw effect",
-  "Loc_TriggerStudioNotFeedback": "Only Feedback effects (resistance / vibration) can be edited. This recorded effect can be viewed only.",
-  "Loc_TriggerStudioVisualTitle": "Trigger travel",
-  "Loc_TriggerStudioLegendGameZone": "Game zone",
-  "Loc_TriggerStudioLegendVibration": "Vibration",
-  "Loc_TriggerStudioLegendClick": "Effect",
-  "Loc_TriggerStudioStart": "Vibration starts, %",
-  "Loc_TriggerStudioEnd": "Vibration ends, %",
-  "Loc_TriggerStudioClick": "Click threshold, %",
-  "Loc_TriggerStudioMedium": "Medium vibration, %",
-  "Loc_TriggerStudioBurst": "Click strength, %",
-  "Loc_TriggerStudioFrequency": "Vibration frequency, Hz",
-  "Loc_TriggerStudioShape": "Click character",
-  "Loc_TriggerStudioShape0": "Button (tick + thock)",
-  "Loc_TriggerStudioShape1": "Shot",
-  "Loc_TriggerStudioShape2": "Short tick",
-  "Loc_TriggerStudioShape3": "Soft thud",
-  "Loc_TriggerStudioShape4": "Crisp click",
-  "Loc_TriggerStudioShape5": "Deep thock",
-  "Loc_TriggerStudioShape6": "Double click",
-  "Loc_TriggerStudioShape7": "Sharp snap",
-  "Loc_TriggerStudioShape8": "Knock",
-  "Loc_TriggerStudioShape9": "Smooth press",
-  "Loc_TriggerStudioShape10": "Clack",
-  "Loc_TriggerStudioShape11": "Pop",
-  "Loc_TriggerStudioEffectPosition": "Position, %",
-  "Loc_TriggerStudioEffectCharacter": "Effect character",
-  "Loc_TriggerStudioEffectStrength": "Strength, %",
-  "Loc_TriggerStudioEffectsTitle": "Effects",
-  "Loc_TriggerStudioEffectsLabel": "Effects",
-  "Loc_TriggerStudioAddEffect": "+ Add effect",
-  "Loc_TriggerStudioRemoveEffect": "Remove effect",
-  "Loc_TriggerStudioEffectLimit": "Maximum 8 effects per profile.",
-  "Loc_TriggerStudioNoEffects": "No effects — only the vibration band will play. Use “+ Add effect” to add a click.",
-  "Loc_TriggerStudioEffectsHint": "An effect fires when the trigger crosses its position. Remove a row to disable it; add as many as you need.",
-  "Loc_TriggerStudioBothTriggersNote": "The effect applies to the recorded trigger of the selected game; preview without the checkbox also plays only on that trigger. Enable “Apply to both triggers” to cover every trigger effect of that game and preview on L + R. Restart the bridge to apply.",
-  "Loc_TriggerStudioTabRecord": "Recording",
-  "Loc_TriggerStudioTabGames": "Games & triggers",
-  "Loc_TriggerStudioGameLabel": "Game process",
-  "Loc_TriggerStudioGamesHint": "Modified triggers are stored per game. Select a game and a trigger to view or edit it.",
-  "Loc_TriggerStudioNameLabel": "Name",
-  "Loc_TriggerStudioGameInfoFormat": "Game: {0} · Effect ID: {1}",
-  "Loc_TriggerStudioUnknownGame": "not detected",
-  "Loc_TriggerStudioApplyBoth": "Apply to both triggers (L + R)",
-  "Loc_TriggerStudioNoModifiedForGame": "No modified triggers for {0} yet.",
-  "Loc_TriggerStudioNoModifiedYet": "No modified triggers yet.",
-  "Loc_TriggerStudioModifiedCountFormat": "{0} · modified triggers: {1}",
-  "Loc_TriggerStudioNoGameSelected": "Select a game first.",
-  "Loc_TriggerStudioRestoreHint": "Removes custom trigger effects for the selected game and restores the original game effects.",
-  "Loc_TriggerStudioRestoredFormat": "Trigger effects for {0} restored to the original. Restart the bridge to apply.",
-  "Loc_TriggerStudioNoProfileToDelete": "This trigger has no saved profile.",
-  "Loc_TriggerStudioEditAll": "✎ Edit all recorded effects",
-  "Loc_TriggerStudioEditAllHint": "Opens the recording timeline: all recorded effects in order, each one editable.",
-  "Loc_TriggerStudioBackToRecording": "← Back to recording",
-  "Loc_TriggerStudioTimelineTitle": "Recorded actions",
-  "Loc_TriggerStudioTimelineHint": "Recorded effects in the order they appeared. Select an effect to edit it; check several boxes to see their tracks on the right and play them together; «Save all changes» saves every recorded effect for this game.",
+  "Loc_NavTriggerStudioTitle": "Editor de efectos de los gatillos APEX 6 Pro",
+  "Loc_NavTriggerStudioSubtitle": "Grabe un efecto de juego, ajuste la vibración y los efectos, reprodúzcalo en el gatillo seleccionado o ambos.",
+  "Loc_BtnTriggerStudio": "Abrir",
+  "Loc_BtnTriggerStudioOpen": "Editor de efectos de los gatillos",
+  "Loc_TriggerStudioTitle": "Editor de gatillos",
+  "Loc_TriggerStudioSubtitle": "Grabar, ajustar y transferir efectos de los gatillos entre juegos",
+  "Loc_TriggerStudioFlowHint": "1. Haga clic en Grabar: el bridge se inicia automáticamente; Presiona el gatillo en el juego. 2. Detener la grabación: los efectos leídos aparecen en el historial con el nombre del proceso del juego y el ID del efecto. 3. Ajuste la vibración/efectos, cambie el nombre y guarde: el activador modificado aparece en «Juegos y gatillos». 4. «Editar todos los efectos grabados» abre la línea de tiempo: marca varios para ver sus pistas a la derecha y reprodúcelas junto con «Reproducir seleccionados». 5. La reproducción en el mando se ejecuta en el gatillo grabado; habilite “Aplicar a ambos gatillos” para L + R. El bridge se detiene automáticamente y Detener lo deja desactivado. 6. Reinicie el bridge para aplicar el perfil del juego. «Restaurar efectos de los gatillos» devuelve los efectos originales del juego.",
+  "Loc_TriggerStudioRecordSection": "Grabación de telemetría",
+  "Loc_TriggerStudioRecordStart": "● Grabar telemetría",
+  "Loc_TriggerStudioRecordStop": "■ Detener grabación",
+  "Loc_TriggerStudioRecordHint": "Haga clic en Grabar: el bridge se inicia automáticamente. Reproducir el efecto desencadenante en el juego; el proceso del juego y el ID del efecto se asignan cuando te detienes. Utilice «Editar todos los efectos grabados» para ajustar cada efecto grabado en orden.",
+  "Loc_TriggerStudioRecording": "Grabando… cambia al juego y presiona el gatillo.",
+  "Loc_TriggerStudioNotActive": "El bridge no está activo. Habilite Forzar activación continua primero y luego comience a grabar.",
+  "Loc_TriggerStudioNoEvents": "No se registraron efectos desencadenantes. Asegúrate de que el bridge se haya iniciado con esta versión y que se haya presionado el gatillo en el juego.",
+  "Loc_TriggerStudioRecordedFormat": "Efectos grabados: {0}",
+  "Loc_TriggerStudioRecordedMultiStageHint": "Un lado del gatillo puede recibir varios efectos de juego diferentes (por ejemplo, etapas de frenado); no son duplicados y se registran por separado.",
+  "Loc_TriggerStudioSelectEffect": "Seleccione un efecto grabado para sintonizarlo.",
+  "Loc_TriggerStudioOccurrencesFormat": "activó {0}×",
+  "Loc_TriggerStudioRawEffect": "Efecto original",
+  "Loc_TriggerStudioNotFeedback": "Sólo se pueden editar los efectos Feedback (resistencia/vibración). Este efecto grabado sólo se puede ver.",
+  "Loc_TriggerStudioVisualTitle": "Recorrido del gatillo",
+  "Loc_TriggerStudioLegendGameZone": "Zona de juego",
+  "Loc_TriggerStudioLegendVibration": "Vibración",
+  "Loc_TriggerStudioLegendClick": "Efecto",
+  "Loc_TriggerStudioStart": "Inicio de zona",
+  "Loc_TriggerStudioEnd": "Fin de zona",
+  "Loc_TriggerStudioClick": "Umbral de clics, %",
+  "Loc_TriggerStudioMedium": "Fuerza de las vibraciones",
+  "Loc_TriggerStudioBurst": "Fuerza del clic, %",
+  "Loc_TriggerStudioFrequency": "Frecuencia",
+"Loc_TriggerStudioVibrationBoost": "Aumento de vibración",
+  "Loc_TriggerStudioVibrationBoostHint": "Boost es un multiplicador para vibración y clics medios: 100% según configuración, 1000% = x10. Las frecuencias por debajo de 85 Hz se representan como pulsos portadores de 85 Hz: los pulsos de frecuencia más baja son más lentos, no más silenciosos.",
+
+  "Loc_TriggerStudioPresets": "Preajustes",
+
+
+  "Loc_TriggerStudioPresetsHint": "Sintonice un efecto incorporado o guarde un ajuste preestablecido personalizado.",
+
+
+
+  "Loc_TriggerStudioPresetChipHint": "Arrastre a la línea de tiempo o haga doble clic en: “{0}” (1:1 como en Controller Test).",
+
+
+
+
+  "Loc_TriggerStudioPresetAdded": "Preajuste “{0}” agregado.",
+
+
+
+
+
+  "Loc_TriggerStudioPresetAddedVibration": "Se agregó el preajuste “{0}”: modo de vibración/rampa 1:1 con prueba del mando; las secciones permanecen editables y arrastrables.",
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetAddedEffect": "Se añadió el preajuste «{0}»: efecto «Disparo» al {1}%, fuerza {2}% (idéntico al de la prueba del mando).",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetPreviewing": "El ajuste preestablecido “{0}” ahora se está reproduciendo en el gamepad: aprieta el gatillo. Elige otro o cierra la ventana (✕) para detenerte.",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioRemoveVibrationMenu": "Eliminar sección",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetDragDropHint": "Lanzamiento: “{0}” → {1}%",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetCloseHint": "Cerrar ventana de ajustes preestablecidos",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetPopupTitle": "Preajustes de gatillos",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescClub": "Retroalimentación de impacto contundente",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescAxe": "Fuerte impacto cortante",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescDagger": "Empuje rápido a corta distancia",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescBlade": "Acción de corte rápido",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescSword": "Rebote de corte limpio",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescSniperRifle": "Impacto potente y controlado",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescShotgun": "Retroceso de ráfaga fuerte",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescPistol": "Disparo único y seco",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescLightMachineGun": "Fuego de supresión sostenido",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescSubmachineGun": "Fuego repetido rápido",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescRifle": "Fuego automático constante",
+
+
+
+
+
+
+
+  "Loc_TriggerPresetDescMachineGun": "Fuego repetido rápido",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetStrengthHint": "Fuerza del efecto (100% = máximo de prueba nativa)",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetPositionHint": "Posición inicial del efecto a lo largo del recorrido del gatillo (0–100%; sin procesar 0–255 en el interior)",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetModesTitle": "Modos adicionales",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetStrength": "Fuerza",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetFreqHigh": "Alto",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetFreqMedium": "Medio",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetFreqLow": "Bajo",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetFrequency": "Frecuencia del gatillo",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetTravelLong": "Largo",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetTravelMedium": "Medio",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetTravelShort": "Corto",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetTravel": "Recorrido del gatillo",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetCardsHint": "Elige un arma: el ajuste preestablecido se reproduce inmediatamente en el mando; mueve Fuerza/Frecuencia y el sonido se actualiza en vivo. Arrastre a la línea de tiempo o haga doble clic.",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetRegularHint": "Elija un ajuste preestablecido de respuesta de disparo",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetRegular": "Normal",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetModeHint": "Elija respuesta regular o activación háptica.",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetModeTitle": "Modo del gatillo",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetAddedWeaponHint": "“{0}” — ajuste preestablecido nativo detallado (intensidad {1}%); la posición y la fuerza son editables en la fila de efectos.",
+
+
+
+
+
+
+
+  "Loc_TriggerStudioPresetAddedWeapon": "Preajuste “{0}” agregado: arma, inicio {1}% ({2}/255), fuerza {3}% - 1:1 con prueba de mando.",
+
+
+
+
+
+  "Loc_TriggerStudioPresetNeedsFeedback": "Este ajuste preestablecido está disponible solo para perfiles Feedback (resistencia/frenado).",
+
+
+
+
+
+
+  "Loc_TriggerStudioVibrationSegmentLimit": "Se alcanzó el límite de la sección de vibración (16).",
+
+  "Loc_TriggerStudioVibrationSegments": "Secciones de vibración",
+
+  "Loc_TriggerStudioVibrationSegmentItemFormat": "{0}: {1}–{2}% · {3}% · {4} Hz",
+
+  "Loc_TriggerStudioVibrationSegmentTimelineFormat": "{0}–{1}% · {2}% · {3} Hz",
+
+  "Loc_TriggerStudioVibrationAdd": "+ Sección",
+
+  "Loc_TriggerStudioVibrationRemove": "Quitar",
+
+  "Loc_TriggerStudioVibrationSegmentsHint": "Varias secciones de vibración a lo largo del recorrido del gatillo (hasta 16): elige una sección y edita su inicio, final, vibración media y frecuencia. Por ejemplo, del 30 al 60 % una vibración y del 60 al 100 % otra. Si las secciones se superponen, se escucha la más fuerte; Los números y colores van de izquierda a derecha.",
+  "Loc_TriggerStudioShape": "Tipo de clic",
+  "Loc_TriggerStudioShape0": "Botón (clic + golpe)",
+  "Loc_TriggerStudioShape1": "Disparo",
+  "Loc_TriggerStudioShape2": "Clic corto",
+  "Loc_TriggerStudioShape3": "Golpe suave",
+  "Loc_TriggerStudioShape4": "Clic nítido",
+  "Loc_TriggerStudioShape5": "Golpe profundo",
+  "Loc_TriggerStudioShape6": "Doble clic",
+  "Loc_TriggerStudioShape7": "Chasquido brusco",
+  "Loc_TriggerStudioShape8": "Golpe",
+  "Loc_TriggerStudioShape9": "Pulsación suave",
+  "Loc_TriggerStudioShape10": "Chasquido",
+  "Loc_TriggerStudioShape11": "Estallido",
+  "Loc_TriggerStudioEffectPosition": "Posición, %",
+  "Loc_TriggerStudioEffectCharacter": "Tipo de efecto",
+  "Loc_TriggerStudioEffectStrength": "Fuerza, %",
+  "Loc_TriggerStudioEffectsTitle": "Efectos",
+  "Loc_TriggerStudioEffectsLabel": "Efectos",
+  "Loc_TriggerStudioAddEffect": "+ Agregar efecto",
+  "Loc_TriggerStudioRemoveEffect": "Eliminar efecto",
+  "Loc_TriggerStudioEffectLimit": "Máximo 8 efectos por perfil.",
+  "Loc_TriggerStudioNoEffects": "Sin efectos. Añade un arma o un modo desde \"Presets\".",
+  "Loc_TriggerStudioEffectsHint": "Los ajustes preestablecidos de armas y los clics disparan en su posición. Elimine una fila para eliminar el efecto.",
+  "Loc_TriggerStudioBothTriggersNote": "De forma predeterminada, el perfil se aplica al activador registrado. Habilite esto para aceptar comandos de este tipo en cualquiera de los activadores. Los perfiles globales siempre requieren una identificación completa que coincida.",
+  "Loc_TriggerStudioTabRecord": "Grabación",
+  "Loc_TriggerStudioTabGames": "Juegos y gatillos",
+  "Loc_TriggerStudioGameLabel": "Proceso del juego",
+  "Loc_TriggerStudioGamesHint": "Los activadores modificados se almacenan por juego. Selecciona un juego y un gatillo para verlo o editarlo.",
+  "Loc_TriggerStudioNameLabel": "Nombre",
+  "Loc_TriggerStudioGameInfoFormat": "Juego: {0} · ID de efecto: {1}",
+  "Loc_TriggerStudioUnknownGame": "no detectado",
+  "Loc_TriggerStudioApplyBoth": "Ambos gatillos (L + R)",
+  "Loc_TriggerStudioNoModifiedForGame": "Aún no se han modificado activadores para {0}.",
+  "Loc_TriggerStudioNoModifiedYet": "Elija Importar a juego para agregar un juego desde un archivo INI.",
+  "Loc_TriggerStudioModifiedCountFormat": "{0} · Efectos {1}",
+  "Loc_TriggerStudioNoGameSelected": "Seleccione un juego primero.",
+  "Loc_TriggerStudioRestoreHint": "Elimina los efectos de los gatillos personalizados para el juego seleccionado y restaura los efectos originales del juego.",
+  "Loc_TriggerStudioRestoredFormat": "Los efectos de los gatillos para {0} se restauraron al original. Reinicie el bridge para aplicar.",
+  "Loc_TriggerStudioNoProfileToDelete": "Este gatillo no tiene perfil guardado.",
+  "Loc_TriggerStudioEditAll": "✎ Editar todos los efectos grabados",
+  "Loc_TriggerStudioEditAllHint": "Abre la línea de tiempo de grabación: todos los efectos grabados en orden, cada uno editable.",
+  "Loc_TriggerStudioBackToRecording": "← Volver a grabación",
+  "Loc_TriggerStudioTimelineTitle": "Acciones registradas",
+  "Loc_TriggerStudioTimelineHint": "Efectos grabados en el orden en que aparecieron. Seleccione un efecto para editarlo; marque varias casillas para ver sus pistas a la derecha y reproducirlas juntas; «Guardar todos los cambios» guarda todos los efectos grabados para este juego.",
   "Loc_TriggerStudioTimelineEntryFormat": "#{0} · +{1} s · {2}",
-  "Loc_TriggerStudioSaveAll": "💾 Save all changes",
-  "Loc_TriggerStudioSaveAllHint": "Saves a custom trigger profile for every recorded effect of this game.",
-  "Loc_TriggerStudioSavedAllFormat": "Saved effects: {0}. Restart the bridge to apply them.",
-  "Loc_TriggerStudioWeaponEffectsTitle": "Shots",
-  "Loc_TriggerStudioWeaponEffectsHint": "Each row is a shot at its trigger position. Change position, strength and shot character; add as many shots as needed.",
-  "Loc_TriggerStudioWeaponNoEffects": "No shots — the effect will be silent. Use “+ Add effect” to add a shot.",
-  "Loc_TriggerStudioWeaponNoEffectsShort": "No shots",
-  "Loc_TriggerStudioShot": "Shot",
-  "Loc_TriggerStudioShots": "Shots",
-  "Loc_TriggerStudioShotSummaryFormat": "Shot {0}% · strength {1}%",
-  "Loc_TriggerStudioShotsSummaryFormat": "Shots: {0}",
-  "Loc_TriggerStudioPlaySelected": "▶ Play selected",
-  "Loc_TriggerStudioPlaySelectedFormat": "▶ Play selected ({0})",
-  "Loc_TriggerStudioSelectAll": "Select all",
-  "Loc_TriggerStudioClearSelection": "Clear selection",
-  "Loc_TriggerStudioSelectForPlayback": "Select for joint playback",
-  "Loc_TriggerStudioSelectedTracks": "Selected effect tracks",
-  "Loc_TriggerStudioSelectedTracksHint": "Each checked effect has its own timeline here and is played together with the others.",
-  "Loc_TriggerStudioSimulatingSelected": "Playing the selected effects together on the APEX 6 Pro — press either trigger.",
-  "Loc_TriggerStudioExportGame": "⤓ Export game",
-  "Loc_TriggerStudioExportAll": "⤓ Export all",
-  "Loc_TriggerStudioImportGame": "⤒ Import into game",
-  "Loc_TriggerStudioImportAll": "⤒ Import all",
-  "Loc_TriggerStudioExportGameHint": "Save the vibration config of the selected game to a file.",
-  "Loc_TriggerStudioExportAllHint": "Save the vibration configs of all games to one file.",
-  "Loc_TriggerStudioImportGameHint": "Load a vibration config file and apply all its effects to the selected game (replaces its current config).",
-  "Loc_TriggerStudioImportAllHint": "Load a vibration config file and apply the effects to the games named in the file (replaces those games' configs).",
-  "Loc_TriggerStudioExportDialogTitle": "Export vibration config",
-  "Loc_TriggerStudioImportDialogTitle": "Import vibration config",
-  "Loc_TriggerStudioConfigExportedFormat": "Exported effects: {0} → {1}",
-  "Loc_TriggerStudioConfigImportedFormat": "Imported effects: {0} ({1})",
-  "Loc_TriggerStudioConfigImportFailed": "Import failed: {0}",
-  "Loc_TriggerStudioConfigNoSelectedGame": "Select a game first.",
-  "Loc_TriggerStudioConfigNoProfiles": "No saved trigger effects for export.",
-  "Loc_TriggerStudioConfigEmptyFile": "No saved trigger effects found in the file.",
-  "Loc_TriggerStudioConfigInvalidFile": "Could not read the config file.",
-  "Loc_TriggerStudioAppliedEntry": "L + R · Custom effect",
-  "Loc_TriggerStudioRestoredEntry": "L + R · Original effects (restored)",
-  "Loc_TriggerStudioRestoredSummary": "original game trigger effects",
-  "Loc_TriggerStudioAppliedHint": "L + R — one shared effect",
-  "Loc_TriggerStudioRestoredNote": "Original game trigger effects are restored for both triggers. Restart the bridge to apply them. Record an effect or press Delete profile to create a custom effect again.",
-  "Loc_TriggerStudioRestore": "⟲ Restore trigger effects",
-  "Loc_TriggerStudioRestored": "Original trigger effects restored. Restart the bridge to apply them.",
-  "Loc_TriggerStudioBandSummaryFormat": "vibration {0}–{1}%",
-  "Loc_TriggerStudioEffectsCountFormat": "effects: {0}",
-  "Loc_TriggerStudioNoEffectsShort": "no effects",
+  "Loc_TriggerStudioSaveAll": "💾 Guardar todos los cambios",
+  "Loc_TriggerStudioSaveAllHint": "Guarda un perfil de activación personalizado para cada efecto registrado de este juego.",
+  "Loc_TriggerStudioSavedAllFormat": "Efectos guardados: {0}. Reinicie el bridge para aplicarlos.",
+  "Loc_TriggerStudioWeaponEffectsTitle": "Disparos",
+  "Loc_TriggerStudioWeaponEffectsHint": "Preajustes de armas y disparos en la posición establecida. Cambiar de posición y fuerza; elimine una fila para eliminarla.",
+  "Loc_TriggerStudioWeaponNoEffects": "Sin efectos. Añade un arma desde «Preajustes».",
+  "Loc_TriggerStudioWeaponNoEffectsShort": "Sin disparos",
+  "Loc_TriggerStudioShot": "Disparo",
+  "Loc_TriggerStudioShots": "Disparos",
+  "Loc_TriggerStudioShotSummaryFormat": "Disparo {0}% · fuerza {1}%",
+  "Loc_TriggerStudioShotsSummaryFormat": "Disparos: {0}",
+  "Loc_TriggerStudioPlaySelected": "▶ Reproducir seleccionados",
+  "Loc_TriggerStudioPlaySelectedFormat": "▶ Reproducir seleccionados ({0})",
+  "Loc_TriggerStudioSelectAll": "Seleccionar todo",
+  "Loc_TriggerStudioClearSelection": "Borrar selección",
+  "Loc_TriggerStudioSelectForPlayback": "Seleccionar para reproducción conjunta",
+  "Loc_TriggerStudioSelectedTracks": "Pistas de efectos seleccionadas",
+  "Loc_TriggerStudioSelectedTracksHint": "Cada efecto marcado tiene aquí su propia línea de tiempo y se reproduce junto con los demás.",
+  "Loc_TriggerStudioSimulatingSelected": "Reproducir los efectos seleccionados juntos en el APEX 6 Pro: presione cualquiera de los gatillos.",
+  "Loc_TriggerStudioExportGame": "Exportar juego",
+  "Loc_TriggerStudioExportAll": "Exportar todo",
+  "Loc_TriggerStudioImportGame": "Importar al juego",
+  "Loc_TriggerStudioImportAll": "Importar todo",
+  "Loc_TriggerStudioExportGameHint": "Exporta una copia de los efectos de este juego con el nombre de proceso que elijas.",
+  "Loc_TriggerStudioExportAllHint": "Guarde las configuraciones de vibración de todos los juegos en un archivo.",
+  "Loc_TriggerStudioImportGameHint": "Agregar un juego desde un archivo INI o transferir sus efectos a otro proceso.",
+  "Loc_TriggerStudioImportAllHint": "Cargue un archivo de configuración de vibración y aplique los efectos a los juegos nombrados en el archivo (reemplaza las configuraciones de esos juegos).",
+  "Loc_TriggerStudioExportDialogTitle": "Exportar efectos",
+  "Loc_TriggerStudioImportDialogTitle": "Importar efectos",
+  "Loc_TriggerStudioConfigExportedFormat": "Efectos exportados: {0} → {1}",
+  "Loc_TriggerStudioConfigImportedFormat": "Efectos importados: {0} ({1})",
+  "Loc_TriggerStudioConfigImportFailed": "Falló la importación: {0}",
+  "Loc_TriggerStudioConfigNoSelectedGame": "Seleccione un juego primero.",
+  "Loc_TriggerStudioConfigNoProfiles": "No hay efectos de los gatillos guardados para exportar.",
+  "Loc_TriggerStudioConfigEmptyFile": "No se encontraron efectos de los gatillos guardados en el archivo.",
+  "Loc_TriggerStudioConfigInvalidFile": "No se pudo leer el archivo de configuración.",
+  "Loc_TriggerStudioAppliedEntry": "L + R · Efecto personalizado",
+  "Loc_TriggerStudioRestoredEntry": "L + R · Efectos originales (restaurado)",
+  "Loc_TriggerStudioRestoredSummary": "efectos de los gatillos del juego original",
+  "Loc_TriggerStudioAppliedHint": "L + R — un efecto compartido",
+  "Loc_TriggerStudioRestoredNote": "Los efectos originales del gatillo del juego se restauran para ambos gatillos. Reinicie el bridge para aplicarlos. Grabe un efecto o presione Eliminar perfil para crear un efecto personalizado nuevamente.",
+  "Loc_TriggerStudioRestore": "Restaurar efectos originales",
+  "Loc_TriggerStudioRestored": "Se restauraron los efectos de los gatillos originales. Reinicie el bridge para aplicarlos.",
+  "Loc_TriggerStudioBandSummaryFormat": "vibración {0}–{1}%",
+  "Loc_TriggerStudioEffectsCountFormat": "efectos: {0}",
+  "Loc_TriggerStudioNoEffectsShort": "sin efectos",
   "Loc_TriggerStudioLivePositionFormat": "L: {0}% · R: {1}%",
-  "Loc_TriggerStudioSimulate": "▶ Play on controller",
-  "Loc_TriggerStudioStopPlayback": "■ Stop",
-  "Loc_TriggerStudioPlaybackStopping": "Stopping…",
-  "Loc_TriggerStudioPlaybackStopped": "Playback stopped.",
-  "Loc_TriggerStudioActivatingBridge": "Activating the bridge for recording…",
-  "Loc_TriggerStudioBridgeActivationFailed": "Could not activate the bridge: {0}",
-  "Loc_TriggerStudioBridgeActivationFailedGeneric": "the bridge did not start",
-  "Loc_TriggerStudioStoppingBridgeForPlay": "Stopping the bridge for playback…",
-  "Loc_TriggerStudioRestoringBridge": "Restoring the bridge…",
-  "Loc_TriggerStudioBridgeActiveAgain": "Playback stopped. The bridge is active again.",
-  "Loc_TriggerStudioSave": "Save profile",
-  "Loc_TriggerStudioDelete": "Delete profile",
-  "Loc_TriggerStudioSaved": "Profile saved for the selected game. Restart the bridge to apply it.",
-  "Loc_TriggerStudioDeleted": "Profile deleted. Restart the bridge to apply the original effect.",
-  "Loc_TriggerStudioSimulateStopBridge": "Stop the bridge to play the effect on the controller.",
-  "Loc_TriggerStudioSimulating": "Playing on the APEX 6 Pro — press either trigger through the effect positions.",
-  "Loc_TriggerStudioSimulatingNative": "Playing the recorded effect exactly as in the game — press either trigger.",
-  "Loc_TriggerStudioSimulateDone": "Preview finished.",
-  "Loc_TriggerStudioSimulateFailed": "Preview failed: {0}",
-  "Loc_TriggerStudioSimulateFailedGeneric": "could not run the preview",
-  "Loc_TriggerStudioSideLeft": "Left trigger",
-  "Loc_TriggerStudioSideRight": "Right trigger",
-  "Loc_TriggerStudioTypeFeedback": "Feedback (resistance)",
-  "Loc_TriggerStudioTypeVibration": "Vibration",
-  "Loc_TriggerStudioTypeWeapon": "Weapon",
-  "Loc_TriggerStudioTypeBow": "Bow",
-  "Loc_TriggerStudioTypeRhythm": "Rhythm",
-  "Loc_TriggerStudioTypeOther": "Other",
-  "Loc_TriggerStudioZoneOneFormat": "zone {0} ({1}–{2}%)",
-  "Loc_TriggerStudioZoneRangeFormat": "zones {0}–{1} ({2}–{3}%)",
-  "Loc_TriggerStudioStrengthFormat": "strength {0}",
-  "Loc_DockPresetEditor": "Preset editor…",
-  "Loc_DockPresetEditorTitle": "Charging dock presets",
-  "Loc_DockPresetEditorSubtitle": "Five standard presets: the active profile digits 1–4 and Off for a powered-off controller. Edit brightness, pixels and colors, load a GIF/image animation for any profile, add custom presets and assign them to profiles 1–4 or Off.",
-  "Loc_DockPresets": "Presets",
+  "Loc_TriggerStudioSimulate": "▶ Reproducir en el mando",
+  "Loc_TriggerStudioStopPlayback": "■ Detener",
+  "Loc_TriggerStudioPlaybackStopping": "Deteniendo…",
+  "Loc_TriggerStudioPlaybackStopped": "La reproducción se detuvo.",
+  "Loc_TriggerStudioActivatingBridge": "Activando el bridge para grabación…",
+  "Loc_TriggerStudioBridgeActivationFailed": "No se pudo activar el bridge: {0}",
+  "Loc_TriggerStudioBridgeActivationFailedGeneric": "el bridge no inició",
+  "Loc_TriggerStudioStoppingBridgeForPlay": "Deteniendo el bridge para la reproducción…",
+  "Loc_TriggerStudioRestoringBridge": "Restaurando el bridge…",
+  "Loc_TriggerStudioBridgeActiveAgain": "La reproducción se detuvo. El bridge vuelve a estar activo.",
+  "Loc_TriggerStudioSave": "Guardar perfil",
+  "Loc_TriggerStudioDelete": "Eliminar perfil",
+  "Loc_TriggerStudioSaved": "Perfil guardado para el juego seleccionado. Reinicie el bridge para aplicarlo.",
+  "Loc_TriggerStudioDeleted": "Perfil eliminado. Reinicie el bridge para aplicar el efecto original.",
+  "Loc_TriggerStudioSimulateStopBridge": "Detenga el bridge para reproducir el efecto en el mando.",
+  "Loc_TriggerStudioSimulating": "Tocando en el APEX 6 Pro: presione cualquiera de los gatillos a través de las posiciones de efectos.",
+  "Loc_TriggerStudioSimulatingNative": "Reproducir el efecto grabado exactamente como en el juego: presiona cualquiera de los gatillos.",
+  "Loc_TriggerStudioSimulateDone": "Vista previa finalizada.",
+  "Loc_TriggerStudioSimulateFailed": "Error en la vista previa: {0}",
+  "Loc_TriggerStudioSimulateFailedGeneric": "no se pudo ejecutar la vista previa",
+  "Loc_TriggerStudioSideLeft": "Gatillo izquierdo",
+  "Loc_TriggerStudioSideRight": "Gatillo derecho",
+  "Loc_TriggerStudioTypeFeedback": "Feedback (resistencia)",
+  "Loc_TriggerStudioTypeVibration": "Vibración",
+  "Loc_TriggerStudioTypeWeapon": "Arma",
+  "Loc_TriggerStudioTypeBow": "Arco",
+  "Loc_TriggerStudioTypeRhythm": "Ritmo",
+  "Loc_TriggerStudioTypeOther": "Otro",
+  "Loc_TriggerStudioZoneOneFormat": "zona {0} ({1}–{2}%)",
+  "Loc_TriggerStudioZoneRangeFormat": "zonas {0}–{1} ({2}–{3}%)",
+  "Loc_TriggerStudioStrengthFormat": "fuerza {0}",
+  "Loc_HidHideFilterMissing": "HidHide está instalado, pero no está registrado como filtro de mandos, así que no puede ocultar el APEX. Repara o reinstala HidHide y reinicia Windows.",
+  "Loc_SpaceStationProxyUnverified": "No se pudo verificar el controlador de mando virtual de Flydigi Space Station, así que el APEX no se ocultó. Reinstala Space Station o elimina «GeniTech Virtual Gamepad Device» en el Administrador de dispositivos (Dispositivos del sistema) y vuelve a intentarlo.",
+  "Loc_VibrationExtendedWarning": "Las intensidades demasiado altas pueden, con el tiempo, dañar los motores o reducir la precisión de las vibraciones.",
+  "Loc_VibrationExtendedConfirm": "Superar el 100 % puede, con el tiempo, dañar los motores o reducir la precisión de las vibraciones: la señal se amplifica hasta recortarse en el límite del mando. Empieza con un aumento pequeño y detente si las empuñaduras se calientan o hacen ruido. ¿Continuar de todos modos?",
+  "Loc_Continue": "Continuar",
+  "Loc_DockPresetEditor": "Editor de preajustes…",
+  "Loc_DockPresetEditorTitle": "Preajustes de la base de carga",
+  "Loc_DockPresetEditorSubtitle": "Cinco ajustes preestablecidos estándar: los dígitos del perfil activo 1 a 4 y Apagado para un mando apagado. Edite el brillo, los píxeles y los colores, cargue una animación GIF/imagen para cualquier perfil, agregue ajustes preestablecidos personalizados y asígnelos a los perfiles 1 a 4 o Desactivados.",
+  "Loc_DockPresets": "Preajustes",
   "Loc_DockPresetCount": "{0} / {1}",
-  "Loc_DockPresetAdd": "Add",
-  "Loc_DockPresetDuplicate": "Duplicate",
-  "Loc_DockPresetDelete": "Delete",
-  "Loc_DockPresetReset": "Reset",
-  "Loc_DockPresetResetHint": "Restore the standard digit or Off symbol, or clear a custom preset to one empty frame",
-  "Loc_DockPresetAssign": "Show for profile",
-  "Loc_DockPresetUnassigned": "Not assigned",
-  "Loc_DockPresetAssignHint": "The active profile slot picks this preset; the Off profile is shown when the controller is powered off or not connected. If the Off profile has no preset assigned, the dock keeps the last preset shown. Assigning a preset to a slot replaces the previous preset there; one preset can be assigned to several slots.",
-  "Loc_DockPresetName": "Name",
-  "Loc_DockPresetStandardHint": "The first five presets are standard (profile digits 1–4 and Off) and cannot be deleted; animation and imported files can be used in any preset. The others are yours.",
-  "Loc_DockPresetPixels": "Pixels",
-  "Loc_DockPresetPaintHint": "Left click paints, right click erases; drag to paint several LEDs",
-  "Loc_DockPresetBrightness": "Brightness (100% = dock maximum)",
-  "Loc_DockPresetBrush": "Brush color",
+  "Loc_DockPresetAdd": "Agregar",
+  "Loc_DockPresetDuplicate": "Duplicado",
+  "Loc_DockPresetDelete": "Eliminar",
+  "Loc_DockPresetReset": "Restablecer",
+  "Loc_DockPresetResetHint": "Restaura el dígito estándar o el símbolo de apagado, o borra un ajuste preestablecido personalizado en un fotograma vacío",
+  "Loc_DockPresetAssign": "Mostrar para perfil",
+  "Loc_DockPresetUnassigned": "No asignado",
+  "Loc_DockPresetAssignHint": "La ranura del perfil activo elige este ajuste preestablecido; El perfil Apagado se muestra cuando el mando está apagado o no conectado. Si el perfil Apagado no tiene ningún ajuste preestablecido asignado, la base mantiene el último ajuste preestablecido mostrado. La asignación de un ajuste preestablecido a una ranura reemplaza el ajuste preestablecido anterior allí; un preset se puede asignar a varias ranuras.",
+  "Loc_DockPresetName": "Nombre",
+  "Loc_DockPresetStandardHint": "Los primeros cinco ajustes preestablecidos son estándar (dígitos de perfil 1 a 4 y desactivados) y no se pueden eliminar; La animación y los archivos importados se pueden utilizar en cualquier ajuste preestablecido. Los demás son tuyos.",
+  "Loc_DockPresetPixels": "Píxeles",
+  "Loc_DockPresetPaintHint": "Clic izquierdo para pintar · Clic derecho para borrar · Alt + clic para muestrear",
+  "Loc_DockPresetBrightness": "Brillo",
+  "Loc_DockPresetBrush": "Color del pincel",
   "Loc_DockPresetHex": "HEX",
-  "Loc_DockPresetFill": "Fill frame",
-  "Loc_DockPresetClear": "Clear frame",
-  "Loc_DockPresetInsertDigit": "Insert digit or Off",
-  "Loc_DockPresetPixelHint": "Each LED stores its own color. Paint any pixel with the brush; the digit and Off buttons help you start from a standard drawing.",
-  "Loc_DockPresetAnimation": "Animation",
-  "Loc_DockPresetAnimationInfo": "{0} frames · {1} ms",
-  "Loc_DockPresetAnimationInfoStatic": "1 frame · {0} ms",
-  "Loc_DockPresetAnimationHint": "Frames and animation work in every preset, including the five standard ones: add frames, paint each one, or load a GIF/PNG/JPG/BMP file. The dock loops all frames; a long GIF is shortened to 48 frames while keeping its length.",
-  "Loc_DockPresetStandardAnimationHint": "A standard preset has one frame. Duplicate it or add a custom preset to animate.",
-  "Loc_DockPresetPreviewHint": "The canvas shows the colour the dock will show: 100 % is the dock's maximum brightness (protocol value 60), and colours are converted from linear light to sRGB. The RGB fields and palette set the visible colour; the dock and preview convert it to linear drive.",
-  "Loc_DockPresetReplaceColor": "Replace color",
-  "Loc_DockPresetReplaceTooltip": "Select a group of colours on the canvas and replace it with the brush colour.",
-  "Loc_DockPresetReplaceHint": "Click selects a colour group; right click removes it.",
-  "Loc_DockPresetReplaceTolerance": "Colour tolerance",
-  "Loc_DockPresetReplaceAll": "All lit",
-  "Loc_DockPresetReplaceAllTooltip": "Select every lit LED in the current frame (all colours except off).",
-  "Loc_DockPresetReplaceClear": "Clear selection",
-  "Loc_DockPresetReplaceApply": "Replace with brush color",
-  "Loc_DockPresetReplaceApplyTooltip": "Replace all selected LEDs with the current brush colour.",
-  "Loc_DockPresetReplaceSelected": "Selected LEDs: {0}",
-  "Loc_DockPresetReplaceNone": "No colours selected",
-  "Loc_DockPresetReplaceSelectFirst": "Select a colour group or use \"All lit\" first.",
-  "Loc_DockPresetReplaceDone": "Replaced LEDs: {0}",
-  "Loc_DockPresetReplaceModeOn": "Colour replacement: select a colour group on the canvas, then replace it with the brush colour.",
-  "Loc_DockPresetFrameName": "Frame {0}",
-  "Loc_DockPresetPlay": "Play",
-  "Loc_DockPresetStop": "Stop",
-  "Loc_DockPresetAddFrame": "Add frame",
-  "Loc_DockPresetDeleteFrame": "Delete frame",
-  "Loc_DockPresetFrameDelay": "Frame delay",
+  "Loc_DockPresetFill": "Rellenar fotograma",
+  "Loc_DockPresetClear": "Borrar fotograma",
+  "Loc_DockPresetInsertDigit": "Insertar dígito o Desactivar",
+  "Loc_DockPresetPixelHint": "Cada LED almacena su propio color. Pinta cualquier píxel con el pincel; Los botones de dígitos y Apagado le ayudan a comenzar desde un dibujo estándar.",
+  "Loc_DockPresetAnimation": "Animación",
+  "Loc_DockPresetAnimationInfo": "{0} fotogramas · {1} ms",
+  "Loc_DockPresetAnimationInfoStatic": "1 fotograma · {0} ms",
+  "Loc_DockPresetAnimationHint": "Los fotogramas y la animación funcionan en todos los ajustes preestablecidos, incluidos los cinco estándar: agregue fotogramas, pinte cada uno o cargue un archivo GIF/PNG/JPG/BMP. El base de carga recorre todos los fotogramas; un GIF largo se acorta a 48 fotogramas manteniendo su longitud.",
+  "Loc_DockPresetStandardAnimationHint": "Un ajuste preestablecido estándar tiene un fotograma. Duplícalo o agrega un ajuste preestablecido personalizado para animar.",
+  "Loc_DockPresetPreviewHint": "El lienzo muestra el color que mostrará la base: 100 % es el brillo máximo de la base (valor de protocolo 60) y los colores se convierten de luz lineal a sRGB. Los campos y la paleta RGB establecen el color visible; el base de carga y la vista previa lo convierten en unidad lineal.",
+  "Loc_DockPresetReplaceColor": "Reemplazar color",
+  "Loc_DockPresetReplaceTooltip": "Seleccione un grupo de colores en el lienzo y reemplácelo con el color del pincel.",
+  "Loc_DockPresetReplaceHint": "Al hacer clic se selecciona un grupo de colores; el clic derecho lo elimina.",
+  "Loc_DockPresetReplaceTolerance": "Tolerancia de color",
+  "Loc_DockPresetReplaceAll": "Todo iluminado",
+  "Loc_DockPresetReplaceAllTooltip": "Seleccione cada LED encendido en el fotograma actual (todos los colores excepto apagado).",
+  "Loc_DockPresetReplaceClear": "Borrar selección",
+  "Loc_DockPresetReplaceApply": "Reemplazar con color de pincel",
+  "Loc_DockPresetReplaceApplyTooltip": "Reemplace todos los LED seleccionados con el color de pincel actual.",
+  "Loc_DockPresetReplaceSelected": "LED seleccionados: {0}",
+  "Loc_DockPresetReplaceNone": "No hay colores seleccionados",
+  "Loc_DockPresetReplaceSelectFirst": "Seleccione un grupo de colores o use \"Todo iluminado\" primero.",
+  "Loc_DockPresetReplaceDone": "LED reemplazados: {0}",
+  "Loc_DockPresetReplaceModeOn": "Reemplazo de color: seleccione un grupo de colores en el lienzo y luego reemplácelo con el color del pincel.",
+  "Loc_DockPresetFrameName": "Fotograma {0}",
+  "Loc_DockPresetPlay": "Reproducir",
+  "Loc_DockPresetStop": "Detener",
+  "Loc_DockPresetAddFrame": "Añadir fotograma",
+  "Loc_DockPresetDeleteFrame": "Eliminar fotograma",
+  "Loc_DockPresetFrameDelay": "Duración del fotograma",
   "Loc_DockPresetMs": "ms",
-  "Loc_DockPresetShowOnDock": "Show on dock",
-  "Loc_DockPresetSave": "Save",
-  "Loc_DockPresetClose": "Close",
-  "Loc_DockPresetReady": "Select a preset to edit it.",
-  "Loc_DockPresetUnsaved": "Unsaved changes",
-  "Loc_DockPresetUnsavedQuestion": "Save the preset changes before closing?",
-  "Loc_DockPresetSaved": "Saved. The dock helper applies the active profile's or Off preset when the editor closes.",
-  "Loc_DockPresetSaveFailed": "Could not save presets: ",
-  "Loc_DockPresetUploading": "Uploading the preset to the dock…",
-  "Loc_DockPresetUploaded": "The preset is shown on the dock.",
-  "Loc_DockPresetUploadFailed": "Could not start the engine.",
-  "Loc_DockPresetUploadTimeout": "The dock upload timed out.",
-  "Loc_DockPresetEngineMissing": "ApexSenseBridge.exe was not found.",
-  "Loc_DockPresetBadgeStandard": "standard",
-  "Loc_DockPresetBadgeCustom": "custom",
-  "Loc_DockPresetBadgeSlot": "profile {0}",
-  "Loc_DockPresetBadgeNone": "not assigned",
-  "Loc_DockPresetDefaultName": "Preset {0}",
-  "Loc_DockPresetNewName": "Custom preset {0}",
-  "Loc_DockPresetCopySuffix": "(copy)",
-  "Loc_DockPresetUnnamed": "(no name)",
-  "Loc_DockPresetLimit": "At most {0} presets.",
-  "Loc_DockPresetFrameLimit": "At most {0} frames.",
-  "Loc_DockPresetResetQuestion": "Reset the selected preset to its default?",
-  "Loc_DockPresetImport": "Load animation…",
-  "Loc_DockPresetImportTooltip": "Replace the selected preset's frames with an animated GIF, or a PNG/JPG/BMP image. After loading you can move and scale the GIF to center it. Standard presets 1–4 belong to profiles 1–4 and Off belongs to the powered-off controller; assign custom presets to a profile or Off. Long GIFs are shortened to 48 frames.",
-  "Loc_DockPresetImportDialogTitle": "Choose an animation or image file",
-  "Loc_DockPresetImportFilter": "Animations and images (*.gif;*.png;*.jpg;*.jpeg;*.bmp)|*.gif;*.png;*.jpg;*.jpeg;*.bmp|Animated GIF (*.gif)|*.gif|Images (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp|All files (*.*)|*.*",
-  "Loc_DockPresetImportReplaceQuestion": "Replace the frames of preset \"{0}\" with \"{1}\"?\n\n{2} frames × {3} ms will replace the current frames.",
-  "Loc_DockPresetImported": "Imported {0}: {1} frames × {2} ms (source: {3} frames, {4}×{5} px).",
-  "Loc_DockPresetImportedDownsampled": "Shortened from {0} to {1} frames to fit the 48-frame dock limit.",
-  "Loc_DockPresetImportAssigned": "Preset {0} is shown for profile {1}.",
-  "Loc_DockPresetImportUnassigned": "Assign the preset to a profile (1–4 or Off) to show it on the dock.",
-  "Loc_DockPresetImportFailed": "Could not import the file: ",
-  "Loc_DockPresetImportEmpty": "The file contains no usable frames.",
-  "Loc_DockPresetSourcePosition": "GIF position:",
-  "Loc_DockPresetMoveSource": "Move GIF",
-  "Loc_DockPresetCenterSource": "Center",
-  "Loc_DockPresetZoom": "Scale",
-  "Loc_DockPresetSourceMoveHint": "The loaded GIF can be moved: turn on «Move GIF» and drag on the matrix, or change X/Y/Scale. «Center» restores the centred cover fit; painting a pixel switches back to manual LED editing.",
-  "Loc_DockPresetSourceMoveActiveHint": "Move mode: left-drag on the matrix moves the GIF; turn off «Move GIF» to paint LEDs again.",
-  "Loc_DockPresetSourceMissingHint": "The source file of this GIF was not found; the saved frames are shown and the GIF position cannot be changed. Load the file again to move it.",
-  "Loc_DockPresetExport": "Export profile…",
-  "Loc_DockPresetImportProfile": "Import profile…",
-  "Loc_DockPresetExportTooltip": "Save the selected preset/profile (all frames, animation, brightness, delay and its assigned profile) to a shareable file for a friend. The local GIF source path is not included.",
-  "Loc_DockPresetImportProfileTooltip": "Import a preset/profile file shared by a friend as a new preset. If the file carries a profile (1–4 or Off), you can assign the imported preset to it.",
-  "Loc_DockPresetExportDialogTitle": "Export profile",
-  "Loc_DockPresetImportProfileDialogTitle": "Import profile",
-  "Loc_DockPresetExportFilter": "Charging dock preset (*.asbdockpreset)|*.asbdockpreset|JSON (*.json)|*.json|All files (*.*)|*.*",
-  "Loc_DockPresetImportProfileFilter": "Charging dock preset (*.asbdockpreset;*.json)|*.asbdockpreset;*.json|JSON (*.json)|*.json|All files (*.*)|*.*",
-  "Loc_DockPresetExported": "Exported preset «{0}» ({1} frames × {2} ms) to {3}.",
-  "Loc_DockPresetExportFailed": "Could not export the preset: ",
-  "Loc_DockPresetImportFileFailed": "Could not import the preset: ",
-  "Loc_DockPresetImportFileQuestion": "Import preset «{0}» ({1} frames × {2} ms) as a new preset?",
-  "Loc_DockPresetImportProfileFreeQuestion": "Import preset «{0}» ({1} frames × {2} ms)?\n\nYes — add it as a new preset and show it for profile {3}.\nNo — add it as a new preset without a profile.\nCancel — do not import.",
-  "Loc_DockPresetImportProfileBusyQuestion": "Import preset «{0}» ({1} frames × {2} ms)?\n\nYes — add it as a new preset and show it for profile {3}; the current preset «{4}» will stay in the list but will no longer be shown on the dock.\nNo — add it as a new preset without a profile.\nCancel — do not import.",
-  "Loc_DockPresetImportedFile": "Imported preset «{0}»: {1} frames × {2} ms.",
-  "Loc_DockPresetImportedSuffix": "(imported)",
-  "Loc_DockPresetRgbTooltip": "sRGB colour 0-255. The editor converts it to the linear values the dock uses; the preview shows the result on the dock.",
-  "Loc_DockPresetToolBrush": "Brush",
-  "Loc_DockPresetToolLine": "Line",
-  "Loc_DockPresetToolRect": "Rect",
-  "Loc_DockPresetToolEllipse": "Oval",
-  "Loc_DockPresetToolTip": "Drawing tool: brush, line, rectangle or oval. Shapes are filled with the brush colour; right click draws the shape in black (erases).",
-  "Loc_DockPresetBrushSize": "Size",
-  "Loc_DockPresetBrushSizeTooltip": "Brush/figure thickness 1-5 (1 LED, 5 LEDs, etc.). Applies to the brush and to lines and expands rectangles/ovals.",
-  "Loc_DockPresetUndoTooltip": "Undo the last action (Ctrl+Z)",
-  "Loc_DockPresetRedoTooltip": "Redo the undone action (Ctrl+Y)",
-  "Loc_DockPresetAddFrameTooltip": "Add a copy of the current frame — the basis of frame-by-frame animation. Then edit the copy without touching the previous frame.",
-  "Loc_DockPresetOnion": "Onion Skin",
-  "Loc_DockPresetOnionTooltip": "Show the previous frame dimly on the LEDs that are off in the current frame. Helps draw the next animation frame.",
-  "Loc_DockPresetShapeHint": "Drag on the canvas to draw the shape with the brush colour; right click draws it in black (erase)",
-  "Loc_DockPresetUndone": "Action undone.",
-  "Loc_DockPresetRedone": "Action redone.",
-  "Loc_DockPresetNothingToUndo": "Nothing to undo.",
-  "Loc_DockPresetNothingToRedo": "Nothing to redo.",
-  "Loc_TestTabAudio": "Audio",
-  "Loc_AudioTestIntro": "Test DualSense audio output and the microphone. With an active bridge the test goes through the virtual DualSense and audio routing; otherwise it uses the selected Windows device directly.",
-  "Loc_AudioTestOutputTitle": "Audio output",
-  "Loc_AudioTestOutputDesc": "A short three-note chime: left channel, right channel, then both. With a bridge it is sent to the virtual DualSense speaker and reaches your selected speakers or headphones through audio routing.",
-  "Loc_AudioTestOutputButton": "Play test tone",
-  "Loc_AudioTestOutputRunning": "Playing the test tone…",
-  "Loc_AudioTestOutputSuccess": "Test tone played: {0}",
-  "Loc_AudioTestOutputSuccessBridge": "Test tone sent to the virtual DualSense. It should be audible on the selected output device.",
-  "Loc_AudioTestOutputFailed": "Could not play the test tone.",
-  "Loc_AudioTestOutputDirect": "Direct → {0}",
-  "Loc_AudioTestOutputDirectBridgeOff": "Direct → {0} (speaker routing is off in settings)",
-  "Loc_AudioTestOutputViaBridge": "Via active bridge → {0} (gain {1}%)",
-  "Loc_AudioTestDefaultDevice": "Windows default device",
-  "Loc_AudioTestMicTitle": "Microphone",
-  "Loc_AudioTestMicDesc": "Speak into the selected microphone. With a bridge the level comes from the virtual DualSense microphone, so the whole microphone → bridge → DualSense chain is checked; otherwise the selected microphone is captured directly.",
-  "Loc_AudioTestMicButton": "Test microphone (4 s)",
-  "Loc_AudioTestMicRunning": "Testing the microphone: speak into it…",
-  "Loc_AudioTestMicSuccess": "Microphone signal received (peak {0:F1} dB, RMS {1:F1} dB).",
-  "Loc_AudioTestMicSilence": "No microphone signal detected (peak {0:F1} dB). Check the selected microphone and routing.",
-  "Loc_AudioTestMicFailed": "Could not test the microphone.",
-  "Loc_AudioTestMicDirect": "Direct → {0}",
-  "Loc_AudioTestMicDirectBridgeOff": "Direct → {0} (microphone routing is off in settings)",
-  "Loc_AudioTestMicViaBridge": "Via active bridge → {0}",
-  "Loc_AudioTestMicPeakLabel": "Peak: {0:F1} dB",
-  "Loc_AudioTestHint": "Audio routing is configured in Preferences → Audio. Routing changes take effect after the bridge restarts.",
-  "Loc_ControllerTestBridgeModeSummary": "Bridge → DualSense",
-  "Loc_ControllerTestBridgeInputReady": "Bridge mode: live input and tests run through the virtual DualSense.",
-  "Loc_ControllerTestBridgeLatencyUnavailable": "Launch-latency measurement is unavailable while a bridge session is active. Live input, triggers, vibration, RGB, 6-axis motion and audio all work through the active bridge.",
-  "Loc_TriggerTestSuccessBridgePreset": "Trigger effect sent through the bridge (the weapon preset used the standard DualSense translation).",
-  "Loc_AudioTestDeviceUnavailable": "selected device not found",
-  "Loc_AudioTestOutputSuccessBridgeDeviceMissing": "Test tone was sent to the virtual DualSense, but the selected output device is not currently available. Reconnect it or choose an available device in settings.",
-  "Loc_AudioTestMicMissing": "The selected microphone is not currently available. Reconnect it or choose an available device in settings.",
-  "Loc_DockPresetSlotOff": "Off",
-  "Loc_DockPresetDefaultOffName": "Off",
-  "Loc_DockPresetInsertOff": "Off",
-  "Loc_TouchpadStick": "Stick touchpad (APEX 5 / 6)",
-  "Loc_TouchpadStickHint": "Hold a selected button and move the left or right stick to drive a DualSense touchpad contact. Center — two independent contacts starting at the centre: the left stick drives touch 1 and the right stick drives touch 2; both sticks can be used at the same time. Sides — the left stick controls the left half and the right stick the right half. On APEX 5 TURBO is reported as a short pulse: press it and move a stick immediately; it stays active while the stick is deflected.",
-  "Loc_TouchpadStickTooltip": "Hold a selected button and move the left or right stick to drive a DualSense touchpad contact. Center — two independent contacts starting at the centre: the left stick drives touch 1 and the right stick drives touch 2; both sticks can be used at the same time. Sides — the left stick controls the left half and the right stick the right half. On APEX 5 TURBO is reported as a short pulse: press it and move a stick immediately; it stays active while the stick is deflected.",
-  "Loc_TouchpadStickModeCenter": "Center",
-  "Loc_TouchpadStickModeSplit": "Sides",
-  "Loc_TouchpadStickModeOff": "Off",
-  "Loc_TouchpadLiveIdle": "Touchpad: hold a selected button and move the L/R stick; L3/R3 clicks",
-  "Loc_TouchpadLiveOne": "Touch {0}: X {1} · Y {2}",
-  "Loc_TouchpadLiveBoth": "Touch 1: X {0} · Y {1}    Touch 2: X {2} · Y {3}",
-  "Loc_TouchpadStickButtons": "Touchpad activation buttons",
-  "Loc_TouchpadStickButtonsHint": "Choose one or several buttons. Pressing the stick (L3/R3) while holding a selected button presses the touchpad. Changes apply to the active bridge immediately.",
-  "Loc_TouchpadLiveClick": "Touchpad: pressed",
-  "Loc_TouchpadLiveClickSuffix": " · touchpad click",
-  "Loc_UpdateDialogSubtitle": "Update center",
-  "Loc_UpdateDialogOk": "OK",
-  "Loc_UpdateDialogUpdateNow": "Update",
-  "Loc_UpdateDialogLater": "Later",
-  "Loc_StartupCheck": "Check for updates at startup",
-  "Loc_StartupCheckHint": "Quietly check GitHub when the Tray starts and notify if a new version is available. Manual checks remain available.",
-  "Loc_Autostart": "Start with Windows",
-  "Loc_AutostartHint": "Add the Tray to Windows startup. The program opens in the notification area when you sign in.",
-  "Loc_AutostartTitle": "Startup",
-  "Loc_AutostartError": "Could not change the startup setting: {0}",
-  "Loc_SettingsSubtitle": "Settings",
-  "Loc_PortableUpdateSubtitle": "Program update",
-  "Loc_PortableUpdateWaiting": "Waiting for the Tray to close…",
-  "Loc_PortableUpdateDownloading": "Downloading update v{0}…",
-  "Loc_PortableUpdateVerifying": "Verifying the checksum…",
-  "Loc_PortableUpdateExtracting": "Extracting the update…",
-  "Loc_PortableUpdateApplying": "Applying the update…",
-  "Loc_PortableUpdateDone": "Done! Starting the new version…",
-  "Loc_PortableUpdateFailed": "Could not install the update: {0}",
-  "Loc_PortableUpdateProgress": "{0} of {1} MB",
-  "Loc_PortableUpdateErrorTitle": "Update not installed",
-  "Loc_PortableUpdateChecksumMismatch": "The downloaded archive checksum does not match. The update was cancelled.",
-  "Loc_PortableUpdateInvalidPackage": "The update archive is damaged or has an invalid structure.",
-  "Loc_PortableUpdateVersionMismatch": "The version in the archive does not match the expected one.",
-  "Loc_PortableUpdateTimeout": "The Tray did not close in time — the update was cancelled.",
-  "Loc_ErrNoApexHid": "Could not identify APEX: no APEX 4/5/6 vendor HID interface found. For Apex 4, use USB or the 2.4 GHz dongle in DInput mode; for Apex 5, wake the controller.",
-  "Loc_ErrSeveralApexControllers": "Several APEX controllers are connected ({0} interfaces). ApexSenseBridge drives only one at a time — disconnect extra controllers or enable Dual bridge.",
-  "Loc_ErrSeveralApexControllersGeneric": "Several APEX controllers are connected. ApexSenseBridge drives only one at a time — disconnect extra controllers or enable Dual bridge.",
-  "Loc_ErrNoApexDualBridge": "No APEX 4/5/6 controller found for the dual bridge. Connect two APEX gamepads.",
-  "Loc_ErrApexEnumerationFailed": "Could not enumerate APEX controllers: {0}",
-  "Loc_ErrApexIdentity": "APEX identity check failed: {0}",
-  "Loc_ErrDualStartCancelled": "Dual bridge startup was cancelled.",
-  "Loc_ErrDualTooManyControllers": "Dual bridge supports one or two APEX controllers; found {0}. Disconnect extra controllers.",
-  "Loc_ErrEngineUnexpectedExit": "The engine stopped unexpectedly.",
-  "Loc_ErrExternalSessionActive": "An ApexSenseBridge session managed by Playnite or another application is already active. The Tray leaves it untouched.",
-  "Loc_ErrEngineMissing": "ApexSenseBridge.exe was not found. Install or repair ApexSenseBridge.",
-  "Loc_ErrBridgeStartFailed": "Could not start the bridge.",
-  "Loc_ErrStartCancelled": "Startup was cancelled.",
-  "Loc_ErrStopNotConfirmed": "Could not confirm that the engine stopped.",
-  "Loc_SessionWaitingSecondController": "Waiting for a 2nd controller",
-  "Loc_SessionWaitingSecondControllerHint": "Connect a second APEX gamepad — the dual bridge will start automatically when both controllers are connected.",
-  "Loc_SessionWaitingControllerHint": "Connect an APEX gamepad — the bridge will start automatically.",
-  "Loc_SessionActionTitle": "Bridge activation",
-  "Loc_SessionErrorTitle": "Could not start the bridge",
-  "Loc_StartBridgeAtStartup": "Start bridge",
-  "Loc_StartBridgeAtStartupHint": "Automatically enable Force continuous activation when the Tray starts — including after signing in to Windows when Start with Windows is enabled.",
-  "Loc_ManualBridgeDisabled": "Manual bridge disabled.",
-  "Loc_DualBridgeDisabled": "Dual bridge disabled.",
-  "Loc_RestartingManualBridgeDual": "Restarting the manual bridge in dual mode…",
-  "Loc_ErrBridgeStartupInterrupted": "Bridge startup was interrupted. Try again.",
-  "Loc_ErrBridgeCleanupInterrupted": "Bridge shutdown was interrupted. Try again.",
-  "Loc_ErrPhysicalApexDidNotReturn": "The physical APEX did not return after the reconnect: {0}",
-  "Loc_ErrIsolationRefreshFailed": "controller isolation could not be refreshed: {0}",
-  "Loc_ErrRecoveryMarkerMismatch": "The controller recovery marker no longer belongs to this session; refusing to change HidHide for the reconnected controller.",
-  "Loc_ErrRecoveryMarkerInvalid": "The controller recovery marker contains invalid values.",
-  "Loc_ErrIsolationOwnedByAnother": "Another ApexSenseBridge process owns the active controller isolation.",
-  "Loc_ErrControllerNotVisibleYet": "the controller is not visible yet",
-  "Loc_ErrReturningControllerDifferentSerial": "the returning controller has a different serial number",
-  "Loc_ErrReturningControllerModelMismatch": "the returning controller does not match the original Apex model",
-  "Loc_ErrHidHideInactiveDuringReconnect": "HidHide is no longer active or was switched to inverse mode during the session; ApexSenseBridge will not re-enable it to hide the reconnected controller.",
+  "Loc_DockPresetShowOnDock": "Mostrar en la base de carga",
+  "Loc_DockPresetSave": "Guardar",
+  "Loc_DockPresetMaximize": "Maximizar o restaurar la ventana",
+  "Loc_DockPresetClose": "Cerrar",
+  "Loc_DockPresetReady": "Guarde y cierre el editor para aplicar cambios al dock.",
+  "Loc_DockPresetUnsaved": "Cambios no guardados",
+  "Loc_DockPresetUnsavedQuestion": "¿Guardar los cambios preestablecidos antes de cerrar?",
+  "Loc_DockPresetSaved": "Guardado. El asistente de acoplamiento aplica el ajuste preestablecido o Desactivado del perfil activo cuando se cierra el editor.",
+  "Loc_DockPresetSaveFailed": "No se pudieron guardar los ajustes preestablecidos: ",
+  "Loc_DockPresetUploading": "Cargando el preset al dock…",
+  "Loc_DockPresetUploaded": "El valor preestablecido se muestra en la base.",
+  "Loc_DockPresetUploadFailed": "No se pudo arrancar el motor.",
+  "Loc_DockPresetUploadTimeout": "Se agotó el tiempo de carga del base de carga.",
+  "Loc_DockPresetEngineMissing": "No se encontró ApexSenseBridge.exe.",
+  "Loc_DockPresetBadgeStandard": "estándar",
+  "Loc_DockPresetBadgeCustom": "personalizado",
+  "Loc_DockPresetBadgeSlot": "perfil {0}",
+  "Loc_DockPresetBadgeNone": "no asignado",
+  "Loc_DockPresetDefaultName": "Preestablecido {0}",
+  "Loc_DockPresetNewName": "Preajuste personalizado {0}",
+  "Loc_DockPresetCopySuffix": "(copia)",
+  "Loc_DockPresetUnnamed": "(sin nombre)",
+  "Loc_DockPresetLimit": "Como máximo {0} ajustes preestablecidos.",
+  "Loc_DockPresetFrameLimit": "Como máximo {0} fotogramas.",
+  "Loc_DockPresetResetQuestion": "¿Restablecer el ajuste preestablecido seleccionado a su valor predeterminado?",
+  "Loc_DockPresetImport": "Cargar animación…",
+  "Loc_DockPresetImportTooltip": "Obtenga una vista previa y coloque archivos GIF, PNG, JPG o BMP antes de reemplazar los fotogramas actuales. Las animaciones admiten hasta 48 fotogramas.",
+  "Loc_DockPresetImportDialogTitle": "Elija un archivo de animación o imagen",
+  "Loc_DockPresetImportFilter": "Animaciones e imágenes (*.gif;*.png;*.jpg;*.jpeg;*.bmp)|*.gif;*.png;*.jpg;*.jpeg;*.bmp|GIF animado (*.gif)|*.gif|Imágenes (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp|Todos los archivos (*.*)|*.*",
+  "Loc_DockPresetImportReplaceQuestion": "¿Reemplazar los fotogramas del preset \"{0}\" con \"{1}\"?\n\n{2} fotogramas × {3} ms reemplazarán los fotogramas actuales.",
+  "Loc_DockPresetImported": "Importado {0}: {1} fotogramas × {2} ms (fuente: {3} fotogramas, {4}×{5} px).",
+  "Loc_DockPresetImportedDownsampled": "Acortado de {0} a {1} fotogramas para ajustarse al límite de acoplamiento de 48 fotogramas.",
+  "Loc_DockPresetImportAssigned": "El valor predeterminado {0} se muestra para el perfil {1}.",
+  "Loc_DockPresetImportUnassigned": "Asigne el valor preestablecido a un perfil (1–4 o Desactivado) para mostrarlo en la base.",
+  "Loc_DockPresetImportFailed": "No se pudo importar el archivo: ",
+  "Loc_DockPresetImportEmpty": "El archivo no contiene fotogramas utilizables.",
+  "Loc_DockPresetSourcePosition": "Posición",
+  "Loc_DockPresetMoveSource": "Mover imagen",
+  "Loc_DockPresetCenterSource": "Centro",
+  "Loc_DockPresetZoom": "Escala",
+  "Loc_DockPresetSourceMoveHint": "El GIF cargado se puede mover: active «Mover GIF» y arrastre sobre la matriz, o cambie X/Y/Escala. «Centro» restablece el ajuste centrado de la tapa; pintar un píxel vuelve a la edición LED manual.",
+  "Loc_DockPresetSourceMoveActiveHint": "Modo mover: arrastrar hacia la izquierda en la matriz mueve el GIF; Desactive «Mover GIF» para volver a pintar los LED.",
+  "Loc_DockPresetSourceMissingHint": "No se encontró el archivo fuente de este GIF; Se muestran los fotogramas guardados y la posición del GIF no se puede cambiar. Cargue el archivo nuevamente para moverlo.",
+  "Loc_DockPresetExport": "Exportar perfil…",
+  "Loc_DockPresetImportProfile": "Importar perfil…",
+  "Loc_DockPresetExportTooltip": "Guarde el ajuste preestablecido/perfil seleccionado (todos los fotogramas, animación, brillo, retraso y su perfil asignado) en un archivo que se puede compartir con un amigo. La ruta de origen del GIF local no está incluida.",
+  "Loc_DockPresetImportProfileTooltip": "Importe un archivo preestablecido/de perfil compartido por un amigo como un nuevo preajuste. Si el archivo tiene un perfil (1–4 o Desactivado), puede asignarle el ajuste preestablecido importado.",
+  "Loc_DockPresetExportDialogTitle": "Exportar perfil",
+  "Loc_DockPresetImportProfileDialogTitle": "Importar perfil",
+  "Loc_DockPresetExportFilter": "Base de carga preestablecida (*.asbdockpreset)|*.asbdockpreset|JSON (*.json)|*.json|Todos los archivos (*.*)|*.*",
+  "Loc_DockPresetImportProfileFilter": "Base de carga preestablecida (*.asbdockpreset;*.json)|*.asbdockpreset;*.json|JSON (*.json)|*.json|Todos los archivos (*.*)|*.*",
+  "Loc_DockPresetExported": "Preajuste exportado «{0}» ({1} fotogramas × {2} ms) a {3}.",
+  "Loc_DockPresetExportFailed": "No se pudo exportar el preset: ",
+  "Loc_DockPresetImportFileFailed": "No se pudo importar el preset: ",
+  "Loc_DockPresetImportFileQuestion": "¿Importar el ajuste preestablecido «{0}» ({1} fotogramas × {2} ms) como un nuevo ajuste preestablecido?",
+  "Loc_DockPresetImportProfileFreeQuestion": "¿Importar ajuste preestablecido «{0}» ({1} fotogramas × {2} ms)?\n\nSí: agréguelo como un nuevo ajuste preestablecido y muéstrelo para el perfil {3}.\nNo: agréguelo como un nuevo ajuste preestablecido sin perfil.\nCancelar: no importar.",
+  "Loc_DockPresetImportProfileBusyQuestion": "¿Importar ajuste preestablecido «{0}» ({1} fotogramas × {2} ms)?\n\nSí: agréguelo como un nuevo ajuste preestablecido y muéstrelo para el perfil {3}; el ajuste preestablecido actual «{4}» permanecerá en la lista pero ya no se mostrará en el base de carga.\nNo: agréguelo como un nuevo ajuste preestablecido sin perfil.\nCancelar: no importar.",
+  "Loc_DockPresetImportedFile": "Preajuste importado «{0}»: {1} fotogramas × {2} ms.",
+  "Loc_DockPresetImportedSuffix": "(importado)",
+  "Loc_DockPresetRgbTooltip": "Color sRGB 0-255. El editor lo convierte a los valores lineales que utiliza el base de carga; la vista previa muestra el resultado en el base de carga.",
+  "Loc_DockPresetToolBrush": "Pincel",
+  "Loc_DockPresetToolLine": "Línea",
+  "Loc_DockPresetToolRect": "Rectángulo",
+  "Loc_DockPresetToolEllipse": "Óvalo",
+  "Loc_DockPresetToolTip": "Herramienta de dibujo: pincel, línea, rectángulo u óvalo. Las formas se rellenan con el color del pincel; al hacer clic derecho se dibuja la forma en negro (se borra).",
   "Loc_DockPresetToolMove": "Mover todo",
   "Loc_DockPresetToolMoveTooltip": "Mueve todos los píxeles encendidos del fotograma actual. Arrastra con el botón izquierdo en cualquier parte del lienzo: el movimiento se ajusta a la cuadrícula LED y se detiene en el borde de la matriz. El clic derecho cancela.",
   "Loc_DockPresetMoveHint": "Arrastra en cualquier parte del lienzo para mover todos los píxeles encendidos de este fotograma; se ajusta a la cuadrícula LED; clic derecho cancela",
   "Loc_DockPresetMoveDone": "Se movieron todos los píxeles encendidos del fotograma.",
   "Loc_DockPresetMoveCancelled": "Movimiento cancelado.",
   "Loc_DockPresetMoveClamped": "El movimiento se detiene en el borde de la matriz LED.",
-  "Loc_DockPresetMoveNoPixels": "No hay píxeles encendidos para mover."
+  "Loc_DockPresetMoveNoPixels": "No hay píxeles encendidos para mover.",
+  "Loc_DockPresetBrushSize": "Tamaño",
+  "Loc_DockPresetBrushSizeTooltip": "Grosor pincel/figura 1-5 (1 LED, 5 LED, etc.). Se aplica al pincel y a las líneas y expande rectángulos/óvalos.",
+  "Loc_DockPresetUndoTooltip": "Deshacer la última acción (Ctrl+Z)",
+  "Loc_DockPresetRedoTooltip": "Rehacer la acción deshecha (Ctrl+Y)",
+  "Loc_DockPresetAddFrameTooltip": "Duplicar fotograma",
+  "Loc_DockPresetOnion": "Papel cebolla",
+  "Loc_DockPresetOnionTooltip": "Muestra tenuemente el fotograma anterior en los LED que están apagados en el fotograma actual. Ayuda a dibujar el siguiente fotograma de animación.",
+  "Loc_DockPresetShapeHint": "Arrastre sobre el lienzo para dibujar la forma con el color del pincel; clic derecho lo dibuja en negro (borrar)",
+  "Loc_DockPresetUndone": "Acción deshecha.",
+  "Loc_DockPresetRedone": "Acción rehecha.",
+  "Loc_DockPresetNothingToUndo": "Nada que deshacer.",
+  "Loc_DockPresetNothingToRedo": "Nada que rehacer.",
+  "Loc_TestTabAudio": "Audio",
+  "Loc_AudioTestIntro": "Pruebe la salida de audio del DualSense y el micrófono. Con un bridge activo la prueba pasa por el DualSense virtual y el enrutamiento de audio; de lo contrario, utiliza directamente el dispositivo Windows seleccionado.",
+  "Loc_AudioTestOutputTitle": "Salida de audio",
+  "Loc_AudioTestOutputDesc": "Un breve timbre de tres notas: canal izquierdo, canal derecho y luego ambos. Con un bridge se envía al altavoz virtual DualSense y llega a los altavoces o auriculares seleccionados a través del enrutamiento de audio.",
+  "Loc_AudioTestOutputButton": "Reproducir tono de prueba",
+  "Loc_AudioTestOutputRunning": "Reproduciendo el tono de prueba…",
+  "Loc_AudioTestOutputSuccess": "Tono de prueba reproducido: {0}",
+  "Loc_AudioTestOutputSuccessBridge": "Tono de prueba enviado al DualSense virtual. Debería ser audible en el dispositivo de salida seleccionado.",
+  "Loc_AudioTestOutputFailed": "No se pudo reproducir el tono de prueba.",
+  "Loc_AudioTestOutputDirect": "Directo → {0}",
+  "Loc_AudioTestOutputDirectBridgeOff": "Directo → {0} (el enrutamiento de los altavoces está desactivado en la configuración)",
+  "Loc_AudioTestOutputViaBridge": "A través del bridge activo → {0} (ganancia {1}%)",
+  "Loc_AudioTestDefaultDevice": "Dispositivo predeterminado de Windows",
+  "Loc_AudioTestMicTitle": "Micrófono",
+  "Loc_AudioTestMicDesc": "Hablar por el micrófono seleccionado. Con un bridge el nivel proviene del micrófono virtual DualSense, por lo que se comprueba toda la cadena micrófono → bridge → DualSense; de lo contrario, el micrófono seleccionado se captura directamente.",
+  "Loc_AudioTestMicButton": "Probar micrófono (4 s)",
+  "Loc_AudioTestMicRunning": "Probando el micrófono: hable por él…",
+  "Loc_AudioTestMicSuccess": "Señal de micrófono recibida (pico {0:F1} dB, RMS {1:F1} dB).",
+  "Loc_AudioTestMicSilence": "No microphone signal detected (peak {0:F1} dB). Check the selected microphone and routing.",
+  "Loc_AudioTestMicFailed": "No se pudo probar el micrófono.",
+  "Loc_AudioTestMicDirect": "Directo → {0}",
+  "Loc_AudioTestMicDirectBridgeOff": "Directo → {0} (el enrutamiento del micrófono está desactivado en la configuración)",
+  "Loc_AudioTestMicViaBridge": "A través del bridge activo → {0}",
+  "Loc_AudioTestMicPeakLabel": "Pico: {0:F1} dB",
+  "Loc_AudioTestHint": "El enrutamiento de audio se configura en Preferencias → Audio. Los cambios de ruta entran en vigor después de que se reinicia el bridge.",
+  "Loc_ControllerTestBridgeModeSummary": "Bridge → DualSense",
+  "Loc_ControllerTestBridgeInputReady": "Modo bridge: entrada en vivo y pruebas ejecutadas a través del DualSense virtual.",
+  "Loc_ControllerTestBridgeLatencyUnavailable": "Launch-latency measurement is unavailable while a bridge session is active. Live input, triggers, vibration, RGB, 6-axis motion and audio all work through the active bridge.",
+  "Loc_TriggerTestSuccessBridgePreset": "Efecto de disparo enviado a través del bridge (el ajuste preestablecido del arma utilizó la traducción estándar DualSense).",
+  "Loc_AudioTestDeviceUnavailable": "dispositivo seleccionado no encontrado",
+  "Loc_AudioTestOutputSuccessBridgeDeviceMissing": "Se envió un tono de prueba al DualSense virtual, pero el dispositivo de salida seleccionado no está disponible actualmente. Vuelva a conectarlo o elija un dispositivo disponible en la configuración.",
+  "Loc_AudioTestMicMissing": "El micrófono seleccionado no está disponible actualmente. Vuelva a conectarlo o elija un dispositivo disponible en la configuración.",
+  "Loc_DockPresetSlotOff": "Desactivado",
+  "Loc_DockPresetDefaultOffName": "Desactivado",
+  "Loc_DockPresetInsertOff": "Desactivado",
+  "Loc_TouchpadStick": "Panel táctil con sticks (APEX 5 / 6)",
+  "Loc_TouchpadStickHint": "Mantenga presionado un botón seleccionado y mueva el joystick izquierdo o derecho para controlar un contacto del panel táctil DualSense. Centro: dos contactos independientes que comienzan en el centro: el joystick izquierdo toca 1 y el joystick derecho toca 2; Ambos palos se pueden utilizar al mismo tiempo. Lados: el joystick izquierdo controla la mitad izquierda y el joystick derecho la mitad derecha. Los ajustes se almacenan por separado para APEX 5 y APEX 6. En APEX 5 TURBO se informa como un pulso corto: presiónelo y mueva una palanca inmediatamente; permanece activo mientras se desvía el palo. Un golpe con el dedo sólo viaja hacia afuera desde el centro: tan pronto como un palo comienza a regresar hacia el centro, ese dedo se considera levantado, y el siguiente toque requiere que el palo regrese primero al centro. Cuando ambos joysticks están inclinados uno hacia el otro (stick izquierdo hacia la derecha, joystick derecho hacia la izquierda), cada contacto comienza en el borde de la plataforma opuesto a la inclinación del joystick y viaja hacia el centro en el mismo ángulo: el pellizco para alejar el mapa, incluidas las diagonales. Rotación: joystick izquierdo arriba + joystick derecho abajo orbita en el sentido de las agujas del reloj; El joystick izquierdo hacia abajo + el joystick derecho hacia arriba giran en sentido antihorario. El movimiento del panel táctil se suaviza (paso bajo de 40 ms); el anclaje inicial y el levantamiento del dedo permanecen inmediatos. ",
+  "Loc_TouchpadStickTooltip": "Mantenga presionado un botón seleccionado y mueva el joystick izquierdo o derecho para activar un contacto del panel táctil DualSense. Centro: dos contactos independientes que comienzan en el centro: el joystick izquierdo toca 1 y el joystick derecho toca 2; Ambos palos se pueden utilizar al mismo tiempo. Lados: el joystick izquierdo controla la mitad izquierda y el joystick derecho la mitad derecha. Los ajustes se almacenan por separado para APEX 5 y APEX 6. En APEX 5 TURBO se informa como un pulso corto: presiónelo y mueva una palanca inmediatamente; permanece activo mientras se desvía el palo. Mantener presionado un botón modificador seleccionado arma el panel táctil; mueva un joystick para arrastrar un dedo o presione el joystick (L3/R3) para hacer clic en el panel táctil. Haga clic en la fila para alternar entre Centro/Lados/Apagado. Elija uno o varios botones debajo del modo. Se aplica inmediatamente. Un golpe con el dedo sólo viaja hacia afuera desde el centro: tan pronto como un palo comienza a regresar hacia el centro, ese dedo se considera levantado, y el siguiente toque requiere que el palo regrese primero al centro. Cuando ambos joysticks están inclinados uno hacia el otro (stick izquierdo hacia la derecha, joystick derecho hacia la izquierda), cada contacto comienza en el borde de la plataforma opuesto a la inclinación del joystick y viaja hacia el centro en el mismo ángulo: el pellizco para alejar el mapa, incluidas las diagonales. Rotación: joystick izquierdo arriba + joystick derecho abajo orbita en el sentido de las agujas del reloj; El joystick izquierdo hacia abajo + el joystick derecho hacia arriba giran en sentido antihorario. El movimiento del panel táctil se suaviza (paso bajo de 40 ms); el anclaje inicial y el levantamiento del dedo permanecen inmediatos. ",
+  "Loc_TouchpadStickModeCenter": "Centro",
+  "Loc_TouchpadStickModeSplit": "Lados",
+  "Loc_StickTouchpadMode_right": "Stick derecho",
+  "Loc_TouchpadStickModeOff": "Desactivado",
+  "Loc_TouchpadLiveIdle": "Panel táctil: mantenga presionado un botón seleccionado y mueva el joystick L/R; L3/R3 clics",
+  "Loc_TouchpadLiveOne": "Toque {0}: X {1} · Y {2}",
+  "Loc_TouchpadLiveBoth": "Toque 1: X {0} · Y {1}    Toque 2: X {2} · Y {3}",
+  "Loc_TouchpadStickButtons": "Botones de activación del panel táctil",
+  "Loc_TouchpadStickButtonsHint": "Elige uno o varios botones. Al presionar la palanca (L3/R3) mientras se mantiene presionado un botón seleccionado, se presiona el panel táctil. Los cambios se aplican inmediatamente al bridge activo.",
+  "Loc_TouchpadStickActivation": "Activación del panel táctil",
+  "Loc_TouchpadStickActivationHold": "Mantener",
+  "Loc_TouchpadStickActivationToggle": "Presione (alternar)",
+  "Loc_TouchpadStickActivationHint": "Cómo se activa el panel táctil del stick. Mantener presionado: activo solo mientras se mantiene presionado un botón seleccionado. Presione (alternar): toque un botón seleccionado para encender el panel táctil, toque nuevamente para apagarlo; no es necesario mantener presionado el botón. Haga clic en la fila para cambiar de modo.",
+  "Loc_TouchpadLiveClick": "Panel táctil: presionado",
+  "Loc_TouchpadLiveClickSuffix": " · clic en el panel táctil",
+  "Loc_UpdateDialogSubtitle": "Centro de actualización",
+  "Loc_UpdateDialogOk": "Aceptar",
+  "Loc_UpdateDialogUpdateNow": "Actualizar",
+  "Loc_UpdateDialogLater": "Más tarde",
+  "Loc_StartupCheck": "Buscar actualizaciones al inicio",
+  "Loc_StartupCheckHint": "Verifique silenciosamente GitHub cuando se inicie la bandeja y notifique si hay una nueva versión disponible. Los controles manuales siguen estando disponibles.",
+  "Loc_Autostart": "Iniciar con Windows",
+  "Loc_AutostartHint": "Agregar la bandeja al inicio de Windows. El programa se abre en el área de notificación cuando inicias sesión.",
+  "Loc_AutostartTitle": "Inicio",
+  "Loc_AutostartError": "No se pudo cambiar la configuración de inicio: {0}",
+  "Loc_SettingsSubtitle": "Ajustes",
+  "Loc_PortableUpdateSubtitle": "Actualización del programa",
+  "Loc_PortableUpdateWaiting": "Esperando que se cierre la bandeja…",
+  "Loc_PortableUpdateDownloading": "Descargando la actualización v{0}…",
+  "Loc_PortableUpdateVerifying": "Verificando la suma de verificación…",
+  "Loc_PortableUpdateExtracting": "Extrayendo la actualización…",
+  "Loc_PortableUpdateApplying": "Aplicando la actualización…",
+  "Loc_PortableUpdateDone": "¡Listo! Iniciando la nueva versión…",
+  "Loc_PortableUpdateFailed": "No se pudo instalar la actualización: {0}",
+  "Loc_PortableUpdateProgress": "{0} de {1} MB",
+  "Loc_PortableUpdateErrorTitle": "Actualización no instalada",
+  "Loc_PortableUpdateChecksumMismatch": "La suma de comprobación del archivo descargado no coincide. La actualización fue cancelada.",
+  "Loc_PortableUpdateInvalidPackage": "El archivo de actualización está dañado o tiene una estructura no válida.",
+  "Loc_PortableUpdateVersionMismatch": "La versión en el archivo no coincide con la esperada.",
+  "Loc_PortableUpdateTimeout": "La bandeja no se cerró a tiempo: se canceló la actualización.",
+  "Loc_ErrNoApexHid": "No se pudo identificar APEX: no se encontró ninguna interfaz HID del proveedor APEX 4/5/6. Para Apex 4, utilice USB o el dongle de 2,4 GHz en modo DInput; para Apex 5, active el mando.",
+  "Loc_ErrSeveralApexControllers": "Varios mandos APEX están conectados ({0} interfaces). Las unidades ApexSenseBridge solo funcionan una a la vez: desconecte los mandos adicionales o habilite el bridge dual.",
+  "Loc_ErrSeveralApexControllersGeneric": "Varios mandos APEX están conectados. Las unidades ApexSenseBridge solo funcionan una a la vez: desconecte los mandos adicionales o habilite el bridge dual.",
+  "Loc_ErrNoApexDualBridge": "No se encontró ningún mando APEX 4/5/6 para el bridge dual. Conecte dos mandos APEX.",
+  "Loc_ErrApexEnumerationFailed": "No se pudieron enumerar los mandos APEX: {0}",
+  "Loc_ErrApexIdentity": "Error en la verificación de identidad APEX: {0}",
+  "Loc_ErrDualStartCancelled": "Se canceló el inicio del bridge dual.",
+  "Loc_ErrDualTooManyControllers": "El bridge dual admite uno o dos mandos APEX; encontrado {0}. Desconecte los mandos adicionales.",
+  "Loc_ErrEngineUnexpectedExit": "El motor se detuvo inesperadamente.",
+  "Loc_ErrExternalSessionActive": "Ya está activa una sesión ApexSenseBridge administrada por Playnite u otra aplicación. La Bandeja lo deja intacto.",
+  "Loc_ErrEngineMissing": "No se encontró ApexSenseBridge.exe. Instale o repare ApexSenseBridge.",
+  "Loc_ErrBridgeStartFailed": "No se pudo iniciar el bridge.",
+  "Loc_ErrStartCancelled": "Se canceló el inicio.",
+  "Loc_ErrStopNotConfirmed": "No se pudo confirmar que el motor se detuvo.",
+  "Loc_SessionWaitingSecondController": "Esperando un segundo mando",
+  "Loc_SessionWaitingSecondControllerHint": "Conecte un segundo gamepad APEX: el bridge dual se iniciará automáticamente cuando ambos mandos estén conectados.",
+  "Loc_SessionWaitingControllerHint": "Conecte un gamepad APEX: el bridge se iniciará automáticamente.",
+  "Loc_SessionActionTitle": "Activación de bridge",
+  "Loc_SessionErrorTitle": "No se pudo iniciar el bridge",
+  "Loc_StartBridgeAtStartup": "Iniciar bridge",
+  "Loc_StartBridgeAtStartupHint": "Habilitar automáticamente Forzar activación continua cuando se inicia la bandeja, incluso después de iniciar sesión en Windows cuando Iniciar con Windows está habilitado.",
+  "Loc_ManualBridgeDisabled": "Bridge manual deshabilitado.",
+  "Loc_DualBridgeDisabled": "Bridge dual deshabilitado.",
+  "Loc_RestartingManualBridgeDual": "Reiniciando el bridge manual en modo dual…",
+  "Loc_ErrBridgeStartupInterrupted": "Se interrumpió el inicio del bridge. Intentar otra vez.",
+  "Loc_ErrBridgeCleanupInterrupted": "Se interrumpió el cierre del bridge. Intentar otra vez.",
+  "Loc_ErrPhysicalApexDidNotReturn": "El APEX físico no regresó después de la reconexión: {0}",
+  "Loc_ErrIsolationRefreshFailed": "No se pudo actualizar el aislamiento del mando: {0}",
+  "Loc_ErrRecoveryMarkerMismatch": "El marcador de recuperación del mando ya no pertenece a esta sesión; negarse a cambiar HidHide para el mando reconectado.",
+  "Loc_ErrRecoveryMarkerInvalid": "El marcador de recuperación del mando contiene valores no válidos.",
+  "Loc_ErrIsolationOwnedByAnother": "Otro proceso ApexSenseBridge posee el aislamiento del mando activo.",
+  "Loc_ErrControllerNotVisibleYet": "el mando aún no es visible",
+  "Loc_ErrReturningControllerDifferentSerial": "el mando que regresa tiene un número de serie diferente",
+  "Loc_ErrReturningControllerModelMismatch": "el mando que regresa no coincide con el modelo Apex original",
+  "Loc_ErrHidHideInactiveDuringReconnect": "HidHide ya no está activo o se cambió al modo inverso durante la sesión; ApexSenseBridge no lo volverá a habilitar para ocultar el mando reconectado.",
+  "Loc_AddCustomGame": "Añade tu propio juego",
+  "Loc_AddCustomGameHint": "Añade tu propio juego: elige su título y .exe. Obtiene la misma configuración por juego y se detecta mediante la ruta ejecutable exacta.",
+  "Loc_CustomGameDialogHint": "Ingrese el título de un juego y elija su .exe. El juego personalizado aparecerá en Juegos certificados y podrá ajustarse como cualquier otro juego.",
+  "Loc_CustomGameTitleLabel": "Título del juego",
+  "Loc_CustomGameTitlePlaceholder": "Por ejemplo, Mi juego",
+  "Loc_CustomGameExecutableLabel": "Ejecutable del juego",
+  "Loc_CustomGameExecutablePlaceholder": "Ruta al .exe",
+  "Loc_CustomGameBrowse": "Explorar…",
+  "Loc_CustomGameAdd": "Agregar",
+  "Loc_CustomGameTitleRequired": "Ingrese el título de un juego.",
+  "Loc_CustomGameExecutableRequired": "Elige el archivo .exe del juego.",
+  "Loc_CustomGameExecutableInvalid": "Se requiere una ruta absoluta existente a un archivo .exe.",
+  "Loc_CustomGameDuplicateName": "Un juego con este título ya está en la lista.",
+  "Loc_CustomGameDuplicateExecutable": "Este .exe ya lo utiliza otro juego.",
+  "Loc_BadgeCustomGame": "Juego personalizado",
+  "Loc_CustomGameDelete": "Eliminar juego personalizado",
+  "Loc_CustomGameDeleteConfirm": "¿Eliminar el juego personalizado «{0}» y su configuración?",
+  "Loc_CustomGameDeleteTitle": "Eliminar juego personalizado",
+  "Loc_CustomGameExecuted": "El juego personalizado se detecta por su ruta ejecutable exacta.",
+  "Loc_LearnedDetailSettingsHint": "Las configuraciones de los ejecutables aprendidos se aplican a «{0}» y se muestran en la pestaña Juegos certificados.",
+  "Loc_TabMyGames": "Mis juegos",
+  "Loc_DetectionMethodManual": "agregado manualmente",
+  "Loc_TriggerStudioProfiles": "Efectos del juego",
+  "Loc_TriggerStudioTransfer": "Transferir perfiles",
+  "Loc_TriggerStudioBrowse": "Explorar…",
+  "Loc_TriggerStudioGuide": "Cómo utilizar",
+  "Loc_TriggerStudioFooter": "Reinicia el bridge para aplicar tus cambios en el juego.",
+  "Loc_TriggerStudioImportHint": "Ingrese el nombre del proceso o busque el ejecutable del juego. Se añaden nuevos juegos sin grabar.",
+  "Loc_TriggerStudioExportHint": "Elija el nombre del proceso para escribir en la copia exportada. El juego original se mantiene sin cambios.",
+  "Loc_TriggerStudioTarget": "Proceso objetivo",
+  "Loc_TriggerStudioFileProcess": "Nombre del proceso en el archivo",
+  "Loc_TriggerStudioSource": "Fuente · {0} / Efectos {1}",
+  "Loc_TriggerStudioInvalidProcess": "Ingrese un nombre de proceso como game.exe.",
+  "Loc_TriggerStudioReplaceWarning": "La importación reemplazará los efectos existentes para {0} ({1}).",
+  "Loc_TriggerStudioCreateGame": "El editor agregará {0} a tus juegos.",
+  "Loc_TriggerStudioExportAs": "Cada sección exportada utilizará game={0}.",
+  "Loc_TriggerStudioReplace": "Reemplazar efectos",
+  "Loc_TriggerStudioImport": "Importar",
+  "Loc_TriggerStudioContinue": "Continuar",
+  "Loc_TriggerStudioProtectedFile": "Elija un archivo diferente. Este archivo contiene sus perfiles activos.",
+  "Loc_TriggerStudioReplaceAll": "¿Reemplazar todos los efectos guardados para estos juegos?\n\n{0}",
+  "Loc_PaletteDesign": "∿ Vibración personalizada",
+  "Loc_PaletteTemplates": "Plantillas",
+  "Loc_PaletteFlat": "Estable",
+  "Loc_PaletteRhythmTitle": "Editor de vibraciones",
+  "Loc_PaletteRhythmHint": "Reemplaza zonas de vibración y ritmo. Se conservan los clics y las armas.",
+  "Loc_PaletteRhythmSummary": "Vibración · {0} × {1} ms · Recorrido {2}–{3}% · {4}",
+  "Loc_PaletteRhythmName": "Nombre",
+  "Loc_PaletteRhythmDuration": "{0} ms",
+  "Loc_PaletteRhythmTotal": "Ciclo {0} ms",
+  "Loc_PaletteRhythmStep": "Paso {0} de {1}",
+  "Loc_PaletteRhythmHz": "{0}Hz",
+  "Loc_PalettePulse": "Pulso",
+  "Loc_PaletteHeartbeat": "Latido del corazón",
+  "Loc_PaletteEngine": "Motor",
+  "Loc_PaletteRise": "Rampa",
+  "Loc_PaletteWave": "Ola",
+  "Loc_PaletteSurprise": "Aleatorio",
+  "Loc_PaletteReverse": "Invertir",
+  "Loc_PaletteUndo": "Deshacer",
+  "Loc_PaletteDraw": "Dibujar a través de las barras. Haga clic derecho para seleccionar un paso sin cambiarlo.",
+  "Loc_PaletteSteps": "Pasos",
+  "Loc_PaletteTime": "Duración del paso",
+  "Loc_PaletteLevel": "Nivel del paso",
+  "Loc_PaletteHz": "Frecuencia del paso",
+  "Loc_PaletteFrom": "Inicio del recorrido",
+  "Loc_PaletteTo": "Fin del recorrido",
+  "Loc_PalettePower": "Fuerza de zona",
+  "Loc_PaletteLoop": "Bucle",
+  "Loc_PaletteSmooth": "Transiciones suaves",
+  "Loc_PaletteSilent": "Establezca un nivel distinto de cero para al menos un paso.",
+  "Loc_PaletteDesignerHelp": "La vista previa detiene el bridge. Mantenga presionado el gatillo dentro de la zona seleccionada.",
+  "Loc_PaletteCopy": "Guardar copia",
+  "Loc_PaletteClearRhythm": "Quitar ritmo",
+  "Loc_PaletteActiveRhythm": "Ritmo · {0} × {1} ms {2}",
+  "Loc_PaletteRhythmMode": "El ritmo requiere un gatillo Feedback.",
+  "Loc_PaletteEditRhythm": "Editar ritmo",
+  "Loc_PaletteBack": "Atrás",
+  "Loc_PalettePressOnly": "Solo al pulsar",
+  "Loc_PalettePressHint": "El efecto no se repite al liberarlo. Suelte completamente el gatillo antes de presionar nuevamente.",
+  "Loc_PaletteGlobal": "Global",
+  "Loc_PaletteGlobalHint": "Guarde el perfil y reinicie el bridge. Todos los juegos deben enviar el mismo ID de efecto completo. Los perfiles específicos del juego tienen prioridad.",
+  "Loc_PaletteGlobalOff": "Guarda el perfil y reinicia el bridge para usar este efecto solo en este juego.",
+  "Loc_PaletteGlobalConflict": "Este ID ya utiliza el efecto global “{1}” en {0}. Desmarque Global allí y guarde ese perfil primero.",
+  "Loc_PaletteRangeHint": "Arrastre cualquiera de los bordes para cambiar el tamaño o el centro para moverlo. Haga clic derecho para acceder al menú de eliminación.",
+  "Loc_PaletteBandLimit": "La línea de tiempo admite hasta 16 zonas de vibración.",
+  "Loc_PaletteDescResistance": "La fuerza aumenta con el recorrido.",
+  "Loc_PaletteDescSnap": "Un golpe al entrar en la zona",
+  "Loc_PaletteDescPulsation": "Vibración a una frecuencia establecida",
+  "Loc_PaletteDescBow": "Tensado progresivo del arco y liberación",
+  "Loc_PaletteNew": "+ Crear preajuste",
+  "Loc_PaletteFactory": "Incorporado",
+  "Loc_PaletteMine": "Mis ajustes preestablecidos · {0}",
+  "Loc_PaletteEmpty": "Tus presets aparecerán aquí",
+  "Loc_PaletteEmptyHint": "Ajuste un efecto incorporado o diseñe un patrón en el editor. Guárdalo aquí para reutilizarlo en todos los juegos.",
+  "Loc_PaletteRate": "Frecuencia",
+  "Loc_PaletteStart": "Inicio",
+  "Loc_PaletteEdit": "Editar",
+  "Loc_PaletteDelete": "Eliminar",
+  "Loc_PaletteSave": "Guardar",
+  "Loc_PaletteSingle": "Efecto seleccionado",
+  "Loc_PaletteFull": "Gatillo completo",
+  "Loc_PalettePreview": "▶ Vista previa",
+  "Loc_PaletteStop": "■ Detener",
+  "Loc_PaletteAdd": "Agregar a la línea de tiempo",
+  "Loc_PaletteApply": "Aplicar al gatillo",
+  "Loc_PalettePatternHint": "Reemplaza zonas de vibración, clics y armas. El juego y el bando siguen siendo los mismos. Guarde el perfil para conservar los cambios.",
+  "Loc_PalettePatternSummary": "Zonas {0} · Clics {1} · Armas {2}",
+  "Loc_PaletteApplied": "Se aplicó “{0}”. Guarde el perfil para conservar los cambios.",
+  "Loc_PaletteLoadFailed": "No se pudo leer trigger_presets.json. El archivo no ha cambiado.",
+  "Loc_PaletteEmptyAction": "Elija Crear ajuste preestablecido para guardar la configuración del gatillo.",
+  "Loc_PalettePersonalHint": "Selecciona un preset para probarlo. La vista previa detiene el bridge.",
+  "Loc_PaletteFactoryHint": "Haga clic para obtener una vista previa y detener el bridge. Haga doble clic o arrastre para agregar un efecto.",
+  "Loc_PaletteCreateTitle": "Nuevo preajuste",
+  "Loc_PaletteEditTitle": "Editar preajuste",
+  "Loc_PaletteDeleteTitle": "¿Eliminar preajuste?",
+  "Loc_PaletteDeleteHint": "“{0}” saldrá de tu biblioteca. Los perfiles de juegos guardados conservarán sus efectos.",
+  "Loc_PaletteRenameHint": "Deje esta opción sin marcar para cambiar solo el nombre.",
+  "Loc_PaletteUpdatePattern": "Reemplazar efectos con la configuración actual del editor",
+  "Loc_PaletteFullHint": "Nombre el patrón de disparo completo actualmente en el editor. Puedes usarlo en otros juegos.",
+  "Loc_PaletteSingleHint": "Asigne un nombre a su versión de “{0}” con la configuración actual.",
+  "Loc_PaletteDuplicate": "Ese nombre ya está en uso.",
+  "Loc_PaletteInvalid": "Verifique el nombre y agregue al menos un efecto a la línea de tiempo.",
+  "Loc_PaletteDeleted": "Preajuste eliminado.",
+  "Loc_PaletteSaved": "Guardado “{0}”.",
+  "Loc_TriggerStudioPowerHint": "El 100 % alcanza el límite de vibración continua con una intensidad de paso del 100 %. La configuración del mando se aplica por separado.",
+  "Loc_DockPresetUnassignAll": "Desasignar todos los perfiles",
+  "Loc_DockPresetGradient": "Degradado",
+  "Loc_DockPresetSwap": "Orden de color inverso",
+  "Loc_DockPresetGradientColor": "Degradado · color {0}",
+  "Loc_DockPresetGradientEdit": "Seleccione un color de degradado y edítelo usando la paleta de arriba, HEX, RGB o el cuentagotas.",
+  "Loc_DockPresetGradientApply": "Aplicar",
+  "Loc_DockPresetGradientAdd": "Agregar un color al final del degradado (hasta cuatro colores)",
+  "Loc_DockPresetGradientRemove": "Eliminar el color seleccionado (mínimo dos colores)",
+  "Loc_DockPresetGradientAngle": "Ángulo de gradiente",
+  "Loc_DockPresetGradientHint": "Aplicar a LED seleccionados o iluminados, o a toda la cuadrícula en un fotograma en blanco. Al ajustar el ángulo se aplica el degradado inmediatamente. 0° apunta hacia la derecha, 90° apunta hacia abajo. Shift + clic se aplica de arriba a abajo.",
+  "Loc_DockPresetPick": "Tomar color del LED (Alt + clic)",
+  "Loc_DockPresetFlip": "Voltear fotograma horizontalmente",
+  "Loc_DockPresetBlankFrame": "Insertar fotograma en blanco",
+  "Loc_DockPresetEarlier": "Mover fotograma a la izquierda",
+  "Loc_DockPresetLater": "Mover fotograma a la derecha",
+  "Loc_DockImportTitle": "Vista previa de importación",
+  "Loc_DockImportResult": "Vista previa de la base",
+  "Loc_DockImportOverlay": "Superposición original",
+  "Loc_DockImportDrag": "Arrastrar para mover · Desplazar para hacer zoom",
+  "Loc_DockImportOriginal": "Originales",
+  "Loc_DockImportFit": "Ajuste",
+  "Loc_DockImportFitHint": "Ajustar la imagen dentro de la pantalla triangular",
+  "Loc_DockImportCover": "Rellenar",
+  "Loc_DockImportCoverHint": "Restablecer escala centrada al 100%",
+  "Loc_DockImportAdjust": "Ajustar imagen",
+  "Loc_DockImportMatrix": "Matriz",
+  "Loc_DockImportMatrixHint": "Promedia cada área de LED y neutraliza los tintes débiles en las sombras.",
+  "Loc_DockImportMono": "B&N",
+  "Loc_DockImportMonoHint": "Utilice niveles iguales de rojo, verde y azul para GIF monocromáticos.",
+  "Loc_DockImportClassic": "Clásico",
+  "Loc_DockImportClassicHint": "Utilice el muestreo original sin promediado de área ni corrección de sombras.",
+  "Loc_DockImportShadow": "Corte de sombra",
+  "Loc_DockImportShadowHint": "Apague los LED por debajo de este nivel. Levántelo si ve puntos de colores en las sombras.",
+  "Loc_DockImportCenter": "Centrar imagen",
+  "Loc_DockImportPause": "Pausa",
+  "Loc_DockImportTarget": "La importación reemplaza los fotogramas en “{0}”.",
+  "Loc_DockImportAccept": "Reemplazar fotogramas"
 }

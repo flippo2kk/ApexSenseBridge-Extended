@@ -36,6 +36,26 @@ bool parseBoundedPercent(const char* text, unsigned minimum, unsigned maximum,
     }
 }
 
+std::optional<std::array<std::uint8_t, 3>> parseLightbarHexColor(
+    std::string_view text) noexcept {
+    if (text.size() == 7 && text.front() == '#') text.remove_prefix(1);
+    if (text.size() != 6) return std::nullopt;
+    const auto hexValue = [](char ch) -> int {
+        if (ch >= '0' && ch <= '9') return ch - '0';
+        if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+        if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+        return -1;
+    };
+    std::array<std::uint8_t, 3> color{};
+    for (std::size_t channel = 0; channel < color.size(); ++channel) {
+        const int high = hexValue(text[channel * 2]);
+        const int low = hexValue(text[channel * 2 + 1]);
+        if (high < 0 || low < 0) return std::nullopt;
+        color[channel] = static_cast<std::uint8_t>((high << 4) | low);
+    }
+    return color;
+}
+
 } // namespace
 
 bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
@@ -62,8 +82,9 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 try {
                     const auto parsed = std::stoul(token);
                     const unsigned minimum = field == 5 || field == 6 ? 25 : 0;
+                    const bool supportsBoost = field == 1 || (field == 0 && index == 2);
                     const unsigned maximum = field == 7 ? 100 : field >= 5 ? 400 : field >= 3 ? 1 :
-                        field == 2 ? 95 : field == 1 ? 200 : 100;
+                        field == 2 ? 95 : supportsBoost ? 200 : 100;
                     if (parsed < minimum || parsed > maximum) return false;
                     fields[field] = static_cast<unsigned>(parsed);
                 } catch (...) { return false; }
@@ -160,6 +181,31 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 error = "--lightbar-brightness requires an integer percentage from 0 to 100.";
                 return false;
             }
+        } else if (value == "--lightbar-game-color" ||
+                   value == "--lightbar-default-color") {
+            const std::string optionError =
+                std::string(value) +
+                " requires a 6-digit hex RGB color (RRGGBB or #RRGGBB).";
+            if (++i >= argc) {
+                error = optionError;
+                return false;
+            }
+            const auto color = parseLightbarHexColor(argv[i]);
+            if (!color) {
+                error = optionError;
+                return false;
+            }
+            if (value == "--lightbar-game-color") {
+                options.lightbarGameColor = *color;
+            } else {
+                options.lightbarDefaultColor = *color;
+            }
+        } else if (value == "--lightbar-state-file") {
+            if (++i >= argc || argv[i][0] == '\0') {
+                error = "--lightbar-state-file requires a path.";
+                return false;
+            }
+            options.lightbarStateFile = argv[i];
         } else if (value == "--zone-emulation") {
             options.zoneEmulation = true;
         } else if (value == "--no-zone-emulation") {
@@ -182,21 +228,10 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 return false;
             }
         } else if (value == "--trigger-strength" || value == "--vibration-strength") {
-            const unsigned maximum = value == "--vibration-strength" ? 200 : 100;
-            const auto rangeError = std::string(value) + " requires an integer percentage from 0 to " +
-                                    std::to_string(maximum) + ".";
-            if (++i >= argc) {
-                error = rangeError;
-                return false;
-            }
-            try {
-                std::size_t consumed = 0;
-                const auto parsed = std::stoul(argv[i], &consumed);
-                if (consumed != std::string_view(argv[i]).size() || parsed > maximum || argv[i][0] == '-')
-                    throw std::out_of_range("strength");
-                (value == "--trigger-strength" ? options.triggerStrengthPercent : options.vibrationStrengthPercent) = static_cast<unsigned>(parsed);
-            } catch (...) {
-                error = rangeError;
+            auto& strength = value == "--trigger-strength" ? options.triggerStrengthPercent
+                                                           : options.vibrationStrengthPercent;
+            if (++i >= argc || !parseBoundedPercent(argv[i], 0, 200, strength)) {
+                error = std::string(value) + " requires an integer percentage from 0 to 200.";
                 return false;
             }
         } else if (value == "--audio-routing") {
@@ -324,12 +359,12 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             options.touchpadProfile = *profile;
         } else if (value == "--touchpad-stick-mode") {
             if (++i >= argc) {
-                error = "--touchpad-stick-mode requires off, center or split.";
+                error = "--touchpad-stick-mode requires off, right, center or split.";
                 return false;
             }
             const auto mode = asb::dualsense::parseTouchpadStickMode(argv[i]);
             if (!mode) {
-                error = "Unknown --touchpad-stick-mode. Expected off, center or split.";
+                error = "Unknown --touchpad-stick-mode. Expected off, right, center or split.";
                 return false;
             }
             options.touchpadStickMode = *mode;
@@ -345,6 +380,18 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 return false;
             }
             options.touchpadStickButtons = *buttons;
+        } else if (value == "--touchpad-stick-activation") {
+            if (++i >= argc) {
+                error = "--touchpad-stick-activation requires hold or toggle.";
+                return false;
+            }
+            const auto activation =
+                asb::dualsense::parseTouchpadStickActivation(argv[i]);
+            if (!activation) {
+                error = "Unknown --touchpad-stick-activation. Expected hold or toggle.";
+                return false;
+            }
+            options.touchpadStickActivation = *activation;
         } else if (value == "--view-hold-swipe-up") {
             options.touchpadProfile =
                 asb::dualsense::TouchpadGestureProfile::LegacyViewHoldSwipeUp;
@@ -392,6 +439,53 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 error = "--session-owner-pid requires a non-zero Windows process ID.";
                 return false;
             }
+        } else if (value == "--parallel-child") {
+            options.parallelChild = true;
+        } else if (value == "--stop-file") {
+            if (++i >= argc) {
+                error = "--stop-file requires a path.";
+                return false;
+            }
+            options.stopFile = std::filesystem::path(argv[i]);
+            if (options.stopFile.empty()) {
+                error = "--stop-file requires a path.";
+                return false;
+            }
+        } else if (value == "--parent-pid") {
+            if (++i >= argc) {
+                error = "--parent-pid requires a process id.";
+                return false;
+            }
+            try {
+                std::size_t parsedCharacters = 0;
+                const auto parsed = std::stoul(argv[i], &parsedCharacters);
+                if (parsedCharacters != std::string_view(argv[i]).size() ||
+                    parsed == 0 || parsed > 0xFFFFFFFFUL) {
+                    throw std::out_of_range("parent-pid");
+                }
+                options.parentProcessId = static_cast<std::uint32_t>(parsed);
+            } catch (...) {
+                error = "--parent-pid requires a process id.";
+                return false;
+            }
+        } else if (value == "--virtual-identity") {
+            if (++i >= argc || std::string_view(argv[i]).empty()) {
+                error = "--virtual-identity requires a non-empty value.";
+                return false;
+            }
+            options.virtualIdentity = argv[i];
+        } else if (value == "--rumble-mirror-name") {
+            if (++i >= argc || std::string_view(argv[i]).empty()) {
+                error = "--rumble-mirror-name requires a non-empty value.";
+                return false;
+            }
+            options.rumbleMirrorName = argv[i];
+        } else if (value == "--rumble-mirror-slot") {
+            if (++i >= argc || (std::string_view(argv[i]) != "0" && std::string_view(argv[i]) != "1")) {
+                error = "--rumble-mirror-slot requires 0 or 1.";
+                return false;
+            }
+            options.rumbleMirrorSlot = std::string_view(argv[i]) == "1" ? 1 : 0;
         } else if (value == "--apex-profile") {
             if (++i >= argc) {
                 error = "--apex-profile requires a profile number from 1 to 4.";
@@ -420,7 +514,13 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 return false;
             }
             rearMapSeen = true;
-        } else if (!value.empty() && value.front() != '-' && !options.deviceIndex) {
+        } else if (value == "--device-path") {
+            if (++i >= argc || options.devicePath || options.deviceIndex || !argv[i][0]) {
+                error = "--device-path requires one HID path and cannot be combined with a device index.";
+                return false;
+            }
+            options.devicePath = argv[i];
+        } else if (!value.empty() && value.front() != '-' && !options.deviceIndex && !options.devicePath) {
             try {
                 std::size_t parsedCharacters = 0;
                 const auto parsed = std::stoull(argv[i], &parsedCharacters);
@@ -480,13 +580,16 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
 }
 
 std::string_view bridgeCommandUsage() noexcept {
-    return "Usage: ApexSenseBridge bridge-triggers [index] [--seconds N] "
+    return "Usage: ApexSenseBridge bridge-triggers [index | --device-path PATH] [--seconds N] "
            "[--reattach-seconds 0..3600] [--viiper PATH] [--virtual-backend auto|integrated|sidecar] "
            "[--telemetry-json PATH] [--xinput-index 0..3] [--rumble] "
            "[--no-zone-emulation] [--sync-lightbar] [--lightbar-brightness 0..100] "
+           "[--lightbar-game-color RRGGBB|#RRGGBB] "
+           "[--lightbar-default-color RRGGBB|#RRGGBB] "
+           "[--lightbar-state-file PATH] "
            "[--dock-profile-sync] "
            "[--haptic-threshold 0..95] "
-           "[--trigger-strength 0..100] [--vibration-strength 0..200] "
+           "[--trigger-strength 0..200] [--vibration-strength 0..200] "
            "[--apex6-haptic-gain 100..200] [--apex6-rate 1000|2000] "
            "[--controller-calibration MODEL:TRIGGER:VIBRATION:THRESHOLD:RUMBLE:RGB:GYRO:YAW[:RGBBRIGHTNESS]] "
            "[--apex4-gyro-strength 25..400] "
@@ -494,10 +597,10 @@ std::string_view bridgeCommandUsage() noexcept {
            "[--audio-routing] [--audio-output WINDOWS_ENDPOINT_ID] [--audio-gain 0..200] "
            "[--microphone-routing] [--microphone-device WINDOWS_ENDPOINT_ID] "
            "[--verify-virtual-input] [--release-physical-controller] "
-           "[--defer-physical-controller-stop] "
            "[--touchpad-profile NAME] "
-           "[--touchpad-stick-mode off|center|split] "
+           "[--touchpad-stick-mode off|right|center|split] "
            "[--touchpad-stick-buttons LIST|all|none] "
+           "[--touchpad-stick-activation hold|toggle] "
            "[--view-hold-swipe-up] [--apex-profile 1..4] "
            "[--rear-map M1=ACTION,M2=ACTION,...] "
            "[--session-token 32HEX] [--session-owner-pid PID]";
@@ -508,9 +611,15 @@ bool applyControllerCalibration(BridgeCommandOptions& options,
     const bool supplied = options.controllerCalibrations[0] || options.controllerCalibrations[1] ||
                           options.controllerCalibrations[2];
     if (!supplied) {
-        // The conventional APEX 4/5 boost must not change the APEX 6 PCM path.
-        if (verifiedModel == "apex6") options.vibrationStrengthPercent =
-            (std::min)(options.vibrationStrengthPercent, 100U);
+        if (verifiedModel == "apex6") {
+            // Without a Tray calibration (which records the extended-vibration
+            // warning acknowledgement) an APEX 6 stays at the conventional 100%
+            // grip range; the fork keeps its 200% trigger range for APEX 6.
+            options.vibrationStrengthPercent =
+                (std::min)(options.vibrationStrengthPercent, 100U);
+        } else {
+            options.triggerStrengthPercent = (std::min)(options.triggerStrengthPercent, 100U);
+        }
         return true;
     }
     const int index = verifiedModel == "apex4" ? 0 : verifiedModel == "apex5" ? 1 :
