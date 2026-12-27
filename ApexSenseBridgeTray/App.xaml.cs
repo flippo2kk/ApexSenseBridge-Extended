@@ -1637,6 +1637,11 @@ namespace ApexSenseBridgeTray
             return null;
         }
 
+        internal int DockRestorePercent
+        {
+            get { return dockProfileSyncService != null ? dockProfileSyncService.RestorePercent : -1; }
+        }
+
         internal void RefreshDockProfileSync()
         {
             try

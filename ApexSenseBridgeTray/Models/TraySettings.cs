@@ -85,6 +85,7 @@ namespace ApexSenseBridgeTray.Models
         // Show the active onboard Apex profile (1..4) as one large digit on a
         // connected Flydigi Charging Dock 2 Pro.
         public bool DockProfileSyncEnabled { get; set; }
+        public string DockRestorePreset { get; set; }
         public bool ZoneEmulation { get; set; }
         public bool Apex6Rate2kHz { get; set; }
         // Experimental: when on, every bridge session uses the engine's
@@ -313,7 +314,7 @@ namespace ApexSenseBridgeTray.Models
             DefaultRgbEnabled = false;
             DefaultRgbColor = DefaultRgbColorHex;
             GameRgbColors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            DockProfileSyncEnabled = true;
+            DockProfileSyncEnabled = false;
             ZoneEmulation = true;
             Apex6Rate2kHz = true;
             DualBridgeEnabled = true;

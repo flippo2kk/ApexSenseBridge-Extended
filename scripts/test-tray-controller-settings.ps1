@@ -116,7 +116,43 @@ try {
         throw "Audio routing selectors do not display device labels"
     }
     if ([string]::IsNullOrWhiteSpace((Get-Control "TxtAudioRoutingStatus").Text)) { throw "Audio routing status is empty" }
-    if ((Get-Control "ChkDockProfileSync").IsChecked -ne $true) { throw "Dock profile sync is not enabled by default" }
+    if ((Get-Control "ChkDockProfileSync").IsChecked -ne $false -or $settings.DockProfileSyncEnabled) {
+        throw "Dock profile sync must be off by default"
+    }
+    if ((Get-Control "CmbDockRestore").SelectedIndex -ne 0 -or (Get-Control "CmbDockRestore").Items.Count -lt 6) {
+        throw "Automatic dock lighting recovery and fallback presets must be available"
+    }
+    $restore = Get-Control "CmbDockRestore"
+    $updating = $windowType.GetField("updatingDockRestore", $flags)
+    $updating.SetValue($window, $true)
+    try {
+        $restore.ApplyTemplate() | Out-Null
+        $templateGrid = [Windows.Media.VisualTreeHelper]::GetChild($restore, 0)
+        $caption = $templateGrid.Children | Where-Object { $_ -is [Windows.Controls.TextBlock] }
+        foreach ($index in @(0,1,0)) {
+            $restore.SelectedIndex = $index
+            $restore.UpdateLayout()
+            $caption.GetBindingExpression([Windows.Controls.TextBlock]::TextProperty).UpdateTarget()
+            if (!$caption.Text -or $caption.Text -ne $restore.SelectedItem.Label) {
+                throw "Closed dock restore combo did not display item $index"
+            }
+        }
+    } finally { $updating.SetValue($window, $false) }
+    $progressMethod = $windowType.GetMethod("UpdateDockRestoreProgress", $flags)
+    $progressPanel = Get-Control "PnlDockRestoreProgress"
+    $progressBar = Get-Control "BarDockRestoreProgress"
+    $progressText = Get-Control "TxtDockRestoreProgress"
+    if ($progressPanel.Visibility -ne "Collapsed") { throw "Idle dock progress is visible" }
+    $progressMethod.Invoke($window, @($true, 37))
+    if ($progressPanel.Visibility -ne "Visible" -or $progressBar.Value -ne 37 -or $progressText.Text -ne "37%") {
+        throw "Dock restore transfer progress is missing"
+    }
+    $progressMethod.Invoke($window, @($false, 100))
+    if ($progressBar.Value -ne 100 -or $progressText.Text -ne "100%") { throw "Dock restore completion is missing" }
+    $settings.DockRestorePreset = "Preset 1"
+    $progressMethod.Invoke($window, @($true, 50))
+    if ($progressPanel.Visibility -ne "Collapsed") { throw "Automatic restore progress shown for manual fallback" }
+    $settings.DockRestorePreset = $null
     if ($null -eq (Get-Control "BtnOpenTriggerStudio")) { throw "Trigger Effect Studio entry is missing" }
     $count++
     # Experimental dual bridge: on by default in this build and reflected in Settings and on the home tile.

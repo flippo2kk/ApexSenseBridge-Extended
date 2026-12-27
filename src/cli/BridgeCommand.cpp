@@ -4,6 +4,7 @@
 #include "cli/BridgeTelemetry.h"
 #include "cli/CommandSupport.h"
 #include "cli/DockProfileSync.h"
+#include "flydigi/DockLighting.h"
 #include "core/ApexMotionDiagnosticGuard.h"
 #include "core/ApexProfileRestoreGuard.h"
 #include "core/Apex4GyroValidation.h"
@@ -1661,7 +1662,10 @@ int commandBridgeTriggers(int argc, char** argv) {
     std::atomic<bool> dockChargingKnown{true};
     std::atomic<bool> dockControllerOff{false};
     std::optional<asb::cli::BridgeDockProfileSync> dockProfileSync;
-    if (options.dockProfileSync && device && device->identity() &&
+    // A Tray session can enable sync mid-game. While the disabled marker
+    // exists the worker waits without opening the dock or polling profiles.
+    if ((options.dockProfileSync || (options.dockSyncStandby && asb::flydigi::dockSyncDisabled())) &&
+        device && device->identity() &&
         device->identity()->supportsProfileSlots()) {
         // The identity read at bridge start is not a reliable charging signal
         // for Apex 6 (it can still report the pre-charge state for a moment).
@@ -1686,8 +1690,8 @@ int commandBridgeTriggers(int argc, char** argv) {
                 return dockControllerOff.load(std::memory_order_relaxed);
             });
         dockProfileSync->start();
-        std::cout << "Dock profile sync enabled: the active onboard profile is shown "
-                     "on a connected Flydigi Charging Dock 2 Pro.\n";
+        if (options.dockProfileSync)
+            std::cout << "Dock profile sync enabled for Flydigi Charging Dock 2 Pro.\n";
     }
     const auto started = initializedAt;
     bool disconnected = false;
@@ -1768,7 +1772,7 @@ int commandBridgeTriggers(int argc, char** argv) {
     bool dockChargeStateKnown = !(device && device->identity() &&
         device->identity()->isApex6());
     const auto updateDockChargingState = [&]() {
-        if (!options.dockProfileSync) return;
+        if (!dockProfileSync) return;
         if (device && device->identity() && device->identity()->isApex6() &&
             apex6BatteryRefresher.disabledReason() !=
                 asb::flydigi::Apex6BatteryRefreshDisabled::None) {
@@ -2168,7 +2172,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                     }
                     const auto resumedAt = std::chrono::steady_clock::now();
                     lastPhysicalInput = fresh;
-                    if (options.dockProfileSync && device->identity() &&
+                    if (dockProfileSync && device->identity() &&
                         device->identity()->isApex6()) {
                         dockChargeStateKnown = false;
                         dockChargingKnown.store(false, std::memory_order_relaxed);

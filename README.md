@@ -235,6 +235,10 @@ Select devices in **Audio routing**, refresh the endpoint list when needed, and 
 
 Create and manage custom LED animations for the triangular charging-dock matrix. Assign a preset to APEX onboard profile slots, duplicate or unassign presets, and synchronize the dock with the active controller profile.
 
+Profile sync is off by default. When enabled, it saves the dock's previous lighting before the first profile upload. Turning sync off restores that lighting, including the effect, colors, direction, speed and brightness. If the dock is unplugged, the tray retries after reconnection.
+
+The CD2 reports effect settings but cannot return uploaded image or GIF frames. For custom animations applied through Space Station Web in Edge, Chrome or Brave, the tray can recover the browser's saved animation when its device identifier and lighting parameters match the dock. For custom artwork without a local copy, import the original image or GIF into the preset editor and choose that preset as the fallback in Settings. Sync waits for this choice so it cannot overwrite an animation it cannot restore. The factory animation uses the matching artwork from the installed Flydigi Space Station when available.
+
 <img width="960" alt="Charging dock preset editor with LED matrix, drawing tools, gradients, and animation timeline" src="docs/screenshots/charging-dock-presets.png" />
 
 *Draw custom LED patterns, blend colors with gradients, create frame-by-frame animations, and assign presets to controller profiles.*
