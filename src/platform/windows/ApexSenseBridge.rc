@@ -3,15 +3,15 @@
 #pragma code_page(65001)
 
 #if defined(ASB_ROLE_DOCK)
-#define ASB_DESCRIPTION "ASB — Синхронизация док-станции"
+#define ASB_DESCRIPTION "ASB — Charging dock sync"
 #elif defined(ASB_ROLE_RGB)
-#define ASB_DESCRIPTION "ASB — RGB-подсветка геймпада"
+#define ASB_DESCRIPTION "ASB — Controller RGB lighting"
 #elif defined(ASB_ROLE_RECOVERY)
-#define ASB_DESCRIPTION "ASB — Восстановление геймпада (HidHide)"
+#define ASB_DESCRIPTION "ASB — Controller recovery (HidHide)"
 #elif defined(ASB_ROLE_ENGINE)
-#define ASB_DESCRIPTION "ASB — Мост геймпада и диагностика"
+#define ASB_DESCRIPTION "ASB — Controller bridge and diagnostics"
 #elif defined(ASB_ROLE_CONTROL)
-#define ASB_DESCRIPTION "ASB — Панель управления"
+#define ASB_DESCRIPTION "ASB — Control panel"
 #else
 #define ASB_DESCRIPTION "ApexSenseBridge diagnostics"
 #endif

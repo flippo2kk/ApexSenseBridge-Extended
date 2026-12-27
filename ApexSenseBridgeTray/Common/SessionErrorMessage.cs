@@ -25,8 +25,6 @@ namespace ApexSenseBridgeTray.Common
 
             if (text.IndexOf("Temporary APEX isolation failed:", StringComparison.Ordinal) >= 0)
                 return LocalizationManager.Get("Loc_RefusedIsolation");
-            if (text.IndexOf("Temporary APEX isolation failed:", StringComparison.Ordinal) >= 0)
-                return LocalizationManager.Get("Loc_RefusedIsolation");
 
             const string physicalNotReturnedPrefix = "The physical APEX did not return after the reconnect: ";
             if (text.StartsWith(physicalNotReturnedPrefix, StringComparison.Ordinal))
