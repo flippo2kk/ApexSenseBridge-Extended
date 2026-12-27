@@ -439,6 +439,9 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 error = "--session-owner-pid requires a non-zero Windows process ID.";
                 return false;
             }
+        } else if (value == "--no-rumble-mirror" && std::string_view(argv[1]) == "bridge-dual") {
+            // Consumed by the supervisor and stripped before launching each child.
+            continue;
         } else if (value == "--parallel-child") {
             options.parallelChild = true;
         } else if (value == "--stop-file") {
