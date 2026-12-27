@@ -4752,7 +4752,7 @@ namespace ApexSenseBridgeTray
             var preset = (CmbDockRestore.SelectedItem as DockRestoreChoice)?.Preset;
             try
             {
-                DockProfileSyncService.SaveRestorePreset(preset);
+                DockPresetStore.SaveRestorePreset(preset);
                 settings.DockRestorePreset = preset?.Name;
                 settings.Save();
             }

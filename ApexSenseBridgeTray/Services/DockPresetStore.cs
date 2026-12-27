@@ -164,6 +164,25 @@ namespace ApexSenseBridgeTray.Services
             get { return TriggerStudioPaths.DockPresetsPath; }
         }
 
+        // Same custom lighting format as buildChargingDockLightingBlob. Freeze
+        // the chosen frames so a later preset reorder cannot select another GIF.
+        internal static void SaveRestorePreset(DockPreset preset)
+        {
+            var path = Path.Combine(TriggerStudioPaths.DataDirectory, "dock_fallback.bin");
+            if (preset == null) { File.Delete(path); return; }
+            Directory.CreateDirectory(TriggerStudioPaths.DataDirectory);
+            using (var output = new BinaryWriter(File.Create(path + ".tmp")))
+            {
+                output.Write((byte)preset.Frames.Count);
+                output.Write((byte)Math.Max(1, Math.Min(255, (preset.FrameDelayMs + 10) / 20)));
+                output.Write((byte)preset.Brightness);
+                output.Write(new byte[] { 3, 0, 0 });
+                foreach (var frame in preset.Frames) output.Write(frame.Rgb);
+            }
+            if (File.Exists(path)) File.Replace(path + ".tmp", path, null);
+            else File.Move(path + ".tmp", path);
+        }
+
         public static DockPresetSet Load()
         {
             try

@@ -1436,6 +1436,7 @@ internal static class TrayLearningTests
             SpeakerAudioGainPercent = 175,
             MicrophoneAudioRoutingEnabled = true,
             MicrophoneAudioDeviceId = "{0.0.1.00000000}.{11111111-2222-3333-4444-555555555555}",
+            DockProfileSyncEnabled = true,
             TriggerStudioGameProcess = "AlphaGame.exe"
         };
         dualSettings.GetControllerCalibration("apex5").TriggerStrengthPercent = 35;

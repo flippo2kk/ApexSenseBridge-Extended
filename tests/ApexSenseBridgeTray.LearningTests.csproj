@@ -124,6 +124,9 @@
     <Compile Include="..\ApexSenseBridgeTray\Services\DockProfileSyncService.cs">
       <Link>Production\DockProfileSyncService.cs</Link>
     </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Services\DockWebRecovery.cs">
+      <Link>Production\DockWebRecovery.cs</Link>
+    </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Services\LightbarIdleService.cs">
       <Link>Production\LightbarIdleService.cs</Link>
     </Compile>
