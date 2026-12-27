@@ -86,6 +86,9 @@ int main() {
     assert(!defaults.options.releasePhysicalController);
     assert(!defaults.options.deferPhysicalControllerStop);
     assert(!defaults.options.dockProfileSync);
+    assert(!defaults.options.dockSyncStandby);
+    const auto standby = parse({"3", "--dock-sync-standby"});
+    assert(standby.options.dockSyncStandby && !standby.options.dockProfileSync);
     assert(defaults.options.triggerLogPath.empty());
     assert(defaults.options.triggerProfilesPath.empty());
     assert(defaults.options.triggerGame.empty());

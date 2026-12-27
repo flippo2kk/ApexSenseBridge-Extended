@@ -65,6 +65,7 @@ struct BridgeCommandOptions {
     // Mirror the active onboard Apex profile (1..4) onto a connected Flydigi
     // Charging Dock 2 Pro as one large LED digit while the bridge runs.
     bool dockProfileSync = false;
+    bool dockSyncStandby = false;
     asb::dualsense::TouchpadGestureProfile touchpadProfile =
         asb::dualsense::TouchpadGestureProfile::None;
     // APEX 6 only: while LM/RM, M1-M4, FN or TURBO is held, map stick

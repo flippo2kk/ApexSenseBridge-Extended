@@ -821,9 +821,9 @@ namespace ApexSenseBridgeTray.Services
                 (releasePhysicalController ? " --defer-physical-controller-stop" : string.Empty) +
                 " --trigger-log \"" + TriggerStudioPaths.EventLogPath + "\"" +
                 " --trigger-profiles \"" + TriggerStudioPaths.ProfilesPath + "\"" +
-                (settings == null || settings.DockProfileSyncEnabled
+                (settings != null && settings.DockProfileSyncEnabled
                     ? " --dock-profile-sync"
-                    : string.Empty) +
+                    : " --dock-sync-standby") +
                 " --touchpad-stick-mode " +
                 TraySettings.NormalizeTouchpadStickMode(settings != null
                     ? settings.TouchpadStickMode

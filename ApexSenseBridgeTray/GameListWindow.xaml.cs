@@ -106,6 +106,7 @@ namespace ApexSenseBridgeTray
         private bool viewInitialized;
         private Brush hintErrorBrush;
         private readonly System.Windows.Threading.DispatcherTimer statusTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        private readonly System.Windows.Threading.DispatcherTimer dockRestoreTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(125) };
 
         public GameListWindow(
             CloudGameListService gameListService,
@@ -195,7 +196,8 @@ namespace ApexSenseBridgeTray
             {
                 if (batteryRefreshTimer != null) batteryRefreshTimer.Stop();
             };
-            statusTimer.Tick += (s, e) => { UpdateDashboardStatus(); UpdateClock(); };
+            statusTimer.Tick += (s, e) => { UpdateDashboardStatus(); UpdateClock(); UpdateDockRestoreHint(); };
+            dockRestoreTimer.Tick += (s, e) => UpdateDockRestoreHint();
             UpdateClock();
             IsVisibleChanged += (s, e) => UpdateStatusTimer();
             StateChanged += (s, e) => UpdateStatusTimer();
@@ -4551,6 +4553,8 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingApex6Rate2kHz, DotSettingApex6Rate2kHz, settings.Apex6Rate2kHz);
             if (ChkDockProfileSync != null)
                 ChkDockProfileSync.IsChecked = settings.DockProfileSyncEnabled;
+            if (CardDockProfileSync.Visibility == Visibility.Visible && CmbDockRestore.Items.Count == 0)
+                RefreshDockRestoreChoices();
 
             if (PnlSettingCriteria != null)
             {
@@ -4658,6 +4662,7 @@ namespace ApexSenseBridgeTray
             settings.Save();
             var app = Application.Current as App;
             if (app != null) app.RefreshDockProfileSync();
+            UpdateDockRestoreHint();
         }
 
         private void OnDockProfileSyncRowClick(object sender, MouseButtonEventArgs e)
@@ -4672,12 +4677,97 @@ namespace ApexSenseBridgeTray
             OnDockProfileSyncChanged(ChkDockProfileSync, null);
         }
 
+        private DateTime dockRestoreCompletedUntil;
+        private bool dockRestoreWasPending;
+
+        private void UpdateDockRestoreHint()
+        {
+            if (!CardDockProfileSync.IsVisible || settings == null)
+            {
+                dockRestoreTimer.Stop();
+                return;
+            }
+            bool missing = settings.DockProfileSyncEnabled && File.Exists(DockProfileSyncService.NeedsPresetPath);
+            bool pending = !settings.DockProfileSyncEnabled && DockProfileSyncService.HasPendingRestore();
+            var app = Application.Current as App;
+            UpdateDockRestoreProgress(pending, app != null ? app.DockRestorePercent : -1);
+            string hint = LocalizationManager.Get(pending ? "Loc_DockRestorePending" :
+                missing ? "Loc_DockRestoreMissing" : "Loc_DockRestoreHint");
+            if (TxtDockRestoreHint.Text != hint)
+            {
+                TxtDockRestoreHint.Text = hint;
+                TxtDockRestoreHint.SetResourceReference(TextBlock.ForegroundProperty, missing || pending ? "TextPrimary" : "TextSecondary");
+            }
+        }
+
+        private void UpdateDockRestoreProgress(bool pending, int percent)
+        {
+            bool automatic = !settings.DockProfileSyncEnabled && string.IsNullOrEmpty(settings.DockRestorePreset);
+            var now = DateTime.UtcNow;
+            if (!automatic || pending) dockRestoreCompletedUntil = DateTime.MinValue;
+            else if (dockRestoreWasPending && percent >= 0)
+                dockRestoreCompletedUntil = now.AddMilliseconds(800);
+            dockRestoreWasPending = automatic && pending;
+            bool showProgress = automatic && (pending || now < dockRestoreCompletedUntil);
+            PnlDockRestoreProgress.Visibility = showProgress ? Visibility.Visible : Visibility.Collapsed;
+            if (showProgress)
+            {
+                if (!pending) percent = 100;
+                BarDockRestoreProgress.Value = Math.Max(0, percent);
+                TxtDockRestoreProgress.Text = percent < 0 ? "…" : percent + "%";
+                if (IsVisible && !dockRestoreTimer.IsEnabled) dockRestoreTimer.Start();
+            }
+            else dockRestoreTimer.Stop();
+        }
+
+        private sealed class DockRestoreChoice
+        {
+            public string Label { get; set; }
+            public DockPreset Preset { get; set; }
+        }
+
+        private bool updatingDockRestore;
+        private void RefreshDockRestoreChoices()
+        {
+            updatingDockRestore = true;
+            try
+            {
+                var presets = DockPresetStore.Load().Presets;
+                CmbDockRestore.Items.Clear();
+                CmbDockRestore.Items.Add(new DockRestoreChoice { Label = LocalizationManager.Get("Loc_DockRestoreAuto") });
+                foreach (var preset in presets)
+                    CmbDockRestore.Items.Add(new DockRestoreChoice { Label = preset.Name, Preset = preset });
+                int index = presets.FindIndex(p => p.Name == settings.DockRestorePreset);
+                CmbDockRestore.SelectedIndex = index + 1;
+            }
+            finally { updatingDockRestore = false; }
+        }
+
+        private void OnDockRestoreChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (updatingDockRestore || settings == null) return;
+            var preset = (CmbDockRestore.SelectedItem as DockRestoreChoice)?.Preset;
+            try
+            {
+                DockProfileSyncService.SaveRestorePreset(preset);
+                settings.DockRestorePreset = preset?.Name;
+                settings.Save();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, LocalizationManager.Get("Loc_DockPresetSaveFailed") + ex.Message);
+                RefreshDockRestoreChoices();
+            }
+        }
+
         private void OnOpenDockPresetEditorClick(object sender, RoutedEventArgs e)
         {
             try
             {
                 var editor = new DockPresetWindow { Owner = this };
                 editor.ShowDialog();
+                RefreshDockRestoreChoices();
+                OnDockRestoreChanged(CmbDockRestore, null);
             }
             catch (Exception ex)
             {
@@ -5698,10 +5788,12 @@ namespace ApexSenseBridgeTray
                 UpdateDashboardStatus();
                 UpdateClock();
                 statusTimer.Start();
+                UpdateDockRestoreHint();
             }
             else
             {
                 statusTimer.Stop();
+                dockRestoreTimer.Stop();
             }
         }
 
@@ -5719,6 +5811,7 @@ namespace ApexSenseBridgeTray
         {
             windowClosed = true;
             statusTimer.Stop();
+            dockRestoreTimer.Stop();
             if (batteryRefreshTimer != null) batteryRefreshTimer.Stop();
             Interlocked.Increment(ref headerBatteryRefreshGeneration);
             CompositionTarget.Rendering -= OnShelfScrollFrame;
