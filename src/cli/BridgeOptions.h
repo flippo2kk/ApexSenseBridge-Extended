@@ -35,6 +35,19 @@ struct BridgeCommandOptions {
     std::optional<std::size_t> deviceIndex;
     std::optional<std::string> devicePath;
     std::optional<std::chrono::seconds> duration;
+    bool waitControllerIndefinitely = false;
+    bool audioHaptics = false;
+    bool audioHapticsStandalone = false;
+    std::uint32_t audioHapticsProcessId = 0;
+    unsigned audioHapticsStrengthPercent = 100;
+    unsigned audioHapticsDelayMs = 104;
+    unsigned audioHapticsHoovesPercent = 80;
+    bool audioHapticsKeepGameVibration = true;
+    bool audioHapticsTriggersEnabled = false;
+    unsigned audioHapticsTriggerSide = 0;
+    unsigned audioHapticsTriggerStrengthPercent = 65;
+    bool audioHapticsTriggersPressedOnly = true;
+    std::filesystem::path audioHapticsModel;
     std::chrono::seconds reattachWindow = kDefaultReattachWindow;
     std::filesystem::path viiperExecutable;
     asb::dualsense::VirtualDualSenseBackend virtualBackend =
@@ -75,9 +88,9 @@ struct BridgeCommandOptions {
     asb::dualsense::TouchpadStickMode touchpadStickMode =
         asb::dualsense::TouchpadStickMode::Center;
     // Which expansion buttons arm the stick touchpad: one or several of
-    // M1..M4, LM, RM, FN, TURBO (canonical bits; default all of them).
+    // M1..M4, LM, RM, FN, TURBO (canonical bits; default FN).
     std::uint16_t touchpadStickButtons =
-        asb::dualsense::kAllTouchpadStickButtons;
+        asb::dualsense::kTouchpadStickButtonFn;
     // Hold = touchpad active only while a selected button is held;
     // Toggle = a fresh press switches it on/off until pressed again.
     asb::dualsense::TouchpadStickActivation touchpadStickActivation =
@@ -116,6 +129,8 @@ struct BridgeCommandOptions {
     // session ownership and physical isolation for every controller, so the
     // child skips both and watches the supervisor process and stop file.
     bool parallelChild = false;
+    bool parallelAudioOnly = false;
+    bool parallelAudioFollower = false;
     std::filesystem::path stopFile;
     std::optional<std::uint32_t> parentProcessId;
     // Stable per-controller identity for the virtual DualSense serial/MAC.

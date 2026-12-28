@@ -19,6 +19,8 @@ enum class TouchpadStickMode {
     // Two independent touch points: left stick = left side (touch 1),
     // right stick = right side (touch 2).
     Split,
+    LeftStick,
+    RightStick,
 };
 
 // How the selected modifier button(s) activate the stick touchpad:
@@ -67,7 +69,7 @@ inline constexpr std::uint16_t kTouchpadStickButtonCount = 8;
 // Centre both stick axes and remove L3/R3 from the report the game receives,
 // so moving the stick does not move the camera and pressing it does not trigger
 // a normal stick click. Other buttons are left untouched.
-void suppressStickInput(DualSenseInputState& state) noexcept;
+void suppressStickInput(DualSenseInputState& state, TouchpadStickMode mode = TouchpadStickMode::Center) noexcept;
 
 // Keeps the full modifier mask intact when the operator stream is available.
 // (Do not write `stream && mask`: that collapses every non-zero mask to 1.)

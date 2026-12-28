@@ -94,8 +94,12 @@ void writeRequest(SessionTuningBlock* block, const SessionTuningRequest& request
     assert(!interpretSessionTuningRequest(stickKeep, limits).any());
     SessionTuningRequest stickBadMode;
     stickBadMode.touchpadStickConfig =
-        kSessionTuningTouchpadStickFlag | (3U << 16) | 0x01U;
+        kSessionTuningTouchpadStickFlag | (5U << 16) | 0x01U;
     assert(!interpretSessionTuningRequest(stickBadMode, limits).any());
+    stickBadMode.touchpadStickConfig = kSessionTuningTouchpadStickFlag | (3U << 16) | 0x01U;
+    assert(interpretSessionTuningRequest(stickBadMode, limits).touchpadStickMode == 3);
+    stickBadMode.touchpadStickConfig = kSessionTuningTouchpadStickFlag | (4U << 16) | 0x01U;
+    assert(interpretSessionTuningRequest(stickBadMode, limits).touchpadStickMode == 4);
 
     SessionTuningRequest outOfRange;
     outOfRange.triggerStrengthPercent = 101;
@@ -133,6 +137,11 @@ void testRoundTrip() {
     auto tuning = createSessionTuning(token, error);
     assert(tuning && error.empty());
     assert(createSessionTuning(token, error) == nullptr);
+    error.clear();
+    auto primary = openSessionTuning(token, error);
+    auto follower = openSessionTuning(token, error);
+    assert(primary && follower);
+    assert(!openSessionTuning("not-a-token", error));
 
     const auto name = widen(sessionTuningMappingName(token));
     HANDLE clientMapping = OpenFileMappingW(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, name.c_str());
@@ -150,7 +159,23 @@ void testRoundTrip() {
     first.vibrationStrengthPercent = 55;
     first.gripMute = 1;
     first.touchpadStickConfig = kSessionTuningTouchpadStickFlag | (1U << 16) | 0x81U;
+    block->audio.enabled = 1;
+    block->audio.processId = 9576;
+    block->audio.strengthPercent = 200;
+    block->audio.delayMs = 104;
+    block->audio.keepGameVibration = 0;
     writeRequest(block, first);
+    assert(primary->poll(polled));
+    assert(follower->poll(polled));
+    for (auto* child : {primary.get(), follower.get()}) {
+        assert(child->audio().enabled == 1 && child->audio().processId == 9576);
+        assert(child->audio().strengthPercent == 200 && child->audio().delayMs == 104);
+        assert(child->audio().keepGameVibration == 0);
+        assert(!child->poll(polled));
+    }
+    primary->publishAudio(0x102, 9576, 48000, 25);
+    assert(block->audioState == 0x102 && block->audioProcessId == 9576 &&
+           block->audioCapturedFrames == 48000 && block->audioOutputBlocks == 25);
     assert(tuning->poll(polled));
     assert(polled.sequence == 2U);
     assert(polled.vibrationStrengthPercent == 55U);
@@ -202,6 +227,8 @@ void testRoundTrip() {
 
     UnmapViewOfFile(block);
     CloseHandle(clientMapping);
+    primary.reset();
+    follower.reset();
     tuning.reset();
 
     HANDLE gone = OpenFileMappingW(FILE_MAP_READ, FALSE, name.c_str());

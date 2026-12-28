@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ApexSenseBridge VERSION 1.2.9 LANGUAGES CXX)
+project(ApexSenseBridge VERSION 1.2.10 LANGUAGES CXX)
 set(ASB_RELEASE_LABEL "${PROJECT_VERSION}")
 add_compile_definitions(ASB_RELEASE_LABEL="${ASB_RELEASE_LABEL}")
 
@@ -29,6 +29,16 @@ add_library(asb_core STATIC
     src/dualsense/AdaptiveTriggerTranslation.cpp
     src/dualsense/AdaptiveTriggerBridge.cpp
     src/dualsense/Apex6TriggerEffect.cpp
+    src/dualsense/Apex6AudioHapticPipeline.cpp
+    src/dualsense/Apex6AudioTranslator.cpp
+    src/dualsense/Apex6EffectVoices.cpp
+    src/dualsense/Apex6EventRecognizer.cpp
+    src/dualsense/Apex6RecognizedHaptics.cpp
+    src/dualsense/Apex6HapticArbiter.cpp
+    src/dualsense/Apex6AudioHapticSession.cpp
+    src/dualsense/Apex6FusedHaptics.cpp
+    src/dualsense/Apex6HapticFusion.cpp
+    src/dualsense/Apex6RumbleTexture.cpp
     src/dualsense/Apex6HapticBridge.cpp
     src/dualsense/RumbleBridge.cpp
     src/dualsense/LightbarBridge.cpp
@@ -64,6 +74,7 @@ if(WIN32)
     target_sources(asb_core PRIVATE
         src/platform/windows/WindowsHidTransport.cpp
         src/platform/windows/WindowsAudioEndpointProtection.cpp
+        src/platform/windows/WindowsProcessAudioCapture.cpp
         src/platform/windows/WindowsAudioRouting.cpp
         src/platform/windows/WindowsLibViiperVirtualDualSense.cpp
         src/platform/windows/WindowsVirtualDualSense.cpp
@@ -79,6 +90,7 @@ else()
     target_sources(asb_core PRIVATE
         src/platform/UnsupportedHidTransport.cpp
         src/platform/UnsupportedAudioEndpointProtection.cpp
+        src/platform/UnsupportedProcessAudioCapture.cpp
         src/platform/UnsupportedAudioRouting.cpp
         src/platform/UnsupportedVirtualDualSense.cpp
         src/platform/UnsupportedXInputGamepad.cpp
@@ -101,6 +113,9 @@ add_library(asb_background STATIC
     src/cli/LightbarIdle.cpp
 )
 target_link_libraries(asb_background PUBLIC asb_core)
+if(WIN32)
+    target_link_libraries(asb_core PRIVATE mmdevapi avrt)
+endif()
 if(MSVC)
     target_compile_options(asb_background PRIVATE /W4 /permissive- /EHsc /Gy /utf-8)
 else()
@@ -122,6 +137,12 @@ add_executable(ApexSenseBridge
     ${ASB_RC_FILE}
 )
 target_link_libraries(ApexSenseBridge PRIVATE asb_background)
+add_custom_command(TARGET ApexSenseBridge POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:ApexSenseBridge>/Data"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/data/haptic-sound-model.asbe"
+        "$<TARGET_FILE_DIR:ApexSenseBridge>/Data/haptic-sound-model.asbe")
+
 if(WIN32)
     function(asb_helper name role)
         add_executable(${name} src/cli/BackgroundMain.cpp ${ASB_RC_FILE})
@@ -434,6 +455,11 @@ if(BUILD_TESTING)
         target_compile_options(ApexSenseBridgeApex6HapticTests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME apex6_haptic_bridge COMMAND ApexSenseBridgeApex6HapticTests)
+    add_executable(ApexSenseBridgeApex6AudioHapticSessionTests
+        tests/test_apex6_audio_haptic_session.cpp)
+    target_link_libraries(ApexSenseBridgeApex6AudioHapticSessionTests PRIVATE asb_core)
+    add_test(NAME apex6_audio_haptic_session COMMAND ApexSenseBridgeApex6AudioHapticSessionTests "${CMAKE_CURRENT_SOURCE_DIR}/data/haptic-sound-model.asbe")
+
     add_executable(ApexSenseBridgeApex6AudioTranslatorTests
         tests/test_apex6_audio_translator.cpp
         src/dualsense/Apex6AudioTranslator.cpp

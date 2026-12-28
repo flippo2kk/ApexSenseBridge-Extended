@@ -8,12 +8,13 @@ namespace ApexSenseBridgeTray.Common
     internal static class AppLog
     {
         private static readonly object SyncRoot = new object();
+        internal static string DirectoryOverride { get; set; }
 
         public static string DefaultDirectory
         {
             get
             {
-                return Path.Combine(
+                return DirectoryOverride ?? Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "ApexSenseBridge", "logs");
             }

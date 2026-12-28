@@ -3,9 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{DynamicResource Loc_ControllerTestTitle}"
         Icon="Resources/app.ico"
-        Height="700" Width="1040"
+        Height="700" Width="1040" MinHeight="700" MinWidth="1040"
         WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize"
+        ResizeMode="CanResize"
         WindowStyle="None"
         Background="#060A16"
         FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif">
@@ -70,10 +70,10 @@
     </Window.Resources>
 
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+        <WindowChrome CaptionHeight="52" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
 
-    <Border Style="{StaticResource ConsoleWindowFrameFlat}" MouseLeftButtonDown="OnWindowDrag">
+    <Border Style="{StaticResource ConsoleWindowFrameFlat}">
         <Grid>
             <!-- Ambient halos clipped to the rounded frame -->
             <Grid x:Name="Backdrop" IsHitTestVisible="False" ClipToBounds="True">
@@ -97,13 +97,15 @@
 
                 <!-- ═══ HEADER ═══ -->
                 <DockPanel Grid.Row="0" Margin="26,18,16,6" LastChildFill="True">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                                WindowChrome.IsHitTestVisibleInChrome="True">
                         <Border x:Name="BadgeControllerStatus" CornerRadius="15" Height="30" Padding="14,0" Margin="0,0,12,0"
                                 Background="{DynamicResource BadgeStandbyBg}">
                             <TextBlock x:Name="TxtControllerStatus" Text="{DynamicResource Loc_ControllerChecking}" VerticalAlignment="Center"
                                        FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource BadgeStandbyFg}"/>
                         </Border>
-                        <Button Content="&#x2715;" Style="{StaticResource WindowCloseBtn}" Click="OnCloseClick"/>
+                        <Button x:Name="BtnMaximize" Style="{StaticResource WindowMaximizeBtn}" Click="OnMaximizeClick" Margin="0,0,4,0"/>
+                        <Button x:Name="BtnClose" Content="&#x2715;" Style="{StaticResource WindowCloseBtn}" Click="OnCloseClick"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Border Style="{StaticResource IconBubble}" Width="36" Height="36" CornerRadius="18" Margin="0,0,12,0" Background="#331E6FE8">

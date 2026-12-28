@@ -43,6 +43,8 @@ struct DualSenseFeedback {
     // Optional asb13 diagnostics, measured before 48 kHz -> 1 kHz filtering.
     // Channel order: speaker L/R, haptic L/R. Older backends omit the trailer.
     bool hasRawAudioMeasurements = false;
+    // Internal source tag; never set by native DualSense feedback decoding.
+    bool translatedGameAudio = false;
     std::array<std::uint16_t, 4> rawAudioPeaks{};
     std::uint64_t rawHapticLeftSumSquares = 0;
     std::uint64_t rawHapticRightSumSquares = 0;

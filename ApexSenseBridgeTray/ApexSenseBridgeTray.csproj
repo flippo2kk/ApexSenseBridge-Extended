@@ -256,6 +256,7 @@
     <Compile Include="Common\SeasonalArtwork.cs" />
     <Compile Include="Common\GamepadNavigationService.cs" />
     <Compile Include="Common\WindowCorners.cs" />
+    <Compile Include="Common\WindowChromeSupport.cs" />
     <Compile Include="Common\FocusRingAdorner.cs" />
     <Compile Include="Common\LanguageCatalog.cs" />
     <Compile Include="Common\LocalizationManager.cs" />

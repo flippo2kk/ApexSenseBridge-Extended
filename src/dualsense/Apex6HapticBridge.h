@@ -2,6 +2,7 @@
 
 #include "core/TriggerEffect.h"
 #include "dualsense/Apex6TriggerEffect.h"
+#include "dualsense/Apex6HapticShaping.h"
 #include "dualsense/DualSenseFeedback.h"
 #include "flydigi/Apex5Device.h"
 #include "flydigi/Apex6Protocol.h"
@@ -303,6 +304,7 @@ public:
     void setTriggerStrengthPercent(unsigned percent) noexcept;
     void setVibrationStrengthPercent(unsigned percent) noexcept;
     void setGripMute(bool mute) noexcept;
+    void setAudioTriggerVibration(bool enabled, unsigned strengthPercent, bool pressedOnly, unsigned side = 0) noexcept;
     void setTriggerEffectsOff(bool off) noexcept;
     using TriggerObserver = std::function<void(const Apex6TriggerTraceEntry&)>;
     using TriggerPositionObserver = std::function<void(std::uint8_t left, std::uint8_t right)>;
@@ -323,6 +325,7 @@ private:
         std::array<std::int16_t, 16> right{};
         Clock::time_point receivedAt{};
         std::size_t count = 8;
+        bool translatedGameAudio = false;
     };
 
     using WideBlock = std::array<flydigi::apex6::MotorSubframe, 16>;
@@ -348,6 +351,10 @@ private:
     std::atomic<unsigned> triggerStrengthPercent_{100};
     std::atomic<unsigned> vibrationStrengthPercent_{100};
     std::atomic<bool> gripMute_{false};
+    // bit 0 = enabled, bit 1 = only while pressed, bits 8..14 = strength
+    std::atomic_uint32_t audioTriggerConfig_{0};
+    Apex6AudioSustainGuard audioGripGuard_;
+    Apex6AudioSustainGuard audioTriggerGuard_;
     std::atomic<bool> triggerEffectsOff_{false};
     unsigned pcmGainPercent_ = 100;
     unsigned gripDuckPercent_ = 0;
@@ -392,6 +399,7 @@ private:
     std::vector<Apex6TriggerRenderState> rightMixStates_;
     std::uint8_t leftPosition_ = 0;
     std::uint8_t rightPosition_ = 0;
+    Clock::time_point triggerPositionsAt_{};
     Apex6DualPolicy dualPolicy_ = kApex6DefaultDualPolicy;
     Apex6DualArbiter dualArbiter_{};
     std::uint64_t dualBlock_ = 0;

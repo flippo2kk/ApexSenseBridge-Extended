@@ -1,3 +1,5 @@
+#include <fstream>
+#include <iterator>
 #include "cli/BridgeRuntimeSupport.h"
 
 #include <algorithm>
@@ -54,6 +56,43 @@ bool validateIndependentTriggerStream(
             seenDuring(before.vendorReports, after.vendorReports) + ", LT/RT states " +
             seenDuring(before.vendorStates, after.vendorStates) + ".";
     return false;
+}
+
+std::vector<std::uint8_t> readAudioHapticModel(
+    const std::filesystem::path& requested, std::filesystem::path& found) {
+    constexpr std::uintmax_t kLargestModel = 8U * 1024U * 1024U;
+    std::vector<std::filesystem::path> candidates;
+    if (!requested.empty()) {
+        candidates.push_back(requested);
+    } else {
+#ifdef _WIN32
+        constexpr auto kModelName = L"haptic-sound-model.asbe";
+        std::vector<wchar_t> text(32768);
+        const auto local = GetEnvironmentVariableW(
+            L"LOCALAPPDATA", text.data(), static_cast<DWORD>(text.size()));
+        if (local != 0 && local < text.size()) {
+            candidates.push_back(std::filesystem::path(std::wstring(text.data(), local)) /
+                                 L"ApexSenseBridge" / kModelName);
+        }
+        const auto module = GetModuleFileNameW(nullptr, text.data(), static_cast<DWORD>(text.size()));
+        if (module != 0 && module < text.size()) {
+            candidates.push_back(std::filesystem::path(std::wstring(text.data(), module)).parent_path() /
+                                 L"Data" / kModelName);
+        }
+#endif
+    }
+    for (const auto& candidate : candidates) {
+        std::error_code failure;
+        const auto size = std::filesystem::file_size(candidate, failure);
+        if (failure || size == 0 || size > kLargestModel) continue;
+        std::ifstream stream(candidate, std::ios::binary);
+        std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(stream)),
+                                        std::istreambuf_iterator<char>());
+        if (bytes.size() != size) continue;
+        found = candidate;
+        return bytes;
+    }
+    return {};
 }
 
 void accumulatePhysicalInputStats(asb::platform::PhysicalInputSourceStats& total,

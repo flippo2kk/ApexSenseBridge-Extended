@@ -31,6 +31,8 @@ namespace ApexSenseBridgeTray.Services
             new Dictionary<string, LearnedExecutableBinding>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<uint, PendingObservation> pendingObservations =
             new Dictionary<uint, PendingObservation>();
+        private readonly Dictionary<uint, PendingObservation> completedObservations =
+            new Dictionary<uint, PendingObservation>();
         private int initializationStarted;
         private int persistenceDirty;
         private volatile bool isDisposed;
@@ -209,14 +211,15 @@ namespace ApexSenseBridgeTray.Services
             return true;
         }
 
-        public void BeginObservation(
+        public bool BeginObservation(
             uint processId,
             string executablePath,
             SupportedGame game,
             string detectionMethod,
-            Func<uint, string, bool> isStillActive)
+            Func<uint, string, bool> isStillActive,
+            long creationUtcTicks = 0)
         {
-            if (isDisposed || processId == 0 || game == null || isStillActive == null) return;
+            if (isDisposed || processId == 0 || game == null || isStillActive == null) return false;
             if (string.IsNullOrWhiteSpace(executablePath) || !Path.IsPathRooted(executablePath))
             {
                 Log(string.Format(
@@ -224,7 +227,7 @@ namespace ApexSenseBridgeTray.Services
                     "learning skipped: PID {0} has no absolute executable path ('{1}')",
                     processId,
                     executablePath ?? string.Empty));
-                return;
+                return false;
             }
 
             var normalizedPath = NormalizeStoredPath(executablePath);
@@ -234,12 +237,13 @@ namespace ApexSenseBridgeTray.Services
                     CultureInfo.InvariantCulture,
                     "learning skipped: PID {0} executable path could not be normalized",
                     processId));
-                return;
+                return false;
             }
 
             var observation = new PendingObservation
             {
                 ProcessId = processId,
+                CreationUtcTicks = creationUtcTicks,
                 ExecutablePath = normalizedPath,
                 GameTitle = game.Title ?? string.Empty,
                 GameNormalized = game.Normalized ?? string.Empty,
@@ -250,21 +254,22 @@ namespace ApexSenseBridgeTray.Services
 
             lock (pendingLock)
             {
-                if (isDisposed) return;
+                if (isDisposed) return false;
 
                 PendingObservation existing;
+                if (completedObservations.TryGetValue(processId, out existing))
+                {
+                    if (SameObservation(existing, observation)) return false;
+                    completedObservations.Remove(processId);
+                }
                 if (pendingObservations.TryGetValue(processId, out existing))
                 {
-                    if (!existing.ValidationStarted &&
-                        string.Equals(existing.ExecutablePath, normalizedPath,
-                            StringComparison.OrdinalIgnoreCase) &&
-                        string.Equals(existing.GameNormalized, observation.GameNormalized,
-                            StringComparison.OrdinalIgnoreCase))
+                    if (SameObservation(existing, observation))
                     {
                         // Repeated WMI/poll/foreground sightings must not restart the
                         // stability window indefinitely.
-                        existing.IsStillActive = isStillActive;
-                        return;
+                        if (!existing.ValidationStarted) existing.IsStillActive = isStillActive;
+                        return false;
                     }
 
                     CancelPendingNoLock(existing);
@@ -288,6 +293,24 @@ namespace ApexSenseBridgeTray.Services
                 observation.ExecutablePath,
                 observation.DetectionMethod));
             RaiseStateChanged();
+            return true;
+        }
+
+        private static bool SameObservation(PendingObservation existing, PendingObservation observation)
+        {
+            return (existing.CreationUtcTicks == 0 || observation.CreationUtcTicks == 0 ||
+                    existing.CreationUtcTicks == observation.CreationUtcTicks) &&
+                   string.Equals(existing.ExecutablePath, observation.ExecutablePath, StringComparison.OrdinalIgnoreCase) &&
+                   string.Equals(existing.GameNormalized, observation.GameNormalized, StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal void RetainCompletedObservations(ICollection<uint> runningProcessIds)
+        {
+            lock (pendingLock)
+            {
+                foreach (var pid in completedObservations.Keys.Where(pid => !runningProcessIds.Contains(pid)).ToArray())
+                    completedObservations.Remove(pid);
+            }
         }
 
         public void CancelObservation(uint processId, string reason = null)
@@ -304,6 +327,7 @@ namespace ApexSenseBridgeTray.Services
                 }
                 else
                 {
+                    completedObservations.Remove(processId);
                     PendingObservation observation;
                     if (pendingObservations.TryGetValue(processId, out observation))
                     {
@@ -339,6 +363,8 @@ namespace ApexSenseBridgeTray.Services
             bool pendingChanged = false;
             lock (pendingLock)
             {
+                foreach (var pid in completedObservations.Where(x => requested.Contains(x.Value.ExecutablePath)).Select(x => x.Key).ToArray())
+                    completedObservations.Remove(pid);
                 var cancelledProcessIds = pendingObservations
                     .Where(x => requested.Contains(x.Value.ExecutablePath))
                     .Select(x => x.Key)
@@ -471,6 +497,11 @@ namespace ApexSenseBridgeTray.Services
                 }
 
                 pendingObservations.Remove(observation.ProcessId);
+                if (stable && !isDisposed)
+                {
+                    observation.IsStillActive = null;
+                    completedObservations[observation.ProcessId] = observation;
+                }
             }
 
             if (!stable || isDisposed)
@@ -910,6 +941,7 @@ namespace ApexSenseBridgeTray.Services
         private sealed class PendingObservation
         {
             public uint ProcessId;
+            public long CreationUtcTicks;
             public string ExecutablePath;
             public string GameTitle;
             public string GameNormalized;

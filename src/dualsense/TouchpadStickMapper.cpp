@@ -113,7 +113,9 @@ bool TouchpadStickSmoother::apply(DualSenseInputState& state,
 std::optional<TouchpadStickMode> parseTouchpadStickMode(
     std::string_view name) noexcept {
     if (equalsIgnoreCase(name, "off")) return TouchpadStickMode::Off;
-    if (equalsIgnoreCase(name, "center")) return TouchpadStickMode::Center;
+    if (equalsIgnoreCase(name, "center") || equalsIgnoreCase(name, "both")) return TouchpadStickMode::Center;
+    if (equalsIgnoreCase(name, "left")) return TouchpadStickMode::LeftStick;
+    if (equalsIgnoreCase(name, "right")) return TouchpadStickMode::RightStick;
     if (equalsIgnoreCase(name, "split") || equalsIgnoreCase(name, "sides")) {
         return TouchpadStickMode::Split;
     }
@@ -125,6 +127,8 @@ std::string_view touchpadStickModeName(TouchpadStickMode mode) noexcept {
     case TouchpadStickMode::Off: return "off";
     case TouchpadStickMode::Center: return "center";
     case TouchpadStickMode::Split: return "split";
+    case TouchpadStickMode::LeftStick: return "left";
+    case TouchpadStickMode::RightStick: return "right";
     }
     return "center";
 }
@@ -212,13 +216,16 @@ std::uint16_t touchpadStickButtonsFromRaw(
     return mask;
 }
 
-void suppressStickInput(DualSenseInputState& state) noexcept {
-    state.lx = 0x80;
-    state.ly = 0x80;
-    state.rx = 0x80;
-    state.ry = 0x80;
-    state.buttons = static_cast<std::uint16_t>(
-        state.buttons & ~static_cast<std::uint16_t>(button::kL3 | button::kR3));
+void suppressStickInput(DualSenseInputState& state, TouchpadStickMode mode) noexcept {
+    if (mode == TouchpadStickMode::Off) return;
+    if (mode != TouchpadStickMode::RightStick) {
+        state.lx = state.ly = 0x80;
+        state.buttons &= ~button::kL3;
+    }
+    if (mode != TouchpadStickMode::LeftStick) {
+        state.rx = state.ry = 0x80;
+        state.buttons &= ~button::kR3;
+    }
 }
 
 TouchpadStickMapper::TouchpadStickMapper(
@@ -479,8 +486,8 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
         return clearTouches(state);
     }
 
-    const bool leftClick = (state.buttons & button::kL3) != 0;
-    const bool rightClick = (state.buttons & button::kR3) != 0;
+    const bool leftClick = mode_ != TouchpadStickMode::RightStick && (state.buttons & button::kL3) != 0;
+    const bool rightClick = mode_ != TouchpadStickMode::LeftStick && (state.buttons & button::kR3) != 0;
     const bool clickHeld = leftClick || rightClick;
     const auto buttonsBefore = state.buttons;
     if (clickHeld) {
@@ -498,6 +505,17 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
     const StickVector right =
         readStick(state.rx, state.ry);
 
+    if (mode_ == TouchpadStickMode::LeftStick || mode_ == TouchpadStickMode::RightStick) {
+        const bool useLeft = mode_ == TouchpadStickMode::LeftStick;
+        bool activated = false;
+        updateTouch(leftTouch_, useLeft ? left : right, useLeft ? leftClick : rightClick,
+                    kCenterX, kCenterY, kCenterTravelX, kCenterTravelY, activated);
+        if (activated) ++stats_.touch1Activations;
+        if (leftTouch_.active) ++stats_.activeReports;
+        if (!leftTouch_.active && !applying_) return state.buttons != buttonsBefore;
+        return writeState(state, leftTouch_.active, leftTouch_.x, leftTouch_.y,
+                          false, 0, 0) || state.buttons != buttonsBefore;
+    }
     if (mode_ == TouchpadStickMode::Center) {
         // Center: both sticks are independent touch points anchored at the
         // centre and can be used simultaneously. Left stick owns touch 1 and

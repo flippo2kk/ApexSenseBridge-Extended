@@ -76,9 +76,7 @@
         <Border.Style>
             <Style TargetType="Border" BasedOn="{StaticResource ConsoleWindowFrameFlat}">
                 <Style.Triggers>
-                    <!-- Windows places the resize frame outside the work area when maximized. -->
                     <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
-                        <Setter Property="Padding" Value="8"/>
                         <Setter Property="BorderThickness" Value="0"/>
                     </DataTrigger>
                 </Style.Triggers>
@@ -932,6 +930,59 @@
                                             </Border>
                                         </StackPanel>
 
+                                        <Border x:Name="RowGameAudioHaptics" Visibility="Collapsed" Style="{StaticResource SettingRow}" Cursor="Hand" Margin="0,0,0,10"
+                                                MouseLeftButtonDown="OnGameAudioHapticsClick" ToolTip="{DynamicResource Loc_AudioHapticsGameHint}">
+                                            <DockPanel>
+                                                <TextBlock x:Name="TxtGameAudioHaptics" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
+                                                <TextBlock Text="{DynamicResource Loc_AudioHapticsTitle}" Style="{StaticResource RowLabel}" TextWrapping="Wrap"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <Border x:Name="PnlGameAudioHapticsTuning" Style="{StaticResource SettingRow}" Margin="0,0,0,12" Visibility="Collapsed">
+                                            <StackPanel>
+                                                <TextBlock Text="{DynamicResource Loc_AudioHapticsGameSettings}"
+                                                           Style="{StaticResource RowLabel}" FontWeight="SemiBold" Margin="0,0,0,12" TextWrapping="Wrap"/>
+                                                <DockPanel>
+                                                    <TextBlock x:Name="TxtGameAudioStrength" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
+                                                    <TextBlock Text="{DynamicResource Loc_AudioHapticsStrength}" Style="{StaticResource RowLabel}"/>
+                                                </DockPanel>
+                                                <Slider x:Name="SliderGameAudioStrength" Style="{StaticResource EffectSlider}" Minimum="0" Maximum="200"
+                                                        TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="OnGameAudioHapticsSliderChanged" Margin="0,4,0,12"/>
+                                                <DockPanel>
+                                                    <TextBlock x:Name="TxtGameAudioDelay" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
+                                                    <TextBlock Text="{DynamicResource Loc_AudioHapticsDelay}" Style="{StaticResource RowLabel}"/>
+                                                </DockPanel>
+                                                <Slider x:Name="SliderGameAudioDelay" Style="{StaticResource EffectSlider}" Minimum="40" Maximum="304"
+                                                        TickFrequency="8" IsSnapToTickEnabled="True" ValueChanged="OnGameAudioHapticsSliderChanged" Margin="0,4,0,12"/>
+                                                <DockPanel Margin="0,0,0,12">
+                                                    <CheckBox x:Name="ChkGameAudioKeepVibration" DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBox}"
+                                                              VerticalAlignment="Center" Click="OnGameAudioHapticsTuningChanged"/>
+                                                    <TextBlock Text="{DynamicResource Loc_AudioHapticsKeepVibration}" Style="{StaticResource RowLabel}" Margin="0,0,8,0" TextWrapping="Wrap"/>
+                                                </DockPanel>
+                                                <DockPanel Margin="0,0,0,8">
+                                                    <CheckBox x:Name="ChkGameAudioTriggers" DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBox}"
+                                                              VerticalAlignment="Center" Click="OnGameAudioHapticsTuningChanged"/>
+                                                    <TextBlock Text="{DynamicResource Loc_AudioHapticsTriggers}" Style="{StaticResource RowLabel}" Margin="0,0,8,0" TextWrapping="Wrap"/>
+                                                </DockPanel>
+                                                <StackPanel x:Name="PnlGameAudioTriggers">
+                                                    <ComboBox x:Name="CmbGameAudioTriggerSide" Style="{StaticResource ExecutableCombo}" DisplayMemberPath="Label"
+                                                              SelectionChanged="OnGameAudioHapticsSideChanged" Margin="0,0,0,12"
+                                                              AutomationProperties.Name="{DynamicResource Loc_AudioHapticsTriggers}"/>
+                                                    <DockPanel>
+                                                        <TextBlock x:Name="TxtGameAudioTriggerStrength" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
+                                                        <TextBlock Text="{DynamicResource Loc_AudioHapticsTriggerStrength}" Style="{StaticResource RowLabel}" Margin="0,0,8,0" TextWrapping="Wrap"/>
+                                                    </DockPanel>
+                                                    <Slider x:Name="SliderGameAudioTriggerStrength" Style="{StaticResource EffectSlider}" Minimum="0" Maximum="100"
+                                                            TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="OnGameAudioHapticsSliderChanged" Margin="0,4,0,12"/>
+                                                    <DockPanel Margin="0,0,0,12">
+                                                        <CheckBox x:Name="ChkGameAudioPressedOnly" DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBox}"
+                                                                  VerticalAlignment="Center" Click="OnGameAudioHapticsTuningChanged"/>
+                                                        <TextBlock Text="{DynamicResource Loc_AudioHapticsTriggersPressedOnly}" Style="{StaticResource RowLabel}" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                                    </DockPanel>
+                                                </StackPanel>
+                                                <Button x:Name="BtnResetGameAudioHaptics" Style="{StaticResource BtnSecondary}" Click="OnResetGameAudioHapticsClick"
+                                                        Content="{DynamicResource Loc_ResetToDefault}" HorizontalAlignment="Stretch" MinHeight="34"/>
+                                            </StackPanel>
+                                        </Border>
                                         <Button x:Name="BtnDetailToggleExclude" Style="{StaticResource BtnSecondary}"
                                                 MinHeight="42" Padding="14,0" HorizontalAlignment="Stretch" Margin="0,0,0,18"
                                                 Click="OnDetailToggleExcludeClick">
@@ -1110,8 +1161,21 @@
                     </Grid>
 
                     <!-- ────────── TAB 3 : SETTINGS ────────── -->
-                    <ScrollViewer x:Name="ScrollSettings" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"
-                                  Padding="26,0,26,4" Focusable="False">
+                    <Grid x:Name="SettingsHost" Visibility="Collapsed" Margin="26,0,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="210"/>
+                            <ColumnDefinition Width="18"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <RadioButton x:Name="SettingsGeneralTab" GroupName="SettingsPages" Style="{StaticResource SettingsNavButton}" Checked="OnSettingsPageChanged" Content="{DynamicResource Loc_SettingsGeneral}" IsChecked="True"/>
+                            <RadioButton x:Name="SettingsControllerTab" GroupName="SettingsPages" Style="{StaticResource SettingsNavButton}" Checked="OnSettingsPageChanged" Content="{DynamicResource Loc_SettingsController}"/>
+                            <RadioButton Visibility="Collapsed" x:Name="SettingsSoundTab" GroupName="SettingsPages" Style="{StaticResource SettingsNavButton}" Checked="OnSettingsPageChanged" Content="{DynamicResource Loc_AudioHapticsTitle}"/>
+                            <RadioButton x:Name="SettingsAudioTab" GroupName="SettingsPages" Style="{StaticResource SettingsNavButton}" Checked="OnSettingsPageChanged" Content="{DynamicResource Loc_SectionAudioRouting}"/>
+                            <RadioButton x:Name="SettingsHelpTab" GroupName="SettingsPages" Style="{StaticResource SettingsNavButton}" Checked="OnSettingsPageChanged" Content="{DynamicResource Loc_SettingsHelp}"/>
+                        </StackPanel>
+                        <ScrollViewer x:Name="ScrollSettings" Grid.Column="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"
+                                      Padding="0,0,26,4" Focusable="False">
                         <ScrollViewer.Resources>
                             <Style x:Key="SettingsCard" TargetType="Border" BasedOn="{StaticResource SectionCard}">
                                 <Setter Property="Background" Value="{DynamicResource SettingsSurface}"/>
@@ -1164,9 +1228,9 @@
                                 </Setter>
                             </Style>
                         </ScrollViewer.Resources>
-                        <local:SettingsColumns x:Name="SettingsGrid" MaxWidth="1780" SizeChanged="OnSettingsSizeChanged">
+                        <local:SettingsColumns x:Name="SettingsGrid" MaxWidth="1250" SizeChanged="OnSettingsSizeChanged">
                             <!-- General preferences -->
-                            <StackPanel Grid.Column="0">
+                            <StackPanel x:Name="SettingsGeneral" Grid.Column="0">
                                 <Border Style="{StaticResource SettingsCard}">
                                     <StackPanel>
                                         <ContentControl Content="{DynamicResource Loc_SectionDetectionEngine}" Style="{StaticResource SettingsHeading}"
@@ -1265,6 +1329,12 @@
                                             </StackPanel>
                                         </Border>
 
+                                        <Border Style="{StaticResource SettingsRow}">
+                                            <DockPanel Margin="4,4,4,8">
+                                                <CheckBox x:Name="ChkWaitController" DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBox}" VerticalAlignment="Center" Click="OnWaitControllerChanged"/>
+                                                <TextBlock Text="{DynamicResource Loc_WaitControllerIndefinitely}" Style="{StaticResource SettingsLabel}"/>
+                                            </DockPanel>
+                                        </Border>
                                         <Border x:Name="TileSettingRecentGames" Style="{StaticResource SettingsRow}" Cursor="Hand"
                                                 MouseLeftButtonDown="OnSettingRecentGamesToggled" ToolTip="{DynamicResource Loc_ShowRecentGamesHint}">
                                             <DockPanel>
@@ -1411,7 +1481,7 @@
                             </StackPanel>
 
                             <!-- Controller-specific cards -->
-                            <StackPanel Grid.Column="1">
+                            <StackPanel x:Name="SettingsController" Grid.Column="0" Visibility="Collapsed">
                                 <Border Style="{StaticResource SettingsCard}" Visibility="{Binding Visibility, ElementName=TileSettingSyncLightbar}">
                                     <StackPanel>
                                         <ContentControl Content="{DynamicResource Loc_SectionLighting}" Style="{StaticResource SettingsHeading}" Foreground="#C7A6FF"
@@ -1634,7 +1704,7 @@
                                 </Border>
                             </StackPanel>
 
-                            <StackPanel x:Name="SettingsDevices" Grid.Column="1">
+                            <StackPanel x:Name="SettingsDevices" Grid.Column="0" Visibility="Collapsed">
                                 <Border x:Name="CardDockProfileSync" Style="{StaticResource SettingsCard}">
                                     <StackPanel>
                                         <ContentControl Content="{DynamicResource Loc_DockProfileSection}" Style="{StaticResource SettingsHeading}" Foreground="#75E5CD"
@@ -1667,6 +1737,75 @@
                                     </StackPanel>
                                 </Border>
 
+                                </StackPanel>
+                            <StackPanel x:Name="SettingsSound" Grid.Column="0" Visibility="Collapsed">
+                                <Border Style="{StaticResource SettingsCard}">
+                                    <StackPanel>
+                                        <ContentControl Content="{DynamicResource Loc_AudioHapticsTitle}" Style="{StaticResource SettingsHeading}" Tag="M 2,12 H 6 L 9,4 L 14,20 L 18,12 H 22"/>
+                                        <DockPanel Margin="4,4,4,8">
+                                                <CheckBox x:Name="ChkAudioHaptics" DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBox}" VerticalAlignment="Center" Click="OnAudioHapticsChanged"/>
+                                                <TextBlock Text="{DynamicResource Loc_AudioHapticsEnable}" Style="{StaticResource SettingsLabel}"/>
+                                            </DockPanel>
+                                        <DockPanel Margin="4,4,4,8">
+                                            <CheckBox x:Name="ChkAudioHapticsStandalone" DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBox}" VerticalAlignment="Center" Click="OnAudioHapticsChanged"/>
+                                            <TextBlock Text="{DynamicResource Loc_AudioHapticsStandalone}" Style="{StaticResource SettingsLabel}"/>
+                                        </DockPanel>
+                                        <TextBlock Text="{DynamicResource Loc_AudioHapticsIntroExtended}" Style="{StaticResource SettingsHint}"/>
+                                        <TextBlock x:Name="TxtAudioHapticsStatus" Style="{StaticResource SettingsHint}" Foreground="{DynamicResource SettingsAccent}"/>
+                                        <TextBlock Text="{DynamicResource Loc_AudioHapticsSource}" Style="{StaticResource SettingsLabel}" Margin="4,4,0,6"/>
+                                        <DockPanel Margin="4,0,4,6">
+                                            <Button x:Name="BtnAudioHapticsSource" DockPanel.Dock="Right" Style="{StaticResource BtnSecondary}" Margin="8,0,0,0" Click="OnAudioHapticsSourceClick" Content="{DynamicResource Loc_AudioHapticsSourceApply}"/>
+                                            <TextBox x:Name="TxtAudioHapticsSource" Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}" Foreground="{DynamicResource TextPrimary}" Padding="8,5" VerticalContentAlignment="Center"/>
+                                        </DockPanel>
+                                        <TextBlock Text="{DynamicResource Loc_AudioHapticsSourceHint}" Style="{StaticResource SettingsHint}"/>
+                                        <DockPanel Margin="4,8,4,4">
+                                            <TextBlock x:Name="TxtAudioHapticsStrength" DockPanel.Dock="Right" Style="{StaticResource SettingsValue}"/>
+                                            <TextBlock Text="{DynamicResource Loc_AudioHapticsStrength}" Style="{StaticResource SettingsLabel}"/>
+                                        </DockPanel>
+                                        <Slider x:Name="SliderAudioHapticsStrength" Style="{StaticResource EffectSlider}" Minimum="0" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="OnAudioHapticsSliderChanged"/>
+                                        <DockPanel Margin="4,12,4,4">
+                                            <TextBlock x:Name="TxtAudioHapticsDelay" DockPanel.Dock="Right" Style="{StaticResource SettingsValue}"/>
+                                            <TextBlock Text="{DynamicResource Loc_AudioHapticsDelay}" Style="{StaticResource SettingsLabel}" ToolTip="{DynamicResource Loc_AudioHapticsDelayHint}"/>
+                                        </DockPanel>
+                                        <Slider x:Name="SliderAudioHapticsDelay" Style="{StaticResource EffectSlider}" Minimum="40" Maximum="304" TickFrequency="8" IsSnapToTickEnabled="True" ValueChanged="OnAudioHapticsSliderChanged"/>
+                                        <DockPanel Margin="4,4,4,8">
+                                                <CheckBox x:Name="ChkAudioHapticsKeepVibration" DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBox}" VerticalAlignment="Center" Click="OnAudioHapticsChanged"/>
+                                                <TextBlock Text="{DynamicResource Loc_AudioHapticsKeepVibration}" Style="{StaticResource SettingsLabel}"/>
+                                            </DockPanel>
+                                        <Border BorderBrush="{DynamicResource SettingsOutline}" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="4,4,4,0">
+                                            <StackPanel>
+                                                <DockPanel Margin="0,0,0,8">
+                                                    <CheckBox x:Name="ChkAudioHapticsTriggers" DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBox}" VerticalAlignment="Center" Click="OnAudioHapticsChanged"/>
+                                                    <TextBlock Text="{DynamicResource Loc_AudioHapticsTriggers}" Style="{StaticResource SettingsLabel}"/>
+                                                </DockPanel>
+                                                <TextBlock Text="{DynamicResource Loc_AudioHapticsTriggersHint}" Style="{StaticResource SettingsHint}"/>
+                                                <ComboBox x:Name="CmbAudioHapticsTriggerSide" Style="{StaticResource ExecutableCombo}" Margin="0,4,0,6"
+                                                          DisplayMemberPath="Label" SelectionChanged="OnAudioHapticsSideChanged"
+                                                          AutomationProperties.Name="{DynamicResource Loc_AudioHapticsTriggers}"/>
+                                                <Grid x:Name="PnlAudioHapticsTriggers" Margin="0,4,0,4">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="3*"/>
+                                                        <ColumnDefinition Width="18"/>
+                                                        <ColumnDefinition Width="2*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <DockPanel Margin="0,0,0,4">
+                                                            <TextBlock x:Name="TxtAudioHapticsTriggerStrength" DockPanel.Dock="Right" Style="{StaticResource SettingsValue}"/>
+                                                            <TextBlock Text="{DynamicResource Loc_AudioHapticsTriggerStrength}" Style="{StaticResource SettingsLabel}"/>
+                                                        </DockPanel>
+                                                        <Slider x:Name="SliderAudioHapticsTriggerStrength" Style="{StaticResource EffectSlider}" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="OnAudioHapticsSliderChanged"/>
+                                                    </StackPanel>
+                                                    <DockPanel Grid.Column="2" VerticalAlignment="Center">
+                                                        <CheckBox x:Name="ChkAudioHapticsTriggersPressedOnly" DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBox}" VerticalAlignment="Center" Click="OnAudioHapticsChanged"/>
+                                                        <TextBlock Text="{DynamicResource Loc_AudioHapticsTriggersPressedOnly}" Style="{StaticResource SettingsLabel}" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                                    </DockPanel>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                                </StackPanel>
+                            <StackPanel x:Name="SettingsAudio" Grid.Column="0" Visibility="Collapsed">
                                 <Border Style="{StaticResource SettingsCard}">
                                     <StackPanel>
                                         <ContentControl Content="{DynamicResource Loc_SectionAudioRouting}" Style="{StaticResource SettingsHeading}" Foreground="#75E5CD"
@@ -1745,7 +1884,7 @@
                                 </Border>
                             </StackPanel>
 
-                            <Border x:Name="SettingsDiagnostics" Style="{StaticResource SettingsCard}">
+                            <Border x:Name="SettingsDiagnostics" Grid.Column="0" Style="{StaticResource SettingsCard}" Visibility="Collapsed">
                                 <StackPanel>
                                     <ContentControl Content="{DynamicResource Loc_SectionControllerDiagnostic}" Style="{StaticResource SettingsHeading}" Foreground="#75E5CD"
                                                     Tag="M 2,12 H 7 L 10,3 L 14,21 L 17,12 H 22"/>
@@ -1799,7 +1938,8 @@
                                 </StackPanel>
                             </Border>
                         </local:SettingsColumns>
-                    </ScrollViewer>
+                        </ScrollViewer>
+                    </Grid>
                 </Grid>
 
                 <!-- ═══ 4. GAMEPAD HUD ═══ -->

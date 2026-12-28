@@ -9,6 +9,8 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <vector>
 #include <mutex>
 #include <optional>
 #include <ostream>
@@ -17,6 +19,9 @@
 #include <thread>
 
 namespace asb::cli {
+
+std::vector<std::uint8_t> readAudioHapticModel(
+    const std::filesystem::path& requested, std::filesystem::path& found);
 
 class MicrosecondLatencyHistogram {
 public:

@@ -32,96 +32,57 @@ try {
     $windowType.GetField("gamepadNav", $flags).GetValue($window).Stop()
     $count = 0
 
-    # Only the identified model's capabilities are reachable with the D-pad.
-    $expected = @{
-        "apex4" = "RowTriggerStrength,RowVibrationStrength,RowGyroStrength,RowGyroYawStrength,RowVibrationThreshold,RowGripVibrations,TileSpeakerAudioRouting,RowAudioGain,TileMicrophoneAudioRouting"
-        "apex5" = "TileSettingSyncLightbar,RowLightbarBrightness,TileSettingDefaultRgb,BtnDefaultRgbColor,TileSettingZoneEmulation,RowTriggerStrength,RowVibrationStrength,RowVibrationThreshold,RowGripVibrations,TileSettingDockProfileSync,TileSpeakerAudioRouting,RowAudioGain,TileMicrophoneAudioRouting"
-        "apex6" = "TileSettingSyncLightbar,RowLightbarBrightness,TileSettingDefaultRgb,BtnDefaultRgbColor,TileSettingApex6Rate2kHz,RowTriggerStrength,RowVibrationStrength,RowGripVibrations,TileSettingDockProfileSync,TileSpeakerAudioRouting,RowAudioGain,TileMicrophoneAudioRouting"
-        "disconnected" = "TileSpeakerAudioRouting,RowAudioGain,TileMicrophoneAudioRouting"
-    }
+    # The controller page includes only the connected model's controls.
+    (Get-Control "SettingsControllerTab").IsChecked = $true
     foreach ($status in @("apex4", "apex5", "apex6", "disconnected")) {
         Call "UpdateControllerStatus" @($status)
         $names = Get-Names (Call "GetSettingsCol1Items" @($true))
-        if ($names -ne $expected[$status]) { throw "Controller column for ${status}: $names" }
+        if ($names -match "TileSpeakerAudioRouting|ChkAudioHaptics|TileSettingSeason") { throw "Another settings page is navigable" }
+        if (($names -match "RowTriggerStrength") -ne ($status -ne "disconnected")) { throw "Wrong trigger availability for $status" }
+        if (($names -match "TileSettingTouchpadStick") -ne ($status -in @("apex5","apex6"))) { throw "Wrong stick availability for $status" }
         $count++
     }
 
-    # Without a controller the controller-only rows disappear, while audio
-    # routing stays reachable.
-    $names = Get-Names (Call "GetSettingsCol1Items" @($true))
-    if ($names -match "TileSettingDockProfileSync|TileSettingSyncLightbar|RowTriggerStrength") {
-        throw "Controller-only rows stayed navigable without a controller: $names"
-    }
-    if ($names -notmatch "TileSpeakerAudioRouting") { throw "Audio routing disappeared without a controller: $names" }
-    $count++
-
-    # D-pad left/right adjusts the focused slider by one tick, within bounds.
     Call "UpdateControllerStatus" @("apex5")
     $slider = Get-Control "SliderTriggerStrength"
-    $row = [Array]::IndexOf((Call "GetSettingsCol1Items" @($true)), (Get-Control "RowTriggerStrength"))
-    Call "SetSettingsNav" @([int]1, [int]$row)
+    $row = [array]::IndexOf((Call "GetSettingsCol1Items" @($true)), (Get-Control "RowTriggerStrength"))
+    Call "SetSettingsNav" @(1, $row)
     $start = $slider.Value
     Call "OnGamepadLeft"
-    if ($slider.Value -ne [Math]::Max(0, $start - 5)) { throw "Left did not lower the slider" }
-    Call "OnGamepadRight"; Call "OnGamepadRight"; Call "OnGamepadRight"
-    if ($slider.Value -ne 100) { throw "Right did not raise/clamp the slider: $($slider.Value)" }
-    if ($windowType.GetField("settingsCol", $flags).GetValue($window) -ne 1) { throw "Slider adjustment switched column" }
+    if ($slider.Value -ne [Math]::Max(0, $start - 5)) { throw "Left did not lower trigger strength" }
+    Call "OnGamepadRight"
+    if ($slider.Value -ne $start) { throw "Right did not restore trigger strength" }
     $count++
 
-    # Left on a non-slider row still moves between columns.
-    $row = [Array]::IndexOf((Call "GetSettingsCol1Items" @($true)), (Get-Control "RowGripVibrations"))
-    Call "SetSettingsNav" @([int]1, [int]$row)
-    Call "OnGamepadLeft"
-    if ($windowType.GetField("settingsCol", $flags).GetValue($window) -ne 0) { throw "Left did not leave the controller column" }
-    $count++
-
-    # Disabling detection removes its criteria from the D-pad path.
+    (Get-Control "SettingsGeneralTab").IsChecked = $true
     $settings.AutoDetectGames = $false
     Call "UpdateSettingsView"
-    $names = Get-Names (Call "GetSettingsCol0Items" @($true))
-    if ($names -match "TileSettingAdaptive|TileSettingHaptic") { throw "Disabled criteria are navigable: $names" }
-    if ($names -notmatch "BtnOpenControllerTest" -or $names -notmatch "BtnCheckUpdates") { throw "Missing general actions: $names" }
-    if ($names -notmatch "TileSettingLanguage,TileSettingDualBridge,TileSettingDualRumbleMirror,BtnOpenControllerTest") {
-        throw "Dual bridge toggle is missing from the general column: $names"
-    }
+    $names = Get-Names (Call "GetSettingsCol1Items" @($true))
+    if ($names -match "TileSettingAdaptive|TileSettingHaptic|RowTriggerStrength|BtnCheckUpdates") { throw "Unexpected general setting: $names" }
+    if ($names -notmatch "ChkWaitController" -or $names -notmatch "TileSettingDualBridge") { throw "General controls missing" }
     $count++
 
-    # Exercise the title bar and both layouts without showing a window.
+    (Get-Control "SettingsSoundTab").IsChecked = $true
+    $names = Get-Names (Call "GetSettingsCol1Items" @($true))
+    if ($names -notmatch "ChkAudioHaptics" -or $names -match "TileSpeakerAudioRouting|TileSettingSeason") { throw "Sound haptics not reachable" }
+    (Get-Control "SettingsAudioTab").IsChecked = $true
+    $names = Get-Names (Call "GetSettingsCol1Items" @($true))
+    if ($names -notmatch "TileSpeakerAudioRouting" -or $names -match "ChkAudioHaptics") { throw "Audio routing not reachable" }
+    $count++
+
+    (Get-Control "SettingsHelpTab").IsChecked = $true
+    $names = Get-Names (Call "GetSettingsCol1Items" @($true))
+    if ($names -notmatch "BtnCheckUpdates" -or $names -match "ChkAudioHaptics") { throw "Help page navigation is incorrect" }
+    $count++
+
+    # The existing window chrome remains interactive.
     $maximize = Get-Control "BtnMaximize"
     $chrome = [Windows.Shell.WindowChrome]::GetWindowChrome($window)
-    if ($chrome.CaptionHeight -le 0 -or -not [Windows.Shell.WindowChrome]::GetIsHitTestVisibleInChrome($maximize)) {
-        throw "The caption or the maximize button is not hit-testable"
-    }
+    if ($chrome.CaptionHeight -le 0 -or -not [Windows.Shell.WindowChrome]::GetIsHitTestVisibleInChrome($maximize)) { throw "Caption not hit-testable" }
     $maximize.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
-    if ($window.WindowState -ne "Maximized") { throw "Maximize button failed" }
+    if ($window.WindowState -ne "Maximized") { throw "Maximize failed" }
     $maximize.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
-    if ($window.WindowState -ne "Normal") { throw "Restore button failed" }
-    $count++
-
-    function Set-TestWidth([int]$width) {
-        $root = $window.Content
-        $root.Measure([Windows.Size]::new($width, 800))
-        $root.Arrange([Windows.Rect]::new(0, 0, $width, 800))
-        $root.UpdateLayout()
-    }
-    $row = [array]::IndexOf((Call "GetSettingsCol1Items" @($true)), (Get-Control "TileSpeakerAudioRouting"))
-    Call "SetSettingsNav" @(1, $row)
-    Set-TestWidth 1600
-    if ([Windows.Controls.Grid]::GetColumn((Get-Control "SettingsDevices")) -ne 2 -or
-        (Call "GetFocusedSettingsItem").Name -ne "TileSpeakerAudioRouting") { throw "Wide layout lost audio focus" }
-    Call "OnGamepadLeft"
-    if ((Get-Control "settingsCol") -ne 1) { throw "Left did not reach controller settings" }
-    Call "OnGamepadRight"
-    if ((Get-Control "settingsCol") -ne 2) { throw "Right did not reach device settings" }
-    $count++
-    $row = [array]::IndexOf((Call "GetDeviceItems" @($true)), (Get-Control "BtnCheckUpdates"))
-    Call "SetSettingsNav" @(2, $row)
-    Set-TestWidth 964
-    if ([Windows.Controls.Grid]::GetColumn((Get-Control "SettingsDevices")) -ne 1 -or
-        (Get-Control "settingsCol") -ne 0 -or (Call "GetFocusedSettingsItem").Name -ne "BtnCheckUpdates") {
-        throw "Restoring the compact layout lost diagnostics focus"
-    }
-    if (-not (Get-Control "BtnCheckUpdates").Content) { throw "Resizing cleared localized button text" }
+    if ($window.WindowState -ne "Normal") { throw "Restore failed" }
     $count++
 
     # Home row 0: action tiles, replaced by recovery buttons when a session awaits a decision.

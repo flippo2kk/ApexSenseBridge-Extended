@@ -516,6 +516,24 @@ namespace ApexSenseBridgeTray.Services
             return CountCandidates(candidate);
         }
 
+        // A wireless receiver can stay enumerated when its controller is off.
+        // Automatic activation needs a verified reply before starting the bridge.
+        internal static bool ReadReadyController(string selectedKey)
+        {
+            string candidates;
+            var status = ReadCandidate(out candidates);
+            if (status == null) return IsApexModel(DetectModel(null).Model);
+            if (status != Ambiguous) return false;
+            var fingerprints = SplitCandidates(candidates);
+            for (int i = 0; i < fingerprints.Length; i++)
+            {
+                if (!string.IsNullOrEmpty(selectedKey) && !string.Equals(KeyOf(fingerprints[i]), selectedKey, StringComparison.Ordinal))
+                    continue;
+                if (IsApexModel(DetectModel(i).Model)) return true;
+            }
+            return false;
+        }
+
         internal static string ParseCandidate(string output, out string candidate)
         {
             candidate = string.Empty;

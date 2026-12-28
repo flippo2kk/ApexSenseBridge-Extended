@@ -24,6 +24,7 @@ namespace ApexSenseBridgeTray.Services
         private readonly Dictionary<uint, DateTime> retryCooldowns = new Dictionary<uint, DateTime>();
         private readonly Dictionary<uint, long> evaluatedProcesses = new Dictionary<uint, long>();
         private readonly HashSet<uint> manualFixWarningProcesses = new HashSet<uint>();
+        private readonly HashSet<uint> ignoredGameProcesses = new HashSet<uint>();
         private readonly object sessionStateLock = new object();
         private readonly GameProcessSessionTracker processSession = new GameProcessSessionTracker();
         private readonly StartRetryPolicy startRetries = new StartRetryPolicy();
@@ -45,7 +46,12 @@ namespace ApexSenseBridgeTray.Services
         private bool recoveryWasBlocked;
         private DateTime nextProcessSweepUtc;
         private DateTime nextForegroundCheckUtc;
+        private DateTime nextStandaloneAudioCheckUtc;
         private DateTime nextPreparedLaunchCheckUtc;
+        private DateTime nextControllerProbeUtc;
+        private volatile bool waitingForAutomaticController;
+        private uint waitingControllerProcessId;
+        internal Func<string, bool> controllerReadySource;
 
         public event Action<SupportedGame, string> GameDetected;
         public event Action<string> GameExited;
@@ -102,6 +108,7 @@ namespace ApexSenseBridgeTray.Services
             uint currentProcessId = 0;
             try { currentProcessId = (uint)Process.GetCurrentProcess().Id; } catch { }
             long bestArea = 0;
+            var foreground = NativeMethods.GetForegroundWindow();
             foreach (var processId in processIds)
             {
                 if (processId == 0 || processId == currentProcessId) continue;
@@ -150,10 +157,11 @@ namespace ApexSenseBridgeTray.Services
                     long height = rect.Bottom - rect.Top;
                     if (width > 0 && height > 0) area = width * height;
                 }
-                if (area < bestArea) continue;
+                if (handle != foreground && area < bestArea) continue;
                 bestArea = area;
                 windowHandle = handle;
                 gameTitle = game != null ? game.Title : exeTitle;
+                if (handle == foreground) return true;
             }
             return windowHandle != IntPtr.Zero;
         }
@@ -213,6 +221,7 @@ namespace ApexSenseBridgeTray.Services
             this.learningService = learningService;
             this.settings = settings;
             this.monitoringEnabled = monitoringEnabled;
+            controllerReadySource = monitoringEnabled ? (Func<string, bool>)ControllerDetectionService.ReadReadyController : _ => true;
 
             if (monitoringEnabled)
             {
@@ -274,7 +283,7 @@ namespace ApexSenseBridgeTray.Services
                 if (IsSystemOrIgnoredProcess(processName)) return;
 
                 if (settings == null || !settings.AutoDetectGames) return;
-                bool passiveLearning = IsManualBridgeMode();
+                bool passiveLearning = IsManualBridgeMode() || (settings.AnyAudioHapticsEnabled && settings.AudioHapticsStandalone);
                 bool recoveryBlocked = sessionManager.AutomaticActivationBlocked;
                 if (recoveryBlocked && !recoveryWasBlocked)
                 {
@@ -355,6 +364,35 @@ namespace ApexSenseBridgeTray.Services
                     if (TryEndPreparedLaunch(DateTime.UtcNow)) return;
                 }
 
+                if (settings != null && settings.AnyAudioHapticsEnabled && settings.AudioHapticsStandalone && !IsManualBridgeMode())
+                {
+                    ResetTrackedSessionOnly();
+                    if (!sessionManager.IsSessionActive && !sessionManager.IsBusy && !sessionManager.HasExternalSession &&
+                        !FirmwareUpdateGuard.IsActive && DateTime.UtcNow >= nextStandaloneAudioCheckUtc)
+                    {
+                        nextStandaloneAudioCheckUtc = DateTime.UtcNow.AddSeconds(3);
+                        if (sessionManager.ResolveAudioGameProcess(settings) != 0 &&
+                            ControllerDetectionService.ReadConnectedControllerCount() > 0)
+                        {
+                            string title;
+                            IntPtr window;
+                            if (!TryGetRunningGameWindow(out window, out title))
+                                title = settings.AudioHapticsProcessName;
+                            if (string.IsNullOrWhiteSpace(title)) title = "Audio haptics";
+                            if (!(settings.GetGameAudioHaptics(title) ?? settings.AudioHapticsEnabled)) return;
+                            if (sessionManager.AutomaticActivationBlocked) sessionManager.DismissRecovery();
+                            string error;
+                            if (!sessionManager.StartStandaloneAudio(title, settings, out error))
+                                nextStandaloneAudioCheckUtc = DateTime.UtcNow.AddSeconds(10);
+                        }
+                    }
+                    return;
+                }
+                if (sessionManager.ActiveStandaloneAudio && sessionManager.IsSessionActive)
+                {
+                    sessionManager.StopSession("Standalone audio haptics disabled");
+                }
+
                 if (settings == null || !settings.AutoDetectGames)
                 {
                     if (!IsManualBridgeMode() && sessionManager.AutomaticActivationBlocked)
@@ -370,6 +408,7 @@ namespace ApexSenseBridgeTray.Services
                     // A forced bridge already owns the engine session. Continue
                     // identifying games, but never attempt to start/stop it.
                     ResetTrackedSessionOnly();
+                    waitingForAutomaticController = false;
                 }
 
                 if (!passiveLearning) ReleaseEndedSession();
@@ -377,7 +416,11 @@ namespace ApexSenseBridgeTray.Services
                 if ((passiveLearning || !HasTrackedSession() || IsAwaitingReplacement()) &&
                     DateTime.UtcNow >= nextProcessSweepUtc)
                 {
-                    nextProcessSweepUtc = DateTime.UtcNow.AddMilliseconds(250);
+                    if (waitingForAutomaticController)
+                    {
+                        lock (evaluatedProcesses) evaluatedProcesses.Clear();
+                    }
+                    nextProcessSweepUtc = DateTime.UtcNow.AddMilliseconds(waitingForAutomaticController ? 5000 : 250);
                     ScanRunningProcesses(passiveLearning);
                 }
 
@@ -502,6 +545,12 @@ namespace ApexSenseBridgeTray.Services
                         learningService.CancelObservation(pid, "process no longer enumerated");
                     }
                 }
+            }
+            if (learningService != null) learningService.RetainCompletedObservations(runningPids);
+            lock (sessionStateLock)
+            {
+                if (waitingForAutomaticController && !runningPids.Contains(waitingControllerProcessId))
+                    waitingForAutomaticController = false;
             }
             return false;
         }
@@ -640,7 +689,7 @@ namespace ApexSenseBridgeTray.Services
         {
             if (learningService == null || game == null) return;
 
-            BeginExecutableObservation(pid, exePath, game, matchedBy);
+            if (!BeginExecutableObservation(pid, exePath, game, matchedBy)) return;
 
             LogDetection(string.Format(
                 CultureInfo.InvariantCulture,
@@ -809,11 +858,12 @@ namespace ApexSenseBridgeTray.Services
                     {
                         if (!processSession.IsSameGame(game))
                         {
-                            LogDetection(string.Format(
-                                "Ignored PID {0} for '{1}' while '{2}' is active.",
-                                pid,
-                                game.Title,
-                                processSession.ActiveGame.Title));
+                            if (ignoredGameProcesses.Add(pid))
+                                LogDetection(string.Format(
+                                    "Ignored PID {0} for '{1}' while '{2}' is active.",
+                                    pid,
+                                    game.Title,
+                                    processSession.ActiveGame.Title));
                             return;
                         }
 
@@ -823,7 +873,6 @@ namespace ApexSenseBridgeTray.Services
                     else
                     {
                         if (IsStartDeferred(game, pid)) return;
-                        long startSessionCalledAt = Stopwatch.GetTimestamp();
                         string error;
                         int apexProfileSlot = settings != null
                             ? settings.GetApexProfileSlot(game.Normalized)
@@ -832,6 +881,8 @@ namespace ApexSenseBridgeTray.Services
                         // process. It must not wait for controller initialization,
                         // which can legitimately fail or take up to the timeout.
                         if (learnExecutable) BeginExecutableObservation(pid, exePath, game, matchedBy);
+                        if (!SessionOwnedElsewhere() && !ControllerReadyForAutomaticStart(game, pid)) return;
+                        long startSessionCalledAt = Stopwatch.GetTimestamp();
                         int exitCode;
                         if (!sessionManager.StartSession(
                                 game.Title, game.Profile, settings,
@@ -850,6 +901,7 @@ namespace ApexSenseBridgeTray.Services
                         candidateToReadyMs = ElapsedMilliseconds(
                             detectionStartedAt, readyAt);
 
+                        ignoredGameProcesses.Clear();
                         processSession.Start(game, pid, exePath);
                     }
                 }
@@ -1131,6 +1183,12 @@ namespace ApexSenseBridgeTray.Services
                 TimeSpan grace;
                 lock (sessionStateLock)
                 {
+                    ignoredGameProcesses.Remove(processId);
+                    if (waitingForAutomaticController && waitingControllerProcessId == processId)
+                    {
+                        waitingForAutomaticController = false;
+                        nextProcessSweepUtc = DateTime.MinValue;
+                    }
                     var now = DateTime.UtcNow;
                     grace = processSession.GetExitGracePeriod(now);
                     removed = processSession.Remove(processId, now, grace);
@@ -1207,21 +1265,39 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
-        private void BeginExecutableObservation(
+        private bool ControllerReadyForAutomaticStart(SupportedGame game, uint processId)
+        {
+            waitingControllerProcessId = processId;
+            if (waitingForAutomaticController && DateTime.UtcNow < nextControllerProbeUtc) return false;
+            if (controllerReadySource(settings?.SelectedControllerKey))
+            {
+                if (waitingForAutomaticController)
+                    LogDetection("Controller is ready; resuming automatic activation for '" + game.Title + "'.");
+                waitingForAutomaticController = false;
+                return true;
+            }
+            if (!waitingForAutomaticController)
+                LogDetection("Waiting for a connected controller before automatic activation for '" + game.Title + "'.");
+            waitingForAutomaticController = true;
+            nextControllerProbeUtc = DateTime.UtcNow.AddSeconds(5);
+            return false;
+        }
+
+        private bool BeginExecutableObservation(
             uint processId,
             string executablePath,
             SupportedGame game,
             string detectionMethod)
         {
-            if (learningService == null) return;
+            if (learningService == null) return false;
             var observedStartTicks = ProcessLiveness.TryGetCreationTimeUtcTicks(processId);
-            learningService.BeginObservation(
+            return learningService.BeginObservation(
                 processId,
                 executablePath,
                 game,
                 detectionMethod,
                 (pid, path) => IsExecutableObservationActive(
-                    pid, path, observedStartTicks, game));
+                    pid, path, observedStartTicks, game), observedStartTicks);
         }
 
         private bool IsExecutableObservationActive(
@@ -1398,6 +1474,7 @@ namespace ApexSenseBridgeTray.Services
 
         private void ResetPendingLearning()
         {
+            waitingForAutomaticController = false;
             if (learningService != null)
             {
                 learningService.CancelObservation(0, "automatic detection disabled");

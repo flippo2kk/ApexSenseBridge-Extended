@@ -30,6 +30,7 @@ internal static class TrayLearningTests
             Path.GetTempPath(),
             "ApexSenseBridge-LearningTests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(testRoot);
+        AppLog.DirectoryOverride = Path.Combine(testRoot, "logs");
 
         try
         {
@@ -76,6 +77,7 @@ internal static class TrayLearningTests
             TestDockColorTools();
             TestDockEditorPreviewAndPauseContract();
             TestControllerCalibrations();
+            TestGameAudioHapticsTunings();
             TestLiveTuningResolution();
             TestPerGameVibrationEnable();
             TestExtendedVibrationGate();
@@ -116,6 +118,7 @@ internal static class TrayLearningTests
             TestRecoveryCancelledDuringStartup();
             TestRecoveryGameLifetimeTracking();
             TestStartRetryPolicy();
+            TestAutomaticStartWaitsForController();
             TestAutomaticStartPause();
             TestIdentityFailureQuickRetry();
             TestPidChurningFailureLoopPauses();
@@ -725,7 +728,7 @@ internal static class TrayLearningTests
                 "Steam AppID resolution did not select the expected game.");
 
             service.BeginObservation(
-                42, executablePath, game, "learned exact path",
+                43, executablePath, game, "learned exact path",
                 (pid, path) => true);
             WaitUntil(
                 () => service.GetBindings().Single().SuccessfulSessions == 2,
@@ -866,6 +869,15 @@ internal static class TrayLearningTests
                 "A repeated sighting restarted the executable stability window.");
             Assert(service.PendingCount == 0,
                 "A validated executable remained in the pending observation set.");
+            Assert(!service.BeginObservation(70, path, game, "database executable", (pid, exe) => true),
+                "A running process was scheduled for learning again after validation.");
+            Assert(service.GetBindings().Single().SuccessfulSessions == 1,
+                "A repeated observation counted as another successful session.");
+            service.CancelObservation(70, "process stopped");
+            Assert(service.BeginObservation(70, path, game, "database executable", (pid, exe) => true),
+                "PID reuse after process exit did not start a new observation.");
+            WaitUntil(() => service.GetBindings().Single().SuccessfulSessions == 2, TimeSpan.FromSeconds(2),
+                "The next stable launch was not learned.");
         }
     }
 
@@ -1345,26 +1357,27 @@ internal static class TrayLearningTests
         Assert(settings.DualBridgeEnabled, "Dual bridge mode must be on by default in the experimental build.");
         Assert(settings.DualRumbleMirrorEnabled,
             "Dual rumble mirroring must be on by default in the experimental dual bridge.");
-        Assert(settings.TouchpadStickMode == "center",
-            "Stick touchpad mode must default to center.");
-        Assert(serializer.Deserialize<TraySettings>("{}").TouchpadStickMode == "center",
+        Assert(settings.TouchpadStickMode == "both",
+            "Stick touchpad mode must default to both sticks.");
+        Assert(serializer.Deserialize<TraySettings>("{}").TouchpadStickMode == "both",
             "A legacy or empty settings file lost the touchpad-stick default.");
-        Assert(TraySettings.NormalizeTouchpadStickMode(null) == "center" &&
-               TraySettings.NormalizeTouchpadStickMode("SIDES") == "split" &&
+        Assert(TraySettings.NormalizeTouchpadStickMode(null) == "both" &&
+               TraySettings.NormalizeTouchpadStickMode("SIDES") == "both" &&
                TraySettings.NormalizeTouchpadStickMode("off") == "off" &&
-               TraySettings.NormalizeTouchpadStickMode("bogus") == "center",
+               TraySettings.NormalizeTouchpadStickMode("bogus") == "both",
             "Touchpad-stick mode name normalization is wrong.");
-        Assert(settings.TouchpadStickButtons == "M1,M2,M3,M4,LM,RM,FN,TURBO",
-            "All touchpad modifier buttons must be selected by default.");
+        Assert(settings.TouchpadStickButtons == "FN",
+            "FN must be selected by default.");
         Assert(serializer.Deserialize<TraySettings>("{}").TouchpadStickButtons ==
-               "M1,M2,M3,M4,LM,RM,FN,TURBO",
+               "FN",
             "A legacy or empty settings file lost the default touchpad modifier buttons.");
-        Assert(TraySettings.NormalizeTouchpadStickButtons(null) == "M1,M2,M3,M4,LM,RM,FN,TURBO" &&
+        Assert(TraySettings.NormalizeTouchpadStickButtons(null) == "FN" &&
+               TraySettings.NormalizeTouchpadStickButtons("all") == "M1,M2,M3,M4,LM,RM,FN,TURBO" &&
                TraySettings.NormalizeTouchpadStickButtons("lm") == "LM" &&
                TraySettings.NormalizeTouchpadStickButtons("turbo; m1, LM, m1") == "M1,LM,TURBO" &&
                TraySettings.NormalizeTouchpadStickButtons("FN,unknown") == "FN" &&
                TraySettings.NormalizeTouchpadStickButtons("none") == "none" &&
-               TraySettings.NormalizeTouchpadStickButtons("bogus") == "M1,M2,M3,M4,LM,RM,FN,TURBO",
+               TraySettings.NormalizeTouchpadStickButtons("bogus") == "FN",
             "Touchpad modifier-button normalization is wrong.");
         Assert(TraySettings.TouchpadStickButtonSelected("LM,TURBO", "TURBO") &&
                TraySettings.TouchpadStickButtonSelected("LM,TURBO", "lm") &&
@@ -1403,20 +1416,20 @@ internal static class TrayLearningTests
         perModel.SetTouchpadStickButtons("apex6", "LM,TURBO");
         Assert(perModel.GetTouchpadStickMode("apex5") == "off" &&
                perModel.GetTouchpadStickButtons("apex5") == "M2" &&
-               perModel.GetTouchpadStickMode("apex6") == "split" &&
+               perModel.GetTouchpadStickMode("apex6") == "both" &&
                perModel.GetTouchpadStickButtons("apex6") == "LM,TURBO",
             "APEX 5 and APEX 6 did not keep separate touchpad settings.");
         var restoredPerModel = serializer.Deserialize<TraySettings>(serializer.Serialize(perModel));
         Assert(restoredPerModel.GetTouchpadStickMode("apex5") == "off" &&
                restoredPerModel.GetTouchpadStickButtons("apex5") == "M2" &&
-               restoredPerModel.GetTouchpadStickMode("apex6") == "split" &&
+               restoredPerModel.GetTouchpadStickMode("apex6") == "both" &&
                restoredPerModel.GetTouchpadStickButtons("apex6") == "LM,TURBO",
             "Per-model touchpad settings did not survive serialization.");
         var legacyOnly = serializer.Deserialize<TraySettings>(
             "{\"TouchpadStickMode\":\"split\",\"TouchpadStickButtons\":\"LM,RM\"}");
         legacyOnly.EnsureTouchpadStickByModelDefaults();
-        Assert(legacyOnly.GetTouchpadStickMode("apex5") == "split" &&
-               legacyOnly.GetTouchpadStickMode("apex6") == "split" &&
+        Assert(legacyOnly.GetTouchpadStickMode("apex5") == "both" &&
+               legacyOnly.GetTouchpadStickMode("apex6") == "both" &&
                legacyOnly.GetTouchpadStickButtons("apex5") == "LM,RM" &&
                legacyOnly.GetTouchpadStickButtons("apex6") == "LM,RM",
             "Legacy global touchpad settings were not migrated to both supported models.");
@@ -1463,8 +1476,8 @@ internal static class TrayLearningTests
                dual.Contains("--trigger-profiles") && dual.Contains("--release-physical-controller") &&
                dual.Contains("--defer-physical-controller-stop"),
             "Dual bridge mode should pass the normal Tray option set; the supervisor strips what two children cannot share.");
-        Assert(single.Contains(" --touchpad-stick-mode split") &&
-               dual.Contains(" --touchpad-stick-mode split"),
+        Assert(single.Contains(" --touchpad-stick-mode both") &&
+               dual.Contains(" --touchpad-stick-mode both"),
             "The Tray did not pass the configured touchpad-stick mode to the bridge.");
         Assert(single.Contains(" --touchpad-stick-buttons LM,RM") &&
                dual.Contains(" --touchpad-stick-buttons LM,RM"),
@@ -2022,6 +2035,9 @@ internal static class TrayLearningTests
         cleanup.SetGameTuning("removeme", "Remove Me", new GameTuning { TriggerStrengthPercent = 33 });
         cleanup.SetGameTuning("keepme", "Keep Me", new GameTuning { TriggerStrengthPercent = 77 });
         cleanup.SetGameTuning("certified", "Certified Game", new GameTuning { TriggerStrengthPercent = 88 });
+        cleanup.SetGameAudioHaptics("Remove Me", true);
+        cleanup.SetGameAudioHapticsTuning("removeme", "Remove Me", new GameAudioHapticsTuning { TriggerSide = 2 });
+        cleanup.SetGameAudioHapticsTuning("keepme", "Keep Me", new GameAudioHapticsTuning { TriggerSide = 1 });
         cleanup.SetApexProfileSlot("removeme", 2);
         cleanup.SetApexProfileSlot("Remove Me", 3);
         cleanup.SetApexProfileSlot("keepme", 4);
@@ -2065,6 +2081,11 @@ internal static class TrayLearningTests
                cleanup.GameTunings.ContainsKey("keepme") &&
                cleanup.GameTunings.ContainsKey("certified"),
             "RemoveCustomGame did not clean GameTunings for the custom game's normalized identity and title.");
+        Assert(cleanup.GetGameAudioHaptics("Remove Me") == null &&
+               cleanup.GetGameAudioHapticsTuning("removeme") == null &&
+               cleanup.GetGameAudioHapticsTuning("Remove Me") == null &&
+               cleanup.GetGameAudioHapticsTuning("Keep Me").TriggerSide == 1,
+               "Removing a custom game must remove only its audio haptics settings.");
         Assert(cleanup.ApexProfileSlots.Keys.All(key =>
                    !key.Equals("removeme", StringComparison.OrdinalIgnoreCase) &&
                    !key.Equals("Remove Me", StringComparison.OrdinalIgnoreCase)) &&
@@ -2622,6 +2643,70 @@ internal static class TrayLearningTests
         var unreachable = ReportRelayClient.Send(endpoint, "bug", "Title", "Text", null, null, "ASB-TEST", null, null);
         Assert(!unreachable.Success && !string.IsNullOrEmpty(unreachable.Error),
             "An unreachable relay was reported as sent.");
+    }
+
+    private static void TestGameAudioHapticsTunings()
+    {
+        var settings = new TraySettings { AudioHapticsStrengthPercent = 75, AudioHapticsTriggerSide = 0 };
+        Assert(settings.GetGameAudioHapticsTuning("alpha") == null &&
+               settings.ResolveGameAudioHapticsTuning("alpha").StrengthPercent == 75,
+               "Games without custom audio settings must use global values.");
+        settings.SetGameAudioHaptics("Alpha", true);
+        settings.SetGameAudioHapticsTuning("alpha", "Alpha Game", new GameAudioHapticsTuning
+        {
+            StrengthPercent = 160,
+            DelayMs = 88,
+            KeepGameVibration = false,
+            TriggersEnabled = true,
+            TriggerStrengthPercent = 42,
+            TriggersPressedOnly = false,
+            TriggerSide = 2
+        });
+        settings.SetGameAudioHaptics("Alpha Game", true);
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        var custom = restored.ResolveGameAudioHapticsTuning("Alpha Game");
+        Assert(custom.StrengthPercent == 160 && custom.DelayMs == 88 &&
+               !custom.KeepGameVibration && custom.TriggersEnabled &&
+               custom.TriggerStrengthPercent == 42 && !custom.TriggersPressedOnly && custom.TriggerSide == 2,
+               "Per-game audio settings did not survive persistence.");
+        Assert(restored.ResolveGameAudioHapticsTuning("ALPHA").TriggerSide == 2 &&
+               restored.ResolveGameAudioHapticsTuning("Beta").StrengthPercent == 75 &&
+               restored.ResolveGameAudioHapticsTuning("Beta").TriggerSide == 0,
+               "Per-game audio settings were not isolated.");
+        custom.TriggerSide = 1;
+        Assert(restored.ResolveGameAudioHapticsTuning("Alpha Game").TriggerSide == 2,
+               "Reading a stored audio profile must return an independent copy.");
+
+        var manager = new EngineSessionManager();
+        try
+        {
+            var build = typeof(EngineSessionManager).GetMethod("BuildAudioHapticsArguments",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            string arguments = (string)build.Invoke(manager, new object[] { restored, "Alpha Game" });
+            Assert(arguments.Contains("--audio-haptics-strength 160") &&
+                   arguments.Contains("--audio-haptics-delay 88") &&
+                   arguments.Contains("--audio-haptics-trigger-side right") &&
+                   arguments.Contains("--audio-haptics-trigger-strength 42") &&
+                   arguments.Contains("--audio-haptics-replace-vibration") &&
+                   arguments.Contains("--audio-haptics-trigger-always"),
+                   "Custom audio settings were not passed to the engine during startup.");
+            arguments = (string)build.Invoke(manager, new object[] { restored, "Beta" });
+            Assert(arguments.Contains("--audio-haptics-strength 75") &&
+                   arguments.Contains("--audio-haptics-trigger-side both") &&
+                   !arguments.Contains("--audio-haptics-replace-vibration"),
+                   "Custom audio settings leaked to another engine session.");
+        }
+        finally { manager.Dispose(); }
+
+        restored.AudioHapticsEnabled = false;
+        Assert(restored.AnyAudioHapticsEnabled, "An individually enabled game must still be eligible for audio haptics.");
+        restored.SetGameAudioHapticsTuning("alpha", "Alpha Game", null);
+        Assert(restored.GetGameAudioHapticsTuning("ALPHA") == null &&
+               restored.GetGameAudioHapticsTuning("Alpha Game") == null &&
+               restored.ResolveGameAudioHapticsTuning("Alpha Game").StrengthPercent == 75 &&
+               restored.GetGameAudioHaptics("Alpha Game") == true,
+               "Reset must remove tuning aliases and retain the game's enable choice.");
     }
 
     private static void TestControllerCalibrations()
@@ -3306,7 +3391,7 @@ internal static class TrayLearningTests
             "Live tuning ignored the APEX 6 calibration.");
         Assert(change.GripMute == false && change.TriggerEffectsOff == false && change.TouchpadProfile == null &&
             change.ApexProfileSlot == null, "Live tuning changed fields the settings do not own.");
-        Assert(change.TouchpadStickMode == 1u && change.TouchpadStickButtons == 0xFFu,
+        Assert(change.TouchpadStickMode == 1u && change.TouchpadStickButtons == 0x40u,
             "Live tuning did not include the default touchpad-stick settings.");
         change = settings.BuildLiveTuning("Alpha", "apex5");
         Assert(change.TriggerStrengthPercent == 80u && change.VibrationStrengthPercent == 150u,
@@ -3326,20 +3411,20 @@ internal static class TrayLearningTests
         change = settings.BuildLiveTuning("Beta", "apex6");
         Assert(change.TriggerStrengthPercent == 70u && change.VibrationStrengthPercent == 55u,
             "A per-game override leaked to another game.");
-        settings.SetTouchpadStickMode("apex6", "split");
+        settings.SetTouchpadStickMode("apex6", "left");
         settings.SetTouchpadStickButtons("apex6", "LM,RM,FN,TURBO");
         change = settings.BuildLiveTuning("Beta", "apex6");
-        Assert(change.TouchpadStickMode == 2u && change.TouchpadStickButtons == 0xF0u,
-            "Live tuning did not encode the selected touchpad mode/buttons (split, LM+RM+FN+TURBO).");
-        Assert(settings.GetTouchpadStickMode("apex5") == "center" &&
-               settings.GetTouchpadStickButtons("apex5") == "M1,M2,M3,M4,LM,RM,FN,TURBO",
+        Assert(change.TouchpadStickMode == 3u && change.TouchpadStickButtons == 0xF0u,
+            "Live tuning did not encode the selected touchpad mode/buttons (left, LM+RM+FN+TURBO).");
+        Assert(settings.GetTouchpadStickMode("apex5") == "both" &&
+               settings.GetTouchpadStickButtons("apex5") == "FN",
             "APEX 6 touchpad edits leaked into the APEX 5 profile.");
-        settings.SetTouchpadStickMode("apex5", "split");
+        settings.SetTouchpadStickMode("apex5", "right");
         settings.SetTouchpadStickButtons("apex5", "M2");
         change = settings.BuildLiveTuning("Beta", "apex5");
-        Assert(change.TouchpadStickMode == 2u && change.TouchpadStickButtons == 2u,
+        Assert(change.TouchpadStickMode == 4u && change.TouchpadStickButtons == 2u,
             "APEX 5 live tuning did not use its own touchpad mode/buttons.");
-        Assert(settings.GetTouchpadStickMode("apex6") == "split" &&
+        Assert(settings.GetTouchpadStickMode("apex6") == "left" &&
                settings.GetTouchpadStickButtons("apex6") == "LM,RM,FN,TURBO",
             "APEX 5 touchpad edits leaked into the APEX 6 profile.");
         Assert(TraySettings.TouchpadStickModelKey("apex4") == null &&
@@ -3639,6 +3724,18 @@ internal static class TrayLearningTests
                     applied.TouchpadStickButtons == 0xB1u, "The applied state was not read back correctly.");
                 view.Write(68, 0xFFu);
                 Assert(client.ReadApplied().ApexProfileSlot == null, "An unset APEX slot was reported as a slot.");
+                var audio = new SessionTuningChange
+                {
+                    AudioHapticsKeepGameVibration = true,
+                    AudioHapticsTriggersEnabled = true,
+                    AudioHapticsTriggerStrengthPercent = 65,
+                    AudioHapticsTriggersPressedOnly = true
+                };
+                Assert(client.Submit(audio) && view.ReadUInt32(108) == 1u,
+                    "Old engines must receive the original audio switch.");
+                view.Write(112, 0x300u);
+                Assert(client.Submit(audio) && view.ReadUInt32(108) == 0x80004107u,
+                    "The trigger audio config was not packed correctly.");
             }
         }
     }
@@ -4467,6 +4564,39 @@ internal static class TrayLearningTests
         Assert(!retained.IsPaused("alpha") && !retained.HasEntries &&
                retained.RecordFailure("alpha", 11, "Isolation failed", t0.AddMinutes(4), 803) == StartRetryPolicy.RetryDelay,
             "A game closed for longer than the closed delay kept its failure history.");
+    }
+
+    private static void TestAutomaticStartWaitsForController()
+    {
+        var catalog = CreateGameList();
+        var settings = new TraySettings();
+        const string path = @"C:\Fake\Alpha.exe";
+        settings.SetGameExecutable("alphagame", path);
+        int launches = 0;
+        int probes = 0;
+        bool connected = false;
+        var manager = new EngineSessionManager(() => { launches++; return Assembly.GetExecutingAssembly().Location; },
+            "Local\\ASB.ControllerWaitTest." + Guid.NewGuid().ToString("N"), () => false);
+        try
+        {
+            using (var monitor = new ProcessMonitorService(catalog, manager, null, settings, false))
+            {
+                monitor.controllerReadySource = key => { probes++; return connected; };
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var check = typeof(ProcessMonitorService).GetMethod("CheckCandidateProcess", flags);
+                Action attempt = () => check.Invoke(monitor, new object[] { 8501u, "Alpha.exe", path, 0L, null, "test", false });
+                for (int i = 0; i < 10; i++) attempt();
+                Assert(probes == 1 && launches == 0 && !monitor.HasPausedAutomaticStart,
+                    "An unavailable controller caused repeated probes or bridge launches.");
+                connected = true;
+                typeof(ProcessMonitorService).GetField("nextControllerProbeUtc", flags).SetValue(monitor, DateTime.MinValue);
+                attempt();
+                Assert(probes == 2 && launches == 1 && manager.IsSessionActive,
+                    "Automatic activation did not resume when the controller became ready.");
+                manager.StopSession("Test stop");
+            }
+        }
+        finally { manager.Dispose(); }
     }
 
     private static void TestAutomaticStartPause()

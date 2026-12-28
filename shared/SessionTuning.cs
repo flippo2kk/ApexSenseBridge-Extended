@@ -7,6 +7,15 @@ namespace ApexSenseBridge.Common
 {
     internal sealed class SessionTuningChange
     {
+        public bool? AudioHaptics { get; set; }
+        public uint? AudioHapticsProcessId { get; set; }
+        public uint? AudioHapticsStrengthPercent { get; set; }
+        public uint? AudioHapticsDelayMs { get; set; }
+        public bool? AudioHapticsKeepGameVibration { get; set; }
+        public bool? AudioHapticsTriggersEnabled { get; set; }
+        public uint? AudioHapticsTriggerStrengthPercent { get; set; }
+        public bool? AudioHapticsTriggersPressedOnly { get; set; }
+        public uint? AudioHapticsTriggerSide { get; set; }
         public uint? TriggerStrengthPercent { get; set; }
         public uint? VibrationStrengthPercent { get; set; }
         public bool? GripMute { get; set; }
@@ -121,6 +130,29 @@ namespace ApexSenseBridge.Common
                             (change.TouchpadStickToggle == true ? 0x100u : 0u);
                     }
                     view.Write(RequestOffset + 28, touchpadStickConfig);
+                    // Reserved space after the existing applied state. The same
+                    // sequence protects the new audio request and existing fields.
+                    view.Write(88, FlagValue(change.AudioHaptics));
+                    view.Write(92, change.AudioHapticsProcessId ?? Keep);
+                    view.Write(96, change.AudioHapticsStrengthPercent ?? Keep);
+                    view.Write(100, change.AudioHapticsDelayMs ?? Keep);
+                    view.Write(104, Keep);
+                    uint audioConfig = FlagValue(change.AudioHapticsKeepGameVibration);
+                    // The running engine advertises the packed optional trigger
+                    // settings. Older engines continue to receive a plain 0/1.
+                    if ((view.ReadUInt32(112) & 0x200u) != 0 &&
+                        change.AudioHapticsKeepGameVibration.HasValue &&
+                        change.AudioHapticsTriggersEnabled.HasValue &&
+                        change.AudioHapticsTriggerStrengthPercent.HasValue)
+                    {
+                        audioConfig = 0x80000000u |
+                            (change.AudioHapticsKeepGameVibration.Value ? 1u : 0u) |
+                            (change.AudioHapticsTriggersEnabled.Value ? 2u : 0u) |
+                            (change.AudioHapticsTriggersPressedOnly == true ? 4u : 0u) |
+                            (Math.Min(change.AudioHapticsTriggerSide ?? 0u, 2u) << 4) |
+                            (Math.Min(change.AudioHapticsTriggerStrengthPercent.Value, 100u) << 8);
+                    }
+                    view.Write(108, audioConfig);
                     Thread.MemoryBarrier();
                     view.Write(RequestOffset, odd + 1u);
                     return true;
@@ -128,6 +160,11 @@ namespace ApexSenseBridge.Common
                 finally { writerLock.ReleaseMutex(); }
             }
         }
+
+        public uint ReadAudioState() { return disposed ? 0u : view.ReadUInt32(112); }
+        public uint ReadAudioProcessId() { return disposed ? 0u : view.ReadUInt32(116); }
+        public uint ReadAudioCapturedFrames() { return disposed ? 0u : view.ReadUInt32(120); }
+        public uint ReadAudioOutputBlocks() { return disposed ? 0u : view.ReadUInt32(124); }
 
         public SessionTuningState ReadApplied()
         {

@@ -71,7 +71,10 @@ int main() {
     assert(defaults.options.touchpadProfile == Profile::None);
     assert(defaults.options.touchpadStickMode == StickMode::Center);
     assert(defaults.options.touchpadStickButtons ==
-           asb::dualsense::kAllTouchpadStickButtons);
+           asb::dualsense::kTouchpadStickButtonFn);
+    assert(parse({"--audio-haptics-standalone"}).options.audioHapticsStandalone);
+    assert(parse({"--audio-haptics-trigger-side", "left"}).options.audioHapticsTriggerSide == 1);
+    assert(parse({"--audio-haptics-trigger-side", "right"}).options.audioHapticsTriggerSide == 2);
     assert(defaults.options.touchpadStickActivation ==
            asb::dualsense::TouchpadStickActivation::Hold);
     assert(defaults.options.zoneEmulation);
@@ -167,7 +170,22 @@ int main() {
     assert(parse({"--touchpad-stick-mode", "sides"}).options.touchpadStickMode ==
            StickMode::Split);
     assert(parse({"--touchpad-stick-mode", "split"}).succeeded);
-    assert(!parse({"--touchpad-stick-mode", "both"}).succeeded);
+    assert(parse({"--touchpad-stick-mode", "both"}).options.touchpadStickMode == StickMode::Center);
+    assert(parse({"--touchpad-stick-mode", "left"}).options.touchpadStickMode == StickMode::LeftStick);
+    assert(parse({"--touchpad-stick-mode", "right"}).options.touchpadStickMode == StickMode::RightStick);
+    assert(parse({"--wait-controller-indefinitely"}).options.waitControllerIndefinitely);
+    assert(!parse({"--parallel-audio-only"}).succeeded);
+    assert(parse({"--parallel-child", "--parallel-audio-only",
+                  "--session-token", "0123456789abcdef0123456789abcdef"}).options.parallelAudioOnly);
+    assert(parse({"--parallel-child", "--parallel-audio-follower",
+                  "--session-token", "0123456789abcdef0123456789abcdef"}).options.parallelAudioFollower);
+    assert(parse({"--audio-haptics", "--audio-haptics-pid", "125"}).options.audioHapticsProcessId == 125);
+    auto triggerAudio = parse({"--audio-haptics", "--audio-haptics-triggers",
+                               "--audio-haptics-trigger-strength", "80", "--audio-haptics-trigger-always"});
+    assert(triggerAudio.succeeded && triggerAudio.options.audioHapticsTriggersEnabled &&
+           triggerAudio.options.audioHapticsTriggerStrengthPercent == 80 &&
+           !triggerAudio.options.audioHapticsTriggersPressedOnly);
+    assert(!parse({"--audio-haptics-trigger-strength", "101"}).succeeded);
     assert(!parse({"--touchpad-stick-mode"}).succeeded);
     assert(parse({"--touchpad-stick-buttons", "LM"}).options.touchpadStickButtons ==
            asb::dualsense::kTouchpadStickButtonLM);

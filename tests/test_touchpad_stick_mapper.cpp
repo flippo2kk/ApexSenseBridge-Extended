@@ -30,7 +30,18 @@ int main() {
     assert(parseTouchpadStickMode("CENTER") == TouchpadStickMode::Center);
     assert(parseTouchpadStickMode("split") == TouchpadStickMode::Split);
     assert(parseTouchpadStickMode("sides") == TouchpadStickMode::Split);
-    assert(!parseTouchpadStickMode("both"));
+    assert(parseTouchpadStickMode("both") == TouchpadStickMode::Center);
+    assert(parseTouchpadStickMode("left") == TouchpadStickMode::LeftStick);
+    assert(parseTouchpadStickMode("right") == TouchpadStickMode::RightStick);
+    for (auto mode : {TouchpadStickMode::LeftStick, TouchpadStickMode::RightStick}) {
+        TouchpadStickMapper mapper(mode);
+        auto state = sticks(230, 128, 230, 128);
+        mapper.apply(state, true, 0.016);
+        assert(state.touch1Active && !state.touch2Active);
+        suppressStickInput(state, mode);
+        if (mode == TouchpadStickMode::LeftStick) assert(state.lx == 128 && state.rx == 230);
+        else assert(state.rx == 128 && state.lx == 230);
+    }
     assert(!parseTouchpadStickMode(""));
     assert(touchpadStickModeName(TouchpadStickMode::Off) == "off");
     assert(touchpadStickModeName(TouchpadStickMode::Center) == "center");

@@ -12,6 +12,11 @@ inline constexpr std::uint32_t kSessionTuningMagic = 0x54425341;
 inline constexpr std::uint32_t kSessionTuningVersion = 1;
 inline constexpr std::uint32_t kSessionTuningKeep = 0xFFFFFFFFU;
 inline constexpr std::uint32_t kSessionTuningNoSlot = 0xFFU;
+// Extended audio config packed with keepGameVibration; old clients use 0/1.
+inline constexpr std::uint32_t kSessionTuningAudioTriggerConfig = 0x80000000U;
+inline constexpr std::uint32_t kSessionTuningAudioTriggerSupported = 0x200U;
+inline constexpr std::uint32_t kSessionTuningAudioTriggersEnabled = 0x02U;
+inline constexpr std::uint32_t kSessionTuningAudioTriggersPressedOnly = 0x04U;
 // Packed live touchpad configuration in the formerly reserved request word:
 // bit 31 = present, bits 16..17 = TouchpadStickMode, bits 0..7 = selected buttons.
 inline constexpr std::uint32_t kSessionTuningTouchpadStickFlag = 0x80000000U;
@@ -49,12 +54,25 @@ struct SessionTuningApplied {
 };
 static_assert(sizeof(SessionTuningApplied) == 48);
 
+struct SessionTuningAudio {
+    std::uint32_t enabled = kSessionTuningKeep;
+    std::uint32_t processId = kSessionTuningKeep;
+    std::uint32_t strengthPercent = kSessionTuningKeep;
+    std::uint32_t delayMs = kSessionTuningKeep;
+    std::uint32_t hoovesPercent = kSessionTuningKeep;
+    std::uint32_t keepGameVibration = kSessionTuningKeep;
+};
+
 struct SessionTuningBlock {
     std::uint32_t magic = kSessionTuningMagic;
     std::uint32_t version = kSessionTuningVersion;
     SessionTuningRequest request{};
     SessionTuningApplied applied{};
-    std::uint32_t reserved[10] = {};
+    SessionTuningAudio audio{};
+    std::uint32_t audioState = 0;
+    std::uint32_t audioProcessId = 0;
+    std::uint32_t audioCapturedFrames = 0;
+    std::uint32_t audioOutputBlocks = 0;
 };
 static_assert(sizeof(SessionTuningBlock) == 128);
 
@@ -65,7 +83,7 @@ struct SessionTuningLimits {
     std::uint32_t maxVibrationPercent = 100;
     std::uint32_t maxTouchpadProfile = 0;
     std::uint32_t maxApexSlot = 3;
-    std::uint32_t maxTouchpadStickMode = 2;
+    std::uint32_t maxTouchpadStickMode = 4;
 };
 
 struct SessionTuningChange {
@@ -97,8 +115,13 @@ public:
     virtual ~SessionTuning() = default;
 
     [[nodiscard]] virtual bool poll(SessionTuningRequest& request) noexcept = 0;
+    virtual SessionTuningAudio audio() const noexcept { return {}; }
+    virtual void publishAudio(std::uint32_t, std::uint32_t, std::uint32_t = 0, std::uint32_t = 0) noexcept {}
     virtual void publishApplied(const SessionTuningApplied& applied) noexcept = 0;
 };
+
+[[nodiscard]] std::unique_ptr<SessionTuning> openSessionTuning(
+    std::string_view token, std::string& error);
 
 [[nodiscard]] std::unique_ptr<SessionTuning> createSessionTuning(
     std::string_view token, std::string& error);

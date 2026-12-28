@@ -1,3 +1,4 @@
+using System.Linq;
 using ApexSenseBridge.Common;
 using ApexSenseBridgeTray.Common;
 using ApexSenseBridgeTray.Models;
@@ -164,6 +165,19 @@ namespace ApexSenseBridgeTray
                 StartupDiagnostics.Mark("tray-icon");
                 InitializeNotifyIcon();
                 dockProfileSyncService.Apply(settings.DockProfileSyncEnabled);
+                sessionManager.SetNativeHapticsProvider(title => gameListService != null &&
+                    gameListService.GetAllGames().Any(game => game.HapticFeedback &&
+                        (string.Equals(game.Title, title, StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(game.Normalized, title, StringComparison.OrdinalIgnoreCase))));
+                sessionManager.SetAudioGameProcessProvider(() =>
+                {
+                    IntPtr window;
+                    string title;
+                    uint pid;
+                    if (monitorService != null && monitorService.TryGetRunningGameWindow(out window, out title) &&
+                        NativeMethods.GetWindowThreadProcessId(window, out pid) != 0) return pid;
+                    return 0;
+                });
                 lightbarIdleService = new LightbarIdleService(settings, gameListService, learningService, GetLightbarRunningGameTitle);
                 sessionManager.SetRunningGameTitleProvider(GetLightbarRunningGameTitle,
                     () => LocalizationManager.Get("Loc_ManualBridgeGameTitle"));
@@ -281,7 +295,7 @@ namespace ApexSenseBridgeTray
                     {
                         try { UpdateTrayStatus(); } catch { }
                     }));
-                    if (manual)
+                    if (!sessionManager.ActiveStandaloneAudio)
                     {
                         ThreadPool.QueueUserWorkItem(_ =>
                             RefreshGameHapticsWhenForeground(generation));
@@ -796,6 +810,7 @@ namespace ApexSenseBridgeTray
                     // Startup activation obeys the same two-controller wait as
                     // the home toggle: if dual mode is on, wait for the second
                     // controller instead of starting a one-controller bridge.
+                    var controllerDeadline = DateTime.UtcNow.AddSeconds(20);
                     while (true)
                     {
                         if (settings == null ||
@@ -815,6 +830,12 @@ namespace ApexSenseBridgeTray
                         int connected = ControllerDetectionService.ReadConnectedControllerCount();
                         if (connected < needed)
                         {
+                            if (!settings.WaitForControllerIndefinitely && DateTime.UtcNow >= controllerDeadline)
+                            {
+                                settings.ForcedProfile = "none";
+                                monitorService?.ForceCheck();
+                                return;
+                            }
                             Thread.Sleep(1000);
                             continue;
                         }
@@ -822,7 +843,8 @@ namespace ApexSenseBridgeTray
                         if (sessionManager.AutomaticActivationBlocked)
                             sessionManager.StopSession("Fresh manual activation requested");
                         string error;
-                        if (sessionManager.StartSession(sessionTitle, "standard", settings, out error))
+                        int exitCode;
+                        if (sessionManager.StartSession(sessionTitle, "standard", settings, 0, out error, out exitCode))
                             return;
 
                         // Another path (dashboard auto-start) may be starting the
@@ -830,7 +852,9 @@ namespace ApexSenseBridgeTray
                         if (sessionManager.IsSessionActive || sessionManager.IsBusy) return;
                         if (!string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase))
                             return;
-                        if (ControllerDetectionService.ReadConnectedControllerCount() < needed)
+                        if (settings.WaitForControllerIndefinitely &&
+                            (exitCode == StartRetryPolicy.IdentityCheckFailedExitCode ||
+                             ControllerDetectionService.ReadConnectedControllerCount() < needed))
                         {
                             Thread.Sleep(500);
                             continue;
@@ -1616,6 +1640,7 @@ namespace ApexSenseBridgeTray
                 var session = BridgeSession.ReadActiveSession();
                 string manualTitle = LocalizationManager.Get("Loc_ManualBridgeGameTitle");
                 if (session != null &&
+                    !(sessionManager?.ActiveStandaloneAudio ?? false) &&
                     !string.IsNullOrWhiteSpace(session.Game) &&
                     !string.Equals(session.Game.Trim(), (manualTitle ?? string.Empty).Trim(),
                                    StringComparison.OrdinalIgnoreCase))
@@ -1632,6 +1657,9 @@ namespace ApexSenseBridgeTray
                         return runningGame.Trim();
                     }
                 }
+                if (sessionManager?.ActiveStandaloneAudio == true && settings != null &&
+                    !string.IsNullOrWhiteSpace(settings.AudioHapticsProcessName))
+                    return settings.AudioHapticsProcessName.Trim();
             }
             catch { }
             return null;

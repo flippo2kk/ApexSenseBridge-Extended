@@ -252,6 +252,63 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 return false;
             }
             options.speakerAudioGainExplicit = true;
+        } else if (value == "--audio-haptics") {
+            options.audioHaptics = true;
+        } else if (value == "--audio-haptics-standalone") {
+            options.audioHapticsStandalone = true;
+            options.audioHaptics = true;
+        } else if (value == "--audio-haptics-trigger-side") {
+            if (++i >= argc) { error = "--audio-haptics-trigger-side requires both, left or right."; return false; }
+            const std::string_view side(argv[i]);
+            if (side == "both") options.audioHapticsTriggerSide = 0;
+            else if (side == "left") options.audioHapticsTriggerSide = 1;
+            else if (side == "right") options.audioHapticsTriggerSide = 2;
+            else { error = "--audio-haptics-trigger-side requires both, left or right."; return false; }
+        } else if (value == "--audio-haptics-triggers") {
+            options.audioHapticsTriggersEnabled = true;
+        } else if (value == "--audio-haptics-trigger-always") {
+            options.audioHapticsTriggersPressedOnly = false;
+        } else if (value == "--audio-haptics-trigger-strength") {
+            if (++i >= argc ||
+                !parseBoundedPercent(argv[i], 0, 100, options.audioHapticsTriggerStrengthPercent)) {
+                error = "--audio-haptics-trigger-strength requires a percentage from 0 to 100.";
+                return false;
+            }
+        } else if (value == "--audio-haptics-replace-vibration") {
+            options.audioHapticsKeepGameVibration = false;
+        } else if (value == "--audio-haptics-pid") {
+            unsigned processId = 0;
+            if (++i >= argc || !parseBoundedPercent(argv[i], 1, 0xFFFFFFFEU, processId)) {
+                error = "--audio-haptics-pid requires a non-zero Windows process ID.";
+                return false;
+            }
+            options.audioHapticsProcessId = processId;
+        } else if (value == "--audio-haptics-strength") {
+            if (++i >= argc ||
+                !parseBoundedPercent(argv[i], 0, 200, options.audioHapticsStrengthPercent)) {
+                error = "--audio-haptics-strength requires an integer percentage from 0 to 200.";
+                return false;
+            }
+        } else if (value == "--audio-haptics-delay") {
+            if (++i >= argc ||
+                !parseBoundedPercent(argv[i], 0, 400, options.audioHapticsDelayMs)) {
+                error = "--audio-haptics-delay requires a number of milliseconds from 0 to 400.";
+                return false;
+            }
+        } else if (value == "--audio-haptics-hooves") {
+            if (++i >= argc ||
+                !parseBoundedPercent(argv[i], 0, 100, options.audioHapticsHoovesPercent)) {
+                error = "--audio-haptics-hooves requires an integer percentage from 0 to 100.";
+                return false;
+            }
+        } else if (value == "--audio-haptics-model") {
+            if (++i >= argc || argv[i][0] == '\0') {
+                error = "--audio-haptics-model requires a file.";
+                return false;
+            }
+            options.audioHapticsModel = argv[i];
+        } else if (value == "--wait-controller-indefinitely") {
+            options.waitControllerIndefinitely = true;
         } else if (value == "--microphone-routing") {
             options.microphoneAudioRouting = true;
         } else if (value == "--microphone-device") {
@@ -366,7 +423,7 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             }
             const auto mode = asb::dualsense::parseTouchpadStickMode(argv[i]);
             if (!mode) {
-                error = "Unknown --touchpad-stick-mode. Expected off, center or split.";
+                error = "Unknown --touchpad-stick-mode. Expected off, left, right or both.";
                 return false;
             }
             options.touchpadStickMode = *mode;
@@ -443,6 +500,11 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             }
         } else if (value == "--parallel-child") {
             options.parallelChild = true;
+        } else if (value == "--parallel-audio-only") {
+            options.parallelAudioOnly = true;
+        } else if (value == "--parallel-audio-follower") {
+            options.parallelAudioFollower = true;
+            options.parallelAudioOnly = true;
         } else if (value == "--stop-file") {
             if (++i >= argc) {
                 error = "--stop-file requires a path.";
@@ -545,6 +607,10 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
         error = "--haptic-threshold requires --rumble.";
         return false;
     }
+    if (options.parallelAudioOnly && (!options.parallelChild || !options.sessionToken)) {
+        error = "Parallel audio tuning requires a bridge child and the supervisor session token.";
+        return false;
+    }
     if (options.sessionOwnerProcessId && !options.sessionToken) {
         error = "--session-owner-pid requires --session-token.";
         return false;
@@ -583,7 +649,7 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
 
 std::string_view bridgeCommandUsage() noexcept {
     return "Usage: ApexSenseBridge bridge-triggers [index | --device-path PATH] [--seconds N] "
-           "[--reattach-seconds 0..3600] [--viiper PATH] [--virtual-backend auto|integrated|sidecar] "
+           "[--reattach-seconds 0..3600] [--wait-controller-indefinitely] [--audio-haptics --audio-haptics-pid PID] [--audio-haptics-standalone] [--audio-haptics-triggers --audio-haptics-trigger-side both|left|right --audio-haptics-trigger-strength 0..100 --audio-haptics-trigger-always] [--viiper PATH] [--virtual-backend auto|integrated|sidecar] "
            "[--telemetry-json PATH] [--xinput-index 0..3] [--rumble] "
            "[--no-zone-emulation] [--sync-lightbar] [--lightbar-brightness 0..100] "
            "[--lightbar-game-color RRGGBB|#RRGGBB] "
@@ -600,7 +666,7 @@ std::string_view bridgeCommandUsage() noexcept {
            "[--microphone-routing] [--microphone-device WINDOWS_ENDPOINT_ID] "
            "[--verify-virtual-input] [--release-physical-controller] "
            "[--touchpad-profile NAME] "
-           "[--touchpad-stick-mode off|center|split] "
+           "[--touchpad-stick-mode off|left|right|both] "
            "[--touchpad-stick-buttons LIST|all|none] "
            "[--touchpad-stick-activation hold|toggle] "
            "[--view-hold-swipe-up] [--apex-profile 1..4] "

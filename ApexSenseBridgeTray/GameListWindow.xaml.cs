@@ -42,15 +42,16 @@ namespace ApexSenseBridgeTray
 
         private Size LayoutColumns(double width, bool measure)
         {
-            int count = 2;
+            int count = 1;
             foreach (UIElement group in InternalChildren)
-                count = Math.Max(count, Grid.GetColumn(group) + 1);
+                if (group.Visibility != Visibility.Collapsed) count = Math.Max(count, Grid.GetColumn(group) + 1);
 
             double columnWidth = Math.Max(0, (width - Gap * (count - 1)) / count);
             var offsets = new double[count];
             double desiredWidth = 0;
             foreach (UIElement group in InternalChildren)
             {
+                if (group.Visibility == Visibility.Collapsed) continue;
                 int col = Grid.GetColumn(group);
                 if (measure)
                     group.Measure(new Size(columnWidth, double.PositiveInfinity));
@@ -128,6 +129,7 @@ namespace ApexSenseBridgeTray
             this.updateChecker = updateChecker;
 
             InitializeComponent();
+            WindowChromeSupport.ConstrainMaximizedToWorkArea(this);
             WindowCorners.ApplyRounded(this);
             viewInitialized = true;
 
@@ -136,6 +138,7 @@ namespace ApexSenseBridgeTray
             if (LstDashboardFeatured != null) LstDashboardFeatured.ItemsSource = dashboardFeaturedGames;
             originalHalo = ControllerHalo.Fill;
             InitializeSeasonPicker();
+            InitializeAudioHapticsTriggerSides();
             if (ScrollCertified != null) ScrollCertified.ScrollChanged += OnCertifiedScrollChanged;
 
             gamepadNav = new GamepadNavigationService(this);
@@ -199,7 +202,7 @@ namespace ApexSenseBridgeTray
             {
                 if (batteryRefreshTimer != null) batteryRefreshTimer.Stop();
             };
-            statusTimer.Tick += (s, e) => { UpdateDashboardStatus(); UpdateClock(); UpdateDockRestoreHint(); };
+            statusTimer.Tick += (s, e) => { UpdateDashboardStatus(); UpdateClock(); UpdateDockRestoreHint(); UpdateAudioHapticsStatus(); RetryManualControllerIfDue(); };
             dockRestoreTimer.Tick += (s, e) => UpdateDockRestoreHint();
             UpdateClock();
             IsVisibleChanged += (s, e) => UpdateStatusTimer();
@@ -272,6 +275,7 @@ namespace ApexSenseBridgeTray
             {
                 try
                 {
+                    InitializeAudioHapticsTriggerSides();
                     ApplyFilter();
                     ApplyLearnedFilter();
                     foreach (var item in allGameViewModels)
@@ -303,6 +307,207 @@ namespace ApexSenseBridgeTray
         private int settingsCol;
         private readonly int[] settingsRows = new int[3];
         private bool wideSettings;
+        private bool updatingAudioHaptics;
+        private DateTime? manualControllerRetryAt;
+
+        private async void RetryManualControllerIfDue()
+        {
+            if (!manualControllerRetryAt.HasValue) return;
+            if (settings == null || !settings.WaitForControllerIndefinitely || !IsForcedManualStandard || windowClosed ||
+                sessionManager == null || sessionManager.IsSessionActive)
+            {
+                manualControllerRetryAt = null;
+                return;
+            }
+            if (DateTime.UtcNow < manualControllerRetryAt.Value || sessionManager.IsBusy ||
+                manualForcedStartPending || controllerSwitchPending || dualBridgeTogglePending || preparedLaunchPending)
+                return;
+            if (ConnectedControllerCount < (settings.DualBridgeEnabled ? 2 : 1)) return;
+            manualControllerRetryAt = null;
+            if (sessionManager.AutomaticActivationBlocked)
+                sessionManager.StopSession("Retrying manual controller identity");
+            await TryStartForcedManualSessionWhenReadyAsync();
+        }
+        private void OnSettingsPageChanged(object sender, RoutedEventArgs e)
+        {
+            if (SettingsGeneral == null || SettingsController == null || SettingsDevices == null ||
+                SettingsAudio == null || SettingsSound == null || SettingsDiagnostics == null) return;
+            SettingsGeneral.Visibility = SettingsGeneralTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            SettingsController.Visibility = SettingsControllerTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            SettingsDevices.Visibility = SettingsController.Visibility;
+            SettingsSound.Visibility = SettingsSoundTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            SettingsAudio.Visibility = SettingsAudioTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            SettingsDiagnostics.Visibility = SettingsHelpTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            Grid.SetColumn(SettingsDevices, 0);
+            Grid.SetColumn(SettingsDiagnostics, 0);
+            ScrollSettingsPageToTop();
+            UpdateAudioHapticsStatus();
+        }
+
+        private void ScrollSettingsPageToTop()
+        {
+            ScrollSettings.ScrollToTop();
+            SettingsGrid.InvalidateMeasure();
+            if (isGamepadMode && currentTabIndex == 3)
+            {
+                var tabs = GetSettingsCol0Items();
+                var selected = Array.FindIndex(tabs, item => item is RadioButton radio && radio.IsChecked == true);
+                SetSettingsNav(0, Math.Max(0, selected));
+            }
+        }
+
+        private void OnWaitControllerChanged(object sender, RoutedEventArgs e)
+        {
+            if (settings == null) return;
+            settings.WaitForControllerIndefinitely = ChkWaitController.IsChecked == true;
+            settings.Save();
+        }
+
+        private void UpdateAudioHapticsStatus()
+        {
+            if (TxtAudioHapticsStatus == null || SettingsSound == null ||
+                SettingsSound.Visibility != Visibility.Visible || currentTabIndex != 3 || settings == null) return;
+            string key = settings.AudioHapticsEnabled ? (settings.AudioHapticsStandalone ? "Loc_AudioHapticsStandaloneWaiting" : "Loc_AudioHapticsStateNoSession") : "Loc_AudioHapticsGameOff";
+            string activity = string.Empty;
+            try
+            {
+                var session = BridgeSession.ReadActiveSession();
+                if (session != null)
+                {
+                    key = "Loc_AudioHapticsStateRestart";
+                    using (var client = SessionTuningClient.Open(session.Token))
+                    {
+                        uint status = client?.ReadAudioState() ?? 0;
+                        if (client != null && (status & 0x100) == 0)
+                            key = "Loc_AudioHapticsStateNeedsVibration";
+                        if ((status & 0x100) != 0)
+                        {
+                            if ((status & 0xFF) == 2)
+                                activity = LocalizationManager.Format("Loc_AudioHapticsActivity",
+                                    client.ReadAudioProcessId(),
+                                    (client.ReadAudioCapturedFrames() / 48000.0).ToString("F1", System.Globalization.CultureInfo.CurrentCulture),
+                                    client.ReadAudioOutputBlocks());
+                            switch (status & 0xFF)
+                            {
+                                case 1: key = "Loc_AudioHapticsStateWaiting"; break;
+                                case 2: key = "Loc_AudioHapticsStateListening"; break;
+                                case 3: key = "Loc_AudioHapticsStateGameHaptics"; break;
+                                case 4: key = "Loc_AudioHapticsStateFailed"; break;
+                                case 5: key = "Loc_AudioHapticsStateModelMissing"; break;
+                                default: key = "Loc_AudioHapticsGameOff"; break;
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+            TxtAudioHapticsStatus.Text = LocalizationManager.Get(key) + (activity.Length == 0 ? "" : "\n" + activity);
+        }
+
+        private sealed class AudioTriggerSideChoice
+        {
+            public string Label { get; set; }
+        }
+
+        private void InitializeAudioHapticsTriggerSides()
+        {
+            if (settings == null || CmbAudioHapticsTriggerSide == null) return;
+            bool wasUpdating = updatingAudioHaptics;
+            bool wasUpdatingGame = updatingGameAudioHaptics;
+            updatingAudioHaptics = true;
+            updatingGameAudioHaptics = true;
+            try
+            {
+                var choices = new[]
+                {
+                    new AudioTriggerSideChoice { Label = LocalizationManager.Get("Loc_AudioHapticsBothTriggers") },
+                    new AudioTriggerSideChoice { Label = LocalizationManager.Get("Loc_AudioHapticsLeftTrigger") },
+                    new AudioTriggerSideChoice { Label = LocalizationManager.Get("Loc_AudioHapticsRightTrigger") }
+                };
+                CmbAudioHapticsTriggerSide.ItemsSource = choices;
+                CmbAudioHapticsTriggerSide.SelectedIndex = Math.Max(0, Math.Min(2, settings.AudioHapticsTriggerSide));
+                if (CmbGameAudioTriggerSide != null)
+                {
+                    int selected = Math.Max(0, CmbGameAudioTriggerSide.SelectedIndex);
+                    CmbGameAudioTriggerSide.ItemsSource = choices;
+                    CmbGameAudioTriggerSide.SelectedIndex = selected;
+                }
+            }
+            finally
+            {
+                updatingAudioHaptics = wasUpdating;
+                updatingGameAudioHaptics = wasUpdatingGame;
+            }
+        }
+
+        private void UpdateAudioHapticsView()
+        {
+            if (settings == null || ChkAudioHaptics == null) return;
+            updatingAudioHaptics = true;
+            try
+            {
+                ChkWaitController.IsChecked = settings.WaitForControllerIndefinitely;
+                ChkAudioHapticsStandalone.IsChecked = settings.AudioHapticsStandalone;
+                CmbAudioHapticsTriggerSide.SelectedIndex = Math.Max(0, Math.Min(2, settings.AudioHapticsTriggerSide));
+                CmbAudioHapticsTriggerSide.IsEnabled = settings.AudioHapticsTriggersEnabled;
+                if (TxtAudioHapticsSource != null && !TxtAudioHapticsSource.IsKeyboardFocusWithin)
+                    TxtAudioHapticsSource.Text = settings.AudioHapticsProcessName ?? string.Empty;
+                ChkAudioHaptics.IsChecked = settings.AudioHapticsEnabled;
+                ChkAudioHapticsKeepVibration.IsChecked = settings.AudioHapticsKeepGameVibration;
+                ChkAudioHapticsKeepVibration.IsEnabled = !settings.AudioHapticsStandalone;
+                ChkAudioHapticsTriggers.IsChecked = settings.AudioHapticsTriggersEnabled;
+                ChkAudioHapticsTriggersPressedOnly.IsChecked = settings.AudioHapticsTriggersPressedOnly;
+                SliderAudioHapticsTriggerStrength.Value = Math.Max(0, Math.Min(100, settings.AudioHapticsTriggerStrengthPercent));
+                TxtAudioHapticsTriggerStrength.Text = (int)SliderAudioHapticsTriggerStrength.Value + "%";
+                PnlAudioHapticsTriggers.IsEnabled = settings.AudioHapticsTriggersEnabled;
+                PnlAudioHapticsTriggers.Opacity = settings.AudioHapticsTriggersEnabled ? 1 : 0.5;
+                SliderAudioHapticsStrength.Value = settings.AudioHapticsStrengthPercent;
+                SliderAudioHapticsDelay.Value = settings.AudioHapticsDelayMs;
+                TxtAudioHapticsStrength.Text = settings.AudioHapticsStrengthPercent + "%";
+                TxtAudioHapticsDelay.Text = LocalizationManager.Format("Loc_AudioHapticsMilliseconds", settings.AudioHapticsDelayMs);
+            }
+            finally { updatingAudioHaptics = false; }
+        }
+
+        private void OnAudioHapticsSourceClick(object sender, RoutedEventArgs e)
+        {
+            if (settings == null) return;
+            string source = TxtAudioHapticsSource.Text.Trim();
+            settings.AudioHapticsProcessName = source.Length == 0 ? string.Empty : TriggerGameDetector.NormalizeProcessName(source);
+            TxtAudioHapticsSource.Text = settings.AudioHapticsProcessName;
+            settings.Save();
+            ApplyLiveTuningToSession();
+            UpdateAudioHapticsStatus();
+        }
+
+        private void OnAudioHapticsChanged(object sender, RoutedEventArgs e) { SaveAudioHaptics(); }
+        private void OnAudioHapticsSideChanged(object sender, SelectionChangedEventArgs e) { SaveAudioHaptics(); }
+        private void OnAudioHapticsSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e) { SaveAudioHaptics(); }
+        private async void SaveAudioHaptics()
+        {
+            if (!IsLoaded || updatingAudioHaptics || settings == null || TxtAudioHapticsDelay == null ||
+                ChkAudioHapticsKeepVibration == null || SliderAudioHapticsDelay == null ||
+                ChkAudioHapticsTriggersPressedOnly == null || SliderAudioHapticsTriggerStrength == null) return;
+            if (ChkAudioHapticsStandalone == null || CmbAudioHapticsTriggerSide == null) return;
+            bool modeChanged = settings.AudioHapticsStandalone != (ChkAudioHapticsStandalone.IsChecked == true);
+            settings.AudioHapticsStandalone = ChkAudioHapticsStandalone.IsChecked == true;
+            settings.AudioHapticsTriggerSide = Math.Max(0, CmbAudioHapticsTriggerSide.SelectedIndex);
+            settings.AudioHapticsEnabled = ChkAudioHaptics.IsChecked == true;
+            settings.AudioHapticsKeepGameVibration = ChkAudioHapticsKeepVibration.IsChecked == true;
+            settings.AudioHapticsTriggersEnabled = ChkAudioHapticsTriggers.IsChecked == true;
+            settings.AudioHapticsTriggersPressedOnly = ChkAudioHapticsTriggersPressedOnly.IsChecked == true;
+            settings.AudioHapticsTriggerStrengthPercent = (int)SliderAudioHapticsTriggerStrength.Value;
+            settings.AudioHapticsStrengthPercent = (int)SliderAudioHapticsStrength.Value;
+            settings.AudioHapticsDelayMs = (int)SliderAudioHapticsDelay.Value;
+            if (modeChanged && settings.AudioHapticsStandalone) settings.ForcedProfile = "none";
+            settings.Save();
+            if (modeChanged && sessionManager != null && sessionManager.IsSessionActive)
+                await Task.Run(() => sessionManager.StopSession("Audio haptics mode changed"));
+            if (modeChanged) monitorService?.ForceCheck();
+            UpdateAudioHapticsView();
+            UpdateAudioHapticsStatus();
+            ApplyLiveTuningToSession();
+        }
 
         // Learned navigation
         // section 0 = Toolbar (col 0: Add custom game, col 1: SelectAll, col 2: Export, col 3: Delete)
@@ -600,7 +805,7 @@ namespace ApexSenseBridgeTray
         {
             // Reserve at least 450 DIPs per column. Without a controller, keep
             // the audio options directly below the connection hint.
-            bool wide = SettingsGrid.ActualWidth >= 1390 && PnlControllerEffects.Visibility == Visibility.Visible;
+            bool wide = false;
             if (wideSettings == wide) return;
 
             var focused = GetFocusedSettingsItem();
@@ -632,30 +837,28 @@ namespace ApexSenseBridgeTray
             return column == 1 ? GetSettingsCol1Items() : GetDeviceItems();
         }
 
-        private FrameworkElement[] GetSettingsCol0Items(bool navigableOnly = true)
+        private FrameworkElement[] GetSettingsCol1Items(bool navigableOnly = true)
         {
             var items = new FrameworkElement[]
             {
                 TileSettingAutoDetect, TileSettingAdaptive, TileSettingHaptic,
-                TileSettingSeason, TileSettingRecentGames, TileSettingNotifications, TileSettingStartupCheck,
+                TileSettingSeason, ChkWaitController, TileSettingRecentGames, TileSettingNotifications, TileSettingStartupCheck,
                 TileSettingAutostart, TileSettingStartBridge, TileSettingVersionStats, TileSettingLanguage,
-                TileSettingDualBridge, TileSettingDualRumbleMirror
-            }.Where(item => item != null);
-            if (!wideSettings) items = items.Concat(GetDiagnosticItems());
+                TileSettingDualBridge, TileSettingDualRumbleMirror,
+                TileSettingSyncLightbar, RowLightbarBrightness, TileSettingDefaultRgb, BtnDefaultRgbColor,
+                TileSettingZoneEmulation, TileSettingApex6Rate2kHz, RowTriggerStrength, RowVibrationStrength,
+                RowGyroStrength, RowGyroYawStrength, RowVibrationThreshold, RowGripVibrations,
+                TileSettingTouchpadStick, TileSettingTouchpadActivation, TileSettingDockProfileSync,
+                ChkAudioHaptics, ChkAudioHapticsStandalone, SliderAudioHapticsStrength, SliderAudioHapticsDelay, ChkAudioHapticsKeepVibration,
+                ChkAudioHapticsTriggers, CmbAudioHapticsTriggerSide, SliderAudioHapticsTriggerStrength, ChkAudioHapticsTriggersPressedOnly,
+                TileSpeakerAudioRouting, RowAudioGain, TileMicrophoneAudioRouting
+            }.Where(item => item != null).Concat(GetDiagnosticItems());
             return (navigableOnly ? items.Where(IsNavigable) : items).ToArray();
         }
 
-        private FrameworkElement[] GetSettingsCol1Items(bool navigableOnly = true)
+        private FrameworkElement[] GetSettingsCol0Items(bool navigableOnly = true)
         {
-            // Only the capabilities of the identified controller are shown (and therefore navigable).
-            var items = new FrameworkElement[]
-            {
-                TileSettingSyncLightbar, RowLightbarBrightness,
-                TileSettingDefaultRgb, BtnDefaultRgbColor,
-                TileSettingZoneEmulation, TileSettingApex6Rate2kHz, RowTriggerStrength, RowVibrationStrength,
-                RowGyroStrength, RowGyroYawStrength, RowVibrationThreshold, RowGripVibrations
-            }.Where(item => item != null);
-            if (!wideSettings) items = items.Concat(GetDeviceItems(false));
+            var items = new FrameworkElement[] { SettingsGeneralTab, SettingsControllerTab, SettingsSoundTab, SettingsAudioTab, SettingsHelpTab };
             return (navigableOnly ? items.Where(IsNavigable) : items).ToArray();
         }
 
@@ -691,6 +894,7 @@ namespace ApexSenseBridgeTray
             if (row == RowGyroStrength) return SliderApex4GyroStrength;
             if (row == RowGyroYawStrength) return SliderApex4GyroYawStrength;
             if (row == RowVibrationThreshold) return SliderVibrationThreshold;
+            if (row == SliderAudioHapticsStrength || row == SliderAudioHapticsDelay || row == SliderAudioHapticsTriggerStrength) return (Slider)row;
             if (row == RowAudioGain) return SliderAudioGain;
             return null;
         }
@@ -1219,7 +1423,15 @@ namespace ApexSenseBridgeTray
                     else if (item == TileDualBridge) OnToggleDualBridgeClick(null, null);
                     else if (item == TileJumpGames) SetCurrentTab(1);
                     else if (item == TileJumpLearned) SetCurrentTab(2);
-                    else if (item is Button button) button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    else if (item is RadioButton radio) radio.IsChecked = true;
+                else if (item is CheckBox check)
+                {
+                    check.IsChecked = check.IsChecked != true;
+                    check.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                }
+                else if (item == TileSettingTouchpadStick) OnSettingTouchpadStickModeClick(null, null);
+                else if (item == TileSettingTouchpadActivation) OnSettingTouchpadActivationClick(null, null);
+                else if (item is Button button) button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 }
                 else
                 {
@@ -1270,6 +1482,8 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingAdaptive) OnSettingAdaptiveToggled(null, null);
                 else if (item == TileSettingHaptic) OnSettingHapticToggled(null, null);
                 else if (item == TileSettingSeason) CmbSeason.SelectedIndex = (CmbSeason.SelectedIndex + 1) % CmbSeason.Items.Count;
+                else if (item == CmbAudioHapticsTriggerSide && CmbAudioHapticsTriggerSide.Items.Count > 0)
+                    CmbAudioHapticsTriggerSide.SelectedIndex = (CmbAudioHapticsTriggerSide.SelectedIndex + 1) % CmbAudioHapticsTriggerSide.Items.Count;
                 else if (item == TileSettingRecentGames) OnSettingRecentGamesToggled(null, null);
                 else if (item == TileSettingNotifications) OnSettingNotificationsToggled(null, null);
                 else if (item == TileSettingStartupCheck) OnSettingStartupCheckToggled(null, null);
@@ -1374,12 +1588,13 @@ namespace ApexSenseBridgeTray
             if (PanelDashboard != null) PanelDashboard.Visibility = (index == 0) ? Visibility.Visible : Visibility.Collapsed;
             if (PanelCertifiedGames != null) PanelCertifiedGames.Visibility = (index == 1) ? Visibility.Visible : Visibility.Collapsed;
             if (PanelLearnedExecutables != null) PanelLearnedExecutables.Visibility = (index == 2) ? Visibility.Visible : Visibility.Collapsed;
+            if (SettingsHost != null) SettingsHost.Visibility = (index == 3) ? Visibility.Visible : Visibility.Collapsed;
             if (ScrollSettings != null) ScrollSettings.Visibility = (index == 3) ? Visibility.Visible : Visibility.Collapsed;
             AttachDetailPanelForTab(index);
             UpdateContextualGamepadHints();
             if (changed)
             {
-                FrameworkElement[] panels = { PanelDashboard, PanelCertifiedGames, PanelLearnedExecutables, ScrollSettings };
+                FrameworkElement[] panels = { PanelDashboard, PanelCertifiedGames, PanelLearnedExecutables, SettingsHost };
                 AnimatePanelIn(panels[index]);
             }
 
@@ -1651,6 +1866,15 @@ namespace ApexSenseBridgeTray
             bool isApex5 = string.Equals(status, "apex5", StringComparison.OrdinalIgnoreCase);
             bool isApex6 = string.Equals(status, "apex6", StringComparison.OrdinalIgnoreCase);
             bool isConnected = isApex4 || isApex5 || isApex6;
+            if (SettingsSoundTab != null)
+            {
+                if (!isApex6 && SettingsSoundTab.IsChecked == true && SettingsGeneralTab != null)
+                    SettingsGeneralTab.IsChecked = true;
+                SettingsSoundTab.Visibility = isApex6 ? Visibility.Visible : Visibility.Collapsed;
+            }
+            UpdateGameAudioHaptics();
+            if (BtnHeaderFirmwareUpdate != null) BtnHeaderFirmwareUpdate.Visibility = isApex5 || isApex6 ? Visibility.Visible : Visibility.Collapsed;
+            if (BtnHeaderBattery != null) BtnHeaderBattery.Visibility = isApex5 || isApex6 ? Visibility.Visible : Visibility.Collapsed;
             if (isApex5 || isApex6)
             {
                 // The header pills show the installed firmware version (e.g.
@@ -1921,9 +2145,9 @@ namespace ApexSenseBridgeTray
                 sessionManager != null && !sessionManager.IsBusy && !manualForcedStartPending &&
                 (settings != null && settings.DualBridgeEnabled ? connectedControllers < 2 : connectedControllers < 1);
             bool waitingForSecondController = settings != null && settings.DualBridgeEnabled && forcedManual && !interrupted &&
-                (waitingForController || manualWaitingForControllers);
-            bool waitingForSingleManual = settings != null && !settings.DualBridgeEnabled && forcedManual && !interrupted &&
-                (waitingForController || manualWaitingForControllers);
+                connectedControllers > 0 && (waitingForController || manualWaitingForControllers);
+            bool waitingForSingleManual = settings != null && forcedManual && !interrupted &&
+                (!settings.DualBridgeEnabled || connectedControllers == 0) && (waitingForController || manualWaitingForControllers);
             bool manualWaitingStyle = waitingForSecondController || waitingForSingleManual;
             bool activeStyle = anyActive && phase == "Ready" && !waitingForController && !manualWaitingStyle;
             if (BadgeDashboardStatus != null)
@@ -1934,8 +2158,9 @@ namespace ApexSenseBridgeTray
             if (TxtDashboardStatus != null)
             {
                 string statusKey = waitingForSecondController ? "Loc_SessionWaitingSecondController"
-                    : waitingForSingleManual ? "Loc_SessionControllerLost"
+                    : waitingForSingleManual ? (settings.DualBridgeEnabled ? "Loc_SessionWaitingFirstController" : "Loc_SessionControllerLost")
                     : EngineSessionManager.SessionStatusKey(phase, controllerLost, interrupted);
+                if (activeStyle && sessionManager != null && sessionManager.ActiveStandaloneAudio) statusKey = "Loc_AudioHapticsStandalone";
                 TxtDashboardStatus.Text = LocalizationManager.Get(statusKey);
                 TxtDashboardStatus.SetResourceReference(TextBlock.ForegroundProperty, activeStyle ? "BadgeActiveFg"
                     : manualWaitingStyle ? "BadgeWaitingFg" : "BadgeStandbyFg");
@@ -1986,8 +2211,8 @@ namespace ApexSenseBridgeTray
                 if (waitingForSecondController)
                     waitingText = LocalizationManager.Get("Loc_SessionWaitingSecondControllerHint");
                 else if (waitingForSingleManual)
-                    waitingText = LocalizationManager.Get(manualWaitingForControllers
-                        ? "Loc_SessionWaitingControllerHint" : "Loc_SessionControllerLostHint");
+                    waitingText = LocalizationManager.Get(settings.DualBridgeEnabled ? "Loc_SessionWaitingFirstControllerHint" :
+                        manualWaitingForControllers ? "Loc_SessionWaitingControllerHint" : "Loc_SessionControllerLostHint");
                 else if (waitingForController && readable == null)
                     waitingText = LocalizationManager.Get("Loc_SessionControllerLostHint");
                 string hintText = waitingText ?? readable;
@@ -2327,6 +2552,7 @@ namespace ApexSenseBridgeTray
             try
             {
                 string error = null;
+                int exitCode = 0;
                 bool started = await Task.Run(() =>
                 {
                     if (!IsForcedManualStandard)
@@ -2335,7 +2561,7 @@ namespace ApexSenseBridgeTray
                         return false;
                     }
                     return sessionManager.StartSession(
-                        LocalizationManager.Get("Loc_ManualBridgeGameTitle"), "standard", settings, out error);
+                        LocalizationManager.Get("Loc_ManualBridgeGameTitle"), "standard", settings, 0, out error, out exitCode);
                 });
                 if (started && !IsForcedManualStandard)
                 {
@@ -2345,7 +2571,10 @@ namespace ApexSenseBridgeTray
                     await Task.Run(() => sessionManager.StopSession("Manual bridge disabled"));
                     return false;
                 }
-                if (!started && showErrorDialog && IsForcedManualStandard)
+                bool retryIdentity = !started && settings.WaitForControllerIndefinitely &&
+                    exitCode == StartRetryPolicy.IdentityCheckFailedExitCode && IsForcedManualStandard;
+                manualControllerRetryAt = retryIdentity ? DateTime.UtcNow.AddSeconds(5) : (DateTime?)null;
+                if (!retryIdentity && !started && showErrorDialog && IsForcedManualStandard)
                     ShowSessionError(error ?? sessionManager.LastReason);
                 return started;
             }
@@ -2393,7 +2622,7 @@ namespace ApexSenseBridgeTray
             if (!sessionManager.ConsumeModelChangeRestart()) return;
             if (!IsForcedManualStandard) return;
             var deadline = DateTime.UtcNow.AddSeconds(20);
-            while (DateTime.UtcNow < deadline && !windowClosed)
+            while (!windowClosed && (settings.WaitForControllerIndefinitely || DateTime.UtcNow < deadline))
             {
                 if (!IsForcedManualStandard) return;
                 if (manualForcedStartPending || dualBridgeTogglePending || preparedLaunchPending || controllerSwitchPending)
@@ -2949,6 +3178,7 @@ namespace ApexSenseBridgeTray
             UpdateApexProfileSelector();
             UpdateGameTuningPanel();
             UpdateGameRgbPanel();
+            UpdateGameAudioHaptics();
             UpdateExecutableChoices();
 
             if (TxtDetailExcludeAction != null)
@@ -3577,6 +3807,113 @@ namespace ApexSenseBridgeTray
             {
                 TxtGameRgbColor.Text = string.Empty;
             }
+        }
+
+        private bool updatingGameAudioHaptics;
+
+        private void UpdateGameAudioHaptics()
+        {
+            bool supported = string.Equals(lastControllerStatus, "apex6", StringComparison.OrdinalIgnoreCase);
+            if (RowGameAudioHaptics != null)
+                RowGameAudioHaptics.Visibility = supported ? Visibility.Visible : Visibility.Collapsed;
+            if (!supported)
+            {
+                if (PnlGameAudioHapticsTuning != null) PnlGameAudioHapticsTuning.Visibility = Visibility.Collapsed;
+                return;
+            }
+            var game = SelectedGame;
+            if (game == null || settings == null || TxtGameAudioHaptics == null ||
+                PnlGameAudioHapticsTuning == null) return;
+            bool? choice = settings.GetGameAudioHaptics(game.Title);
+            bool enabled = choice ?? (settings.AudioHapticsEnabled &&
+                (settings.AudioHapticsStandalone || !string.IsNullOrWhiteSpace(settings.AudioHapticsProcessName) ||
+                    !(game.Game?.HapticFeedback ?? false)));
+            TxtGameAudioHaptics.Text = LocalizationManager.Get(choice.HasValue
+                ? (enabled ? "Loc_AudioHapticsGameOn" : "Loc_AudioHapticsGameOff")
+                : (enabled ? "Loc_AudioHapticsGameDefaultOn" : "Loc_AudioHapticsGameDefaultOff"));
+            PnlGameAudioHapticsTuning.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+            if (!enabled) return;
+
+            var custom = settings.GetGameAudioHapticsTuning(game.Normalized) ??
+                settings.GetGameAudioHapticsTuning(game.Title);
+            var tuning = custom ?? settings.ResolveGameAudioHapticsTuning(game.Normalized);
+            updatingGameAudioHaptics = true;
+            try
+            {
+                SliderGameAudioStrength.Value = tuning.StrengthPercent;
+                SliderGameAudioDelay.Value = tuning.DelayMs;
+                ChkGameAudioKeepVibration.IsChecked = tuning.KeepGameVibration;
+                ChkGameAudioKeepVibration.IsEnabled = !settings.AudioHapticsStandalone;
+                ChkGameAudioTriggers.IsChecked = tuning.TriggersEnabled;
+                CmbGameAudioTriggerSide.SelectedIndex = tuning.TriggerSide;
+                SliderGameAudioTriggerStrength.Value = tuning.TriggerStrengthPercent;
+                ChkGameAudioPressedOnly.IsChecked = tuning.TriggersPressedOnly;
+                PnlGameAudioTriggers.IsEnabled = tuning.TriggersEnabled;
+                PnlGameAudioTriggers.Opacity = tuning.TriggersEnabled ? 1 : 0.5;
+                BtnResetGameAudioHaptics.IsEnabled = custom != null;
+                UpdateGameAudioHapticsLabels();
+            }
+            finally { updatingGameAudioHaptics = false; }
+        }
+
+        private void OnGameAudioHapticsClick(object sender, MouseButtonEventArgs e)
+        {
+            var game = SelectedGame;
+            if (game == null || settings == null) return;
+            bool? current = settings.GetGameAudioHaptics(game.Title);
+            settings.SetGameAudioHaptics(game.Title, !current.HasValue ? (bool?)true : current.Value ? (bool?)false : null);
+            settings.Save();
+            UpdateGameAudioHaptics();
+            ApplyLiveTuningToSession();
+            monitorService?.ForceCheck();
+        }
+
+        private void UpdateGameAudioHapticsLabels()
+        {
+            TxtGameAudioStrength.Text = (int)SliderGameAudioStrength.Value + "%";
+            TxtGameAudioDelay.Text = LocalizationManager.Format("Loc_AudioHapticsMilliseconds", (int)SliderGameAudioDelay.Value);
+            TxtGameAudioTriggerStrength.Text = (int)SliderGameAudioTriggerStrength.Value + "%";
+        }
+
+        private void OnGameAudioHapticsTuningChanged(object sender, RoutedEventArgs e) { SaveGameAudioHapticsTuning(); }
+        private void OnGameAudioHapticsSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e) { SaveGameAudioHapticsTuning(); }
+        private void OnGameAudioHapticsSideChanged(object sender, SelectionChangedEventArgs e) { SaveGameAudioHapticsTuning(); }
+
+        private void SaveGameAudioHapticsTuning()
+        {
+            if (!IsLoaded || updatingGameAudioHaptics || settings == null ||
+                PnlGameAudioHapticsTuning == null || CmbGameAudioTriggerSide == null ||
+                CmbGameAudioTriggerSide.SelectedIndex < 0 || ChkGameAudioPressedOnly == null ||
+                BtnResetGameAudioHaptics == null) return;
+            var game = SelectedGame;
+            if (game == null || PnlGameAudioHapticsTuning.Visibility != Visibility.Visible) return;
+            var tuning = new GameAudioHapticsTuning
+            {
+                StrengthPercent = (int)SliderGameAudioStrength.Value,
+                DelayMs = (int)SliderGameAudioDelay.Value,
+                KeepGameVibration = ChkGameAudioKeepVibration.IsChecked == true,
+                TriggersEnabled = ChkGameAudioTriggers.IsChecked == true,
+                TriggerSide = CmbGameAudioTriggerSide.SelectedIndex,
+                TriggerStrengthPercent = (int)SliderGameAudioTriggerStrength.Value,
+                TriggersPressedOnly = ChkGameAudioPressedOnly.IsChecked == true
+            };
+            settings.SetGameAudioHapticsTuning(game.Normalized, game.Title, tuning);
+            settings.Save();
+            PnlGameAudioTriggers.IsEnabled = tuning.TriggersEnabled;
+            PnlGameAudioTriggers.Opacity = tuning.TriggersEnabled ? 1 : 0.5;
+            BtnResetGameAudioHaptics.IsEnabled = true;
+            UpdateGameAudioHapticsLabels();
+            ApplyLiveTuningToSession();
+        }
+
+        private void OnResetGameAudioHapticsClick(object sender, RoutedEventArgs e)
+        {
+            var game = SelectedGame;
+            if (game == null || settings == null) return;
+            settings.SetGameAudioHapticsTuning(game.Normalized, game.Title, null);
+            settings.Save();
+            UpdateGameAudioHaptics();
+            ApplyLiveTuningToSession();
         }
 
         private void OnGameRgbToggleClick(object sender, MouseButtonEventArgs e)
@@ -4458,6 +4795,7 @@ namespace ApexSenseBridgeTray
 
         private void UpdateSettingsView()
         {
+            UpdateAudioHapticsView();
             if (settings == null) return;
             var calibration = settings.GetControllerCalibration(lastControllerStatus);
             bool canEdit = calibration != null;
@@ -5312,7 +5650,7 @@ namespace ApexSenseBridgeTray
             if (touchpadModel == null) return;
             string mode = TraySettings.NormalizeTouchpadStickMode(settings.GetTouchpadStickMode(touchpadModel));
             settings.SetTouchpadStickMode(touchpadModel,
-                mode == "center" ? "split" : mode == "split" ? "off" : "center");
+                mode == "both" ? "left" : mode == "left" ? "right" : mode == "right" ? "off" : "both");
             settings.Save();
             UpdateSettingsView();
             ApplyLiveTuningToSession();
@@ -5416,8 +5754,9 @@ namespace ApexSenseBridgeTray
             switch (TraySettings.NormalizeTouchpadStickMode(mode))
             {
                 case "off": return LocalizationManager.Get("Loc_TouchpadStickModeOff");
-                case "split": return LocalizationManager.Get("Loc_TouchpadStickModeSplit");
-                default: return LocalizationManager.Get("Loc_TouchpadStickModeCenter");
+                case "left": return LocalizationManager.Get("Loc_TouchpadStickModeLeft");
+                case "right": return LocalizationManager.Get("Loc_TouchpadStickModeRight");
+                default: return LocalizationManager.Get("Loc_TouchpadStickModeBoth");
             }
         }
 

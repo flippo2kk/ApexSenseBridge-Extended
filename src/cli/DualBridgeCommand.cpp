@@ -11,8 +11,9 @@
 // have stopped and restored their own Apex settings.
 //
 // This is an experimental path: audio routing, dock profile sync, onboard
-// Apex profile switching and physical reconnect are disabled in dual mode, and
-// there is no per-controller watchdog or live tuning.
+// Apex profile switching and physical reconnect are disabled with two pads.
+// A shared tuning channel carries audio haptics to Apex 6 children. With one
+// child the same channel also supports normal live controller tuning.
 
 #include "cli/Commands.h"
 #include "cli/BridgeOptions.h"
@@ -20,6 +21,8 @@
 #include "core/DualRumbleMirror.h"
 #include "platform/PhysicalControllerIsolation.h"
 #include "platform/SessionControl.h"
+#include "platform/SessionTuning.h"
+#include "flydigi/Apex6Protocol.h"
 
 #include <algorithm>
 #include <atomic>
@@ -209,7 +212,8 @@ std::vector<std::wstring> buildChildArguments(
             continue;
         }
         if (value == "--parallel-child" || value == "--restore" ||
-            value == "--no-rumble-mirror") {
+            value == "--no-rumble-mirror" || value == "--parallel-audio-only" ||
+            value == "--parallel-audio-follower") {
             continue;
         }
         if (value == "--stop-file" || value == "--parent-pid" ||
@@ -226,7 +230,7 @@ std::vector<std::wstring> buildChildArguments(
         if (twoControllers) {
             if (value == "--audio-routing" || value == "--microphone-routing" ||
                 value == "--dock-profile-sync" || value == "--dock-sync-standby" ||
-                value == "--sync-lightbar") {
+                value == "--sync-lightbar" || value == "--wait-controller-indefinitely") {
                 continue;
             }
             if (value == "--audio-output" || value == "--audio-gain" ||
@@ -635,6 +639,22 @@ int commandDualBridge(int argc, char** argv) {
     }
 
     const bool twoControllers = candidates.size() == 2;
+    std::unique_ptr<asb::platform::SessionTuning> sharedTuning;
+    std::size_t tuningPublisher = 0;
+    if (options.sessionToken) {
+        std::string tuningError;
+        sharedTuning = asb::platform::createSessionTuning(*options.sessionToken, tuningError);
+        if (!sharedTuning) {
+            std::cerr << "Dual bridge live tuning unavailable: " << tuningError << '\n';
+        }
+        const auto apex6 = std::find_if(candidates.begin(), candidates.end(),
+            [](const asb::HidDeviceInfo& info) {
+                return asb::flydigi::apex6::isProduct(info.vendorId, info.productId);
+            });
+        if (apex6 != candidates.end()) {
+            tuningPublisher = static_cast<std::size_t>(apex6 - candidates.begin());
+        }
+    }
     const bool sameModel = twoControllers &&
         candidates[0].vendorId == candidates[1].vendorId &&
         candidates[0].productId == candidates[1].productId;
@@ -724,6 +744,14 @@ int commandDualBridge(int argc, char** argv) {
         auto arguments = buildChildArguments(
             argc, argv, twoControllers, child->stopFile, GetCurrentProcessId(),
             child->index);
+        if (sharedTuning &&
+            (index == tuningPublisher || asb::flydigi::apex6::isProduct(candidates[index].vendorId,
+                                                                       candidates[index].productId))) {
+            arguments.push_back(L"--session-token");
+            arguments.push_back(widenAcp(*options.sessionToken));
+            if (twoControllers) arguments.push_back(L"--parallel-audio-only");
+            if (index != tuningPublisher) arguments.push_back(L"--parallel-audio-follower");
+        }
         arguments.push_back(L"--virtual-identity");
         arguments.push_back(widenAcp(virtualIdentityFor(candidates[index], sameModel)));
         if (!rumbleMirrorName.empty()) {

@@ -346,10 +346,10 @@
     </Window.Resources>
 
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+        <WindowChrome CaptionHeight="52" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
 
-    <Border Style="{StaticResource ConsoleWindowFrameFlat}" MouseLeftButtonDown="OnWindowDrag">
+    <Border Style="{StaticResource ConsoleWindowFrameFlat}">
         <Grid>
             <Grid Margin="22,18,22,12">
                 <Grid.RowDefinitions>
@@ -360,13 +360,15 @@
 
                 <!-- Header -->
                 <DockPanel Grid.Row="0" LastChildFill="True" Margin="0,0,0,14">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                                WindowChrome.IsHitTestVisibleInChrome="True">
                         <Border CornerRadius="13" Height="28" Padding="12,0" Margin="0,0,12,0"
                                 Background="{DynamicResource BadgeStandbyBg}">
                             <TextBlock x:Name="TxtTriggerTargetBadge" Text="APEX 6 Pro · L + R" VerticalAlignment="Center"
                                        FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource BadgeStandbyFg}"/>
                         </Border>
-                        <Button Content="&#x2715;" Style="{StaticResource WindowCloseBtn}" Click="OnCloseClick"/>
+                        <Button x:Name="BtnMaximize" Style="{StaticResource WindowMaximizeBtn}" Click="OnMaximizeClick" Margin="0,0,4,0"/>
+                        <Button x:Name="BtnClose" Content="&#x2715;" Style="{StaticResource WindowCloseBtn}" Click="OnCloseClick"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Border Style="{StaticResource IconBubble}" Width="36" Height="36" CornerRadius="18" Margin="0,0,12,0" Background="#331E6FE8">
@@ -1292,7 +1294,7 @@
                 </Grid>
 
                 <DockPanel Grid.Row="2" Margin="2,10,2,0">
-                <Button DockPanel.Dock="Right" Content="{DynamicResource Loc_TriggerStudioGuide}"
+                <Button x:Name="BtnGuide" DockPanel.Dock="Right" Content="{DynamicResource Loc_TriggerStudioGuide}"
                         Style="{StaticResource StudioAction}" Padding="14,4" MinHeight="26" Margin="0"
                         Click="OnGuideClick"/>
                 <TextBlock Text="{DynamicResource Loc_TriggerStudioFooter}" Style="{StaticResource StudioSmallText}"

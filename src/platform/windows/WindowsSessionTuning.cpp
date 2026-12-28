@@ -44,13 +44,32 @@ public:
         copy.touchpadProfile = loadField(source.touchpadProfile);
         copy.apexProfileSlot = loadField(source.apexProfileSlot);
         copy.touchpadStickConfig = loadField(source.touchpadStickConfig);
+        SessionTuningAudio audioCopy;
+        auto& audioSource = block_->audio;
+        audioCopy.enabled = loadField(audioSource.enabled);
+        audioCopy.processId = loadField(audioSource.processId);
+        audioCopy.strengthPercent = loadField(audioSource.strengthPercent);
+        audioCopy.delayMs = loadField(audioSource.delayMs);
+        audioCopy.hoovesPercent = loadField(audioSource.hoovesPercent);
+        audioCopy.keepGameVibration = loadField(audioSource.keepGameVibration);
         std::atomic_thread_fence(std::memory_order_acquire);
         if (sequence.load(std::memory_order_relaxed) != before) return false;
 
         copy.sequence = before;
         lastSequence_ = before;
         request = copy;
+        audio_ = audioCopy;
         return true;
+    }
+
+    SessionTuningAudio audio() const noexcept override { return audio_; }
+
+    void publishAudio(std::uint32_t state, std::uint32_t pid,
+                      std::uint32_t frames, std::uint32_t blocks) noexcept override {
+        storeField(block_->audioCapturedFrames, frames);
+        storeField(block_->audioOutputBlocks, blocks);
+        storeField(block_->audioProcessId, pid);
+        storeField(block_->audioState, state);
     }
 
     void publishApplied(const SessionTuningApplied& applied) noexcept override {
@@ -77,9 +96,38 @@ private:
     HANDLE mapping_ = nullptr;
     SessionTuningBlock* block_ = nullptr;
     std::uint32_t lastSequence_ = 0;
+    SessionTuningAudio audio_{};
 };
 
 } // namespace
+
+std::unique_ptr<SessionTuning> openSessionTuning(std::string_view token, std::string& error) {
+    if (!isValidSessionToken(token)) {
+        error = "Session tuning requires a valid session token.";
+        return nullptr;
+    }
+    const auto narrow = sessionTuningMappingName(token);
+    const std::wstring name(narrow.begin(), narrow.end());
+    HANDLE mapping = OpenFileMappingW(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, name.c_str());
+    if (!mapping) {
+        error = "Could not open supervisor session tuning: " + std::to_string(GetLastError()) + '.';
+        return nullptr;
+    }
+    auto* block = static_cast<SessionTuningBlock*>(MapViewOfFile(
+        mapping, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, kSessionTuningBlockSize));
+    if (!block) {
+        error = "Could not map supervisor session tuning: " + std::to_string(GetLastError()) + '.';
+        CloseHandle(mapping);
+        return nullptr;
+    }
+    if (block->magic != kSessionTuningMagic || block->version != kSessionTuningVersion) {
+        error = "Unsupported supervisor session tuning version.";
+        UnmapViewOfFile(block);
+        CloseHandle(mapping);
+        return nullptr;
+    }
+    return std::make_unique<WindowsSessionTuning>(mapping, block);
+}
 
 std::unique_ptr<SessionTuning> createSessionTuning(std::string_view token, std::string& error) {
     if (!isValidSessionToken(token)) {

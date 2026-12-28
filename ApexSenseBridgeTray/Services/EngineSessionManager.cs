@@ -83,6 +83,7 @@ namespace ApexSenseBridgeTray.Services
         private bool controllerSwitchCancelled;
         private string activeControllerKey;
         private bool activeDualBridge;
+        private bool activeStandaloneAudio;
         private bool stopAfterStart;
         private string lastReason;
         private bool failed;
@@ -96,6 +97,53 @@ namespace ApexSenseBridgeTray.Services
         private Func<string> runningGameTitleProvider;
         private Func<string> manualGameTitleProvider;
         private TraySettings liveTuningSettings;
+        private Func<uint> audioGameProcessProvider;
+        private uint lastAudioGameProcessId;
+        private bool audioHapticsSupported;
+        internal void SetAudioGameProcessProvider(Func<uint> provider) { audioGameProcessProvider = provider; }
+
+        internal uint ResolveAudioGameProcess(TraySettings settings)
+        {
+            try
+            {
+                string detected;
+                lock (syncLock) detected = activeStandaloneAudio ? null : activeTriggerProcess;
+                uint pid = ResolveAudioProcessName(detected);
+                if (pid != 0) return pid;
+                pid = audioGameProcessProvider?.Invoke() ?? 0;
+                return pid != 0 ? pid : ResolveAudioProcessName(settings.AudioHapticsProcessName);
+            }
+            catch { return 0; }
+        }
+
+        private static uint ResolveAudioProcessName(string executable)
+        {
+            if (string.IsNullOrWhiteSpace(executable)) return 0;
+            uint best = 0;
+            long memory = 0;
+            foreach (var process in Process.GetProcessesByName(System.IO.Path.GetFileNameWithoutExtension(executable)))
+            {
+                using (process)
+                {
+                    try
+                    {
+                        if (process.WorkingSet64 <= memory) continue;
+                        memory = process.WorkingSet64;
+                        best = (uint)process.Id;
+                    }
+                    catch { }
+                }
+            }
+            return best;
+        }
+
+        private Func<string, bool> gameHasNativeHaptics;
+        internal void SetNativeHapticsProvider(Func<string, bool> provider) { gameHasNativeHaptics = provider; }
+        private bool UseGameAudioHaptics(TraySettings settings, string gameTitle)
+        {
+            return settings.GetGameAudioHaptics(gameTitle) ??
+                (settings.AudioHapticsEnabled && (settings.AudioHapticsStandalone || !string.IsNullOrWhiteSpace(settings.AudioHapticsProcessName) || !(gameHasNativeHaptics?.Invoke(gameTitle) ?? false)));
+        }
         private string lastLiveTuningGameKey;
         private long nextRunningGameTuningPollTicks;
         private string activeProfileName;
@@ -109,6 +157,7 @@ namespace ApexSenseBridgeTray.Services
         public bool AutomaticActivationBlocked { get { lock (syncLock) return switchingController || recovery.BlocksAutomaticActivation; } }
         public string ActiveControllerKey { get { lock (syncLock) return activeControllerKey; } }
         public bool ActiveDualBridge { get { lock (syncLock) return activeDualBridge; } }
+        public bool ActiveStandaloneAudio { get { lock (syncLock) return activeStandaloneAudio; } }
         public void UpdateRecoveryController(bool available) { lock (syncLock) recovery.ControllerDetected(available); }
         public void DismissRecovery() { lock (syncLock) recovery.Dismiss(); StateChanged?.Invoke(); }
 
@@ -355,14 +404,29 @@ namespace ApexSenseBridgeTray.Services
                     var applied = client.ReadApplied();
                     if (applied == null) return false;
                     var model = applied.ControllerModel == 6 ? "apex6" : applied.ControllerModel == 4 ? "apex4" : "apex5";
+                    audioHapticsSupported = model == "apex6";
                     string tuningGame = ResolveLiveTuningGameTitle(gameTitle);
                     var change = settings.BuildLiveTuning(tuningGame, model);
+                    if (change != null && model == "apex6")
+                    {
+                        var audio = settings.ResolveGameAudioHapticsTuning(tuningGame);
+                        change.AudioHaptics = UseGameAudioHaptics(settings, tuningGame);
+                        change.AudioHapticsProcessId = change.AudioHaptics == true ? ResolveAudioGameProcess(settings) : 0;
+                        change.AudioHapticsStrengthPercent = (uint)audio.StrengthPercent;
+                        change.AudioHapticsDelayMs = (uint)audio.DelayMs;
+                        change.AudioHapticsKeepGameVibration = audio.KeepGameVibration;
+                        change.AudioHapticsTriggersEnabled = audio.TriggersEnabled;
+                        change.AudioHapticsTriggerStrengthPercent = (uint)audio.TriggerStrengthPercent;
+                        change.AudioHapticsTriggersPressedOnly = audio.TriggersPressedOnly;
+                        change.AudioHapticsTriggerSide = (uint)audio.TriggerSide;
+                    }
                     bool submitted = change != null && client.Submit(change);
                     if (submitted)
                     {
                         lock (syncLock)
                         {
                             lastLiveTuningGameKey = tuningGame ?? string.Empty;
+                            lastAudioGameProcessId = change.AudioHapticsProcessId ?? 0;
                         }
                         try
                         {
@@ -416,12 +480,15 @@ namespace ApexSenseBridgeTray.Services
                 processId = activeSession.ProcessId;
             }
             if (processId == 0) return;
-            if (settings.GameTunings == null || settings.GameTunings.Count == 0) return;
+            bool audioWanted = audioHapticsSupported && (settings.AudioHapticsEnabled ||
+                (settings.AudioHapticsGames != null && settings.AudioHapticsGames.Count != 0));
+            if (!audioWanted && (settings.GameTunings == null || settings.GameTunings.Count == 0)) return;
 
             string tuningGame = ResolveLiveTuningGameTitle(sessionTitle) ?? string.Empty;
             string lastApplied;
             lock (syncLock) lastApplied = lastLiveTuningGameKey;
-            if (string.Equals(tuningGame, lastApplied, StringComparison.Ordinal)) return;
+            uint audioPid = audioWanted && UseGameAudioHaptics(settings, tuningGame) ? ResolveAudioGameProcess(settings) : 0;
+            if (string.Equals(tuningGame, lastApplied, StringComparison.Ordinal) && audioPid == lastAudioGameProcessId) return;
             ApplyLiveTuning(settings);
         }
 
@@ -518,8 +585,13 @@ namespace ApexSenseBridgeTray.Services
             return StartSessionCore(gameTitle, profileName, settings, apexProfileSlot, false, out error, out exitCode, triggerProcess);
         }
 
+        internal bool StartStandaloneAudio(string gameTitle, TraySettings settings, out string error)
+        {
+            return StartSessionCore(gameTitle, "standard", settings, 0, false, out error, out _, null, null, true);
+        }
+
         private bool StartSessionCore(string gameTitle, string profileName, TraySettings settings,
-                                 int apexProfileSlot, bool resuming, out string error, out int exitCode, string triggerProcess, string switchKey = null)
+                                 int apexProfileSlot, bool resuming, out string error, out int exitCode, string triggerProcess, string switchKey = null, bool standaloneAudio = false)
         {
             error = null;
             exitCode = 0;
@@ -549,6 +621,7 @@ namespace ApexSenseBridgeTray.Services
                 controller = null;
                 activeControllerKey = null;
                 activeDualBridge = false;
+                activeStandaloneAudio = standaloneAudio;
                 activeProfileName = profileName;
                 activeApexSlot = apexProfileSlot;
             }
@@ -572,15 +645,26 @@ namespace ApexSenseBridgeTray.Services
                     return false;
                 }
 
-                bool dualBridge = settings != null && settings.DualBridgeEnabled;
+                bool dualBridge = !standaloneAudio && settings != null && settings.DualBridgeEnabled;
                 // Apply the running game's limit before the first motor packet
                 // when a manual session starts with the game already open.
                 bool manual = manualGameTitleProvider != null &&
                     string.Equals(gameTitle, manualGameTitleProvider(), StringComparison.OrdinalIgnoreCase);
+                // Game detection should use the ordinary bridge if only one
+                // controller is connected. Explicit manual dual activation still
+                // waits for the second controller in the dashboard.
+                if (dualBridge && !manual && ControllerDetectionService.ReadConnectedControllerCount() == 1)
+                    dualBridge = false;
                 var tuningTitle = manual ? ResolveLiveTuningGameTitle(gameTitle) : gameTitle;
-                var args = BuildArguments(profileName, settings, apexProfileSlot, tuningTitle) +
+                bool releaseRunningGame = !standaloneAudio && !manual && !string.IsNullOrWhiteSpace(triggerProcess);
+                var args = BuildArgumentsForMode(profileName, settings, apexProfileSlot, tuningTitle, dualBridge) +
+                    (standaloneAudio ? " --audio-haptics-standalone" : "") +
+                    (releaseRunningGame ? " --release-physical-controller" : "") +
+                    BuildAudioHapticsArguments(settings, tuningTitle) +
+                    (settings != null && settings.WaitForControllerIndefinitely ? " --wait-controller-indefinitely" : "") +
                     TriggerGameArgument(settings, triggerProcess) +
-                    (switchKey != null ? ControllerSelection.ExplicitDeviceArgument(switchKey) : DevicePathArgumentForSession(settings, ControllerDetectionService.ReadCandidate));
+                    (switchKey != null ? ControllerSelection.ExplicitDeviceArgument(switchKey) :
+                     !dualBridge && settings != null ? ControllerSelection.DevicePathArgument(settings.SelectedControllerKey, ControllerDetectionService.ReadCandidate) : string.Empty);
                 RaiseLogMessage(string.Format(
                     dualBridge ? "Starting dual bridge: {0} {1}" : "Starting bridge: {0} {1}",
                     enginePath, args));
@@ -590,7 +674,7 @@ namespace ApexSenseBridgeTray.Services
                 // prompt or a slow USB port reconnect can add delay, so keep the
                 // startup watchdog clear of that window. Dual mode starts two
                 // bridge children sequentially and gets its own allowance.
-                int timeoutSec = StartupTimeoutSeconds(settings);
+                int timeoutSec = StartupTimeoutSeconds(settings) + (releaseRunningGame ? ManualBridgeReconnectAllowanceSeconds : 0);
                 var session = BridgeSession.TryStart(
                     enginePath,
                     args,
@@ -626,6 +710,7 @@ namespace ApexSenseBridgeTray.Services
                         controller = BridgeSession.ReadyController(status.Message);
                         activeControllerKey = BridgeSession.ReadyControllerKey(status.Message);
                         activeDualBridge = dualBridge;
+                        activeStandaloneAudio = standaloneAudio;
                     }
                 }
                 if (cancelled)
@@ -643,7 +728,7 @@ namespace ApexSenseBridgeTray.Services
 
                 try
                 {
-                    if (session.ProcessId != 0)
+                    if (!standaloneAudio && session.ProcessId != 0)
                     {
                         var engineStartTicks = ProcessLiveness.TryGetCreationTimeUtcTicks((uint)session.ProcessId);
                         if (engineStartTicks > 0 &&
@@ -690,6 +775,7 @@ namespace ApexSenseBridgeTray.Services
                 isStopping = true;
                 activeControllerKey = null;
                 activeDualBridge = false;
+                activeStandaloneAudio = false;
                 activeGameTitle = null;
                 activeTriggerProcess = null;
                         activeProfile = null;
@@ -792,8 +878,31 @@ namespace ApexSenseBridgeTray.Services
                 : " --trigger-game \"" + game.Replace("\"", "") + "\"";
         }
 
+        private string BuildAudioHapticsArguments(TraySettings settings, string gameTitle)
+        {
+            if (settings == null || !UseGameAudioHaptics(settings, gameTitle)) return string.Empty;
+            uint pid = ResolveAudioGameProcess(settings);
+            var audio = settings.ResolveGameAudioHapticsTuning(gameTitle);
+            return " --audio-haptics" +
+                (pid == 0 ? "" : " --audio-haptics-pid " + pid.ToString(System.Globalization.CultureInfo.InvariantCulture)) +
+                " --audio-haptics-strength " + audio.StrengthPercent +
+                " --audio-haptics-delay " + audio.DelayMs +
+                (audio.KeepGameVibration ? "" : " --audio-haptics-replace-vibration") +
+                (audio.TriggersEnabled ? " --audio-haptics-triggers" : "") +
+                " --audio-haptics-trigger-strength " + audio.TriggerStrengthPercent +
+                (audio.TriggersPressedOnly ? "" : " --audio-haptics-trigger-always") +
+                " --audio-haptics-trigger-side " + (audio.TriggerSide == 1 ? "left" : audio.TriggerSide == 2 ? "right" : "both");
+        }
+
         private static string BuildArguments(string profileName, TraySettings settings,
                                              int apexProfileSlot, string gameTitle)
+        {
+            return BuildArgumentsForMode(profileName, settings, apexProfileSlot, gameTitle,
+                settings != null && settings.DualBridgeEnabled);
+        }
+
+        private static string BuildArgumentsForMode(string profileName, TraySettings settings,
+                                             int apexProfileSlot, string gameTitle, bool dualBridge)
         {
             var arguments = BridgeArguments.Build(
                 profileName, false, 12, false, apexProfileSlot,
@@ -804,7 +913,7 @@ namespace ApexSenseBridgeTray.Services
                 speakerAudioGainPercent: settings != null ? settings.SpeakerAudioGainPercent : 50,
                 microphoneAudioRouting: settings != null && settings.MicrophoneAudioRoutingEnabled,
                 microphoneAudioDeviceId: settings != null ? settings.MicrophoneAudioDeviceId : null);
-            arguments = SelectBridgeCommand(arguments, settings != null && settings.DualBridgeEnabled);
+            arguments = SelectBridgeCommand(arguments, dualBridge);
             // Send all model profiles; only the engine's verified device selects
             // one. A stale UI label / hot swap can never select another model's data.
             // A manual bridge is commonly started after the game already opened
@@ -814,7 +923,7 @@ namespace ApexSenseBridgeTray.Services
             var releasePhysicalController = settings != null &&
                 string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
             return arguments +
-                (settings != null && settings.DualBridgeEnabled && !settings.DualRumbleMirrorEnabled
+                (settings != null && dualBridge && !settings.DualRumbleMirrorEnabled
                     ? " --no-rumble-mirror"
                     : string.Empty) +
                 (releasePhysicalController ? " --release-physical-controller" : string.Empty) +

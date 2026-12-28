@@ -1,3 +1,4 @@
+using System.Linq;
 using ApexSenseBridge.Common;
 using ApexSenseBridgeTray.Services;
 using System;
@@ -56,6 +57,31 @@ namespace ApexSenseBridgeTray.Models
         }
     }
 
+    public sealed class GameAudioHapticsTuning
+    {
+        public int StrengthPercent { get; set; } = 100;
+        public int DelayMs { get; set; } = 104;
+        public bool KeepGameVibration { get; set; } = true;
+        public bool TriggersEnabled { get; set; }
+        public int TriggerStrengthPercent { get; set; } = 65;
+        public bool TriggersPressedOnly { get; set; } = true;
+        public int TriggerSide { get; set; }
+
+        public GameAudioHapticsTuning Clone()
+        {
+            return new GameAudioHapticsTuning
+            {
+                StrengthPercent = Math.Max(0, Math.Min(200, StrengthPercent)),
+                DelayMs = Math.Max(40, Math.Min(304, DelayMs)),
+                KeepGameVibration = KeepGameVibration,
+                TriggersEnabled = TriggersEnabled,
+                TriggerStrengthPercent = Math.Max(0, Math.Min(100, TriggerStrengthPercent)),
+                TriggersPressedOnly = TriggersPressedOnly,
+                TriggerSide = Math.Max(0, Math.Min(2, TriggerSide))
+            };
+        }
+    }
+
     public class TraySettings
     {
         internal const int Apex6MaximumTriggerStrength = 200;
@@ -101,6 +127,95 @@ namespace ApexSenseBridgeTray.Models
         // move a stick to drive the virtual DualSense touchpad.
         // "center" = one touch from the centre, "split" = left stick left side
         // and right stick right side, "off" = disabled.
+        public bool WaitForControllerIndefinitely { get; set; } = true;
+        public bool AudioHapticsEnabled { get; set; } = true;
+        public bool AudioHapticsStandalone { get; set; }
+        public int AudioHapticsTriggerSide { get; set; }
+        public string AudioHapticsProcessName { get; set; } = string.Empty;
+        public int AudioHapticsStrengthPercent { get; set; } = 100;
+        public int AudioHapticsDelayMs { get; set; } = 104;
+        public bool AudioHapticsKeepGameVibration { get; set; } = true;
+        public bool AudioHapticsTriggersEnabled { get; set; }
+        public int AudioHapticsTriggerStrengthPercent { get; set; } = 65;
+        public bool AudioHapticsTriggersPressedOnly { get; set; } = true;
+        public Dictionary<string, bool> AudioHapticsGames { get; set; } = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, GameAudioHapticsTuning> AudioHapticsGameTunings { get; set; } =
+            new Dictionary<string, GameAudioHapticsTuning>(StringComparer.OrdinalIgnoreCase);
+
+        internal bool AnyAudioHapticsEnabled
+        {
+            get
+            {
+                lock (this) return AudioHapticsEnabled ||
+                    (AudioHapticsGames != null && AudioHapticsGames.Values.Any(enabled => enabled));
+            }
+        }
+
+        public GameAudioHapticsTuning GetGameAudioHapticsTuning(string normalizedOrTitle)
+        {
+            if (string.IsNullOrWhiteSpace(normalizedOrTitle)) return null;
+            lock (this)
+            {
+                if (AudioHapticsGameTunings == null) return null;
+                foreach (var item in AudioHapticsGameTunings)
+                    if (item.Value != null &&
+                        string.Equals(item.Key, normalizedOrTitle.Trim(), StringComparison.OrdinalIgnoreCase))
+                        return item.Value.Clone();
+                return null;
+            }
+        }
+
+        public GameAudioHapticsTuning ResolveGameAudioHapticsTuning(string normalizedOrTitle)
+        {
+            return GetGameAudioHapticsTuning(normalizedOrTitle) ?? new GameAudioHapticsTuning
+            {
+                StrengthPercent = AudioHapticsStrengthPercent,
+                DelayMs = AudioHapticsDelayMs,
+                KeepGameVibration = AudioHapticsKeepGameVibration,
+                TriggersEnabled = AudioHapticsTriggersEnabled,
+                TriggerStrengthPercent = AudioHapticsTriggerStrengthPercent,
+                TriggersPressedOnly = AudioHapticsTriggersPressedOnly,
+                TriggerSide = AudioHapticsTriggerSide
+            }.Clone();
+        }
+
+        public void SetGameAudioHapticsTuning(string normalized, string title, GameAudioHapticsTuning tuning)
+        {
+            lock (this)
+            {
+                if (AudioHapticsGameTunings == null)
+                    AudioHapticsGameTunings = new Dictionary<string, GameAudioHapticsTuning>(StringComparer.OrdinalIgnoreCase);
+                var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                AddCleanupKey(keys, normalized);
+                AddCleanupKey(keys, title);
+                RemoveDictionaryKeys(AudioHapticsGameTunings, keys);
+                if (tuning != null)
+                    foreach (var key in keys) AudioHapticsGameTunings[key] = tuning.Clone();
+            }
+        }
+
+        public bool? GetGameAudioHaptics(string title)
+        {
+            if (string.IsNullOrWhiteSpace(title)) return null;
+            lock (this)
+            {
+                if (AudioHapticsGames == null) return null;
+                foreach (var item in AudioHapticsGames)
+                    if (string.Equals(item.Key, title, StringComparison.OrdinalIgnoreCase)) return item.Value;
+            }
+            return null;
+        }
+        public void SetGameAudioHaptics(string title, bool? enabled)
+        {
+            if (string.IsNullOrWhiteSpace(title)) return;
+            lock (this)
+            {
+                if (AudioHapticsGames == null) AudioHapticsGames = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+                foreach (var key in AudioHapticsGames.Keys.Where(key => string.Equals(key, title, StringComparison.OrdinalIgnoreCase)).ToArray())
+                    AudioHapticsGames.Remove(key);
+                if (enabled.HasValue) AudioHapticsGames[title] = enabled.Value;
+            }
+        }
         public string TouchpadStickMode { get; set; }
         // Which expansion buttons arm the stick touchpad: one or several of
         // M1..M4, LM, RM, FN, TURBO. Canonical comma-separated list; "none"
@@ -319,7 +434,7 @@ namespace ApexSenseBridgeTray.Models
             Apex6Rate2kHz = true;
             DualBridgeEnabled = true;
             DualRumbleMirrorEnabled = true;
-            TouchpadStickMode = "center";
+            TouchpadStickMode = "both";
             TouchpadStickButtons = DefaultTouchpadStickButtons;
             TouchpadStickActivation = "hold";
             HapticThresholdPercent = 12;
@@ -910,6 +1025,8 @@ namespace ApexSenseBridgeTray.Models
                 if (!removed) return false;
 
                 if (GameTunings != null) RemoveDictionaryKeys(GameTunings, keys);
+                if (AudioHapticsGames != null) RemoveDictionaryKeys(AudioHapticsGames, keys);
+                if (AudioHapticsGameTunings != null) RemoveDictionaryKeys(AudioHapticsGameTunings, keys);
                 if (ApexProfileSlots != null) RemoveDictionaryKeys(ApexProfileSlots, keys);
                 if (ExcludedGames != null)
                     ExcludedGames.RemoveAll(item => item != null && keys.Contains(item.Trim()));
@@ -1058,10 +1175,9 @@ namespace ApexSenseBridgeTray.Models
             switch ((mode ?? string.Empty).Trim().ToLowerInvariant())
             {
                 case "off": return "off";
-                case "split":
-                case "sides": return "split";
-                case "center":
-                default: return "center";
+                case "left": return "left";
+                case "right": return "right";
+                default: return "both";
             }
         }
 
@@ -1090,20 +1206,19 @@ namespace ApexSenseBridgeTray.Models
 
         internal static string DefaultTouchpadStickButtons
         {
-            get { return string.Join(",", TouchpadStickButtonNames); }
+            get { return "FN"; }
         }
 
         // Accepts "all", "none" or a comma/semicolon/space/plus separated list
         // of button names (case-insensitive). Returns canonical order, "none"
-        // when nothing is selected, or all buttons when the value is empty or
-        // has no recognizable names (legacy settings used all buttons).
+        // when nothing is selected, or FN when the value is empty or invalid.
         internal static string NormalizeTouchpadStickButtons(string value)
         {
             if (string.IsNullOrWhiteSpace(value)) return DefaultTouchpadStickButtons;
             var tokens = value.Split(new[] { ',', ';', ' ', '\t', '\r', '\n', '+', '|' },
                 StringSplitOptions.RemoveEmptyEntries);
             if (tokens.Length == 1 && string.Equals(tokens[0].Trim(), "all", StringComparison.OrdinalIgnoreCase))
-                return DefaultTouchpadStickButtons;
+                return string.Join(",", TouchpadStickButtonNames);
             bool none = false;
             var selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string raw in tokens)
@@ -1151,7 +1266,8 @@ namespace ApexSenseBridgeTray.Models
             switch (NormalizeTouchpadStickMode(mode))
             {
                 case "off": return 0u;
-                case "split": return 2u;
+                case "left": return 3u;
+                case "right": return 4u;
                 default: return 1u;
             }
         }

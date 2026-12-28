@@ -419,6 +419,9 @@ bool Apex6HapticBridge::stop(std::string& error) noexcept {
         triggerSampleOffset_ = 0;
         leftPosition_ = 0;
         rightPosition_ = 0;
+        triggerPositionsAt_ = {};
+        audioGripGuard_ = {};
+        audioTriggerGuard_ = {};
         leftGripPhase_ = 0.0;
         rightGripPhase_ = 0.0;
         leftTriggerPrevious_ = 0;
@@ -456,7 +459,8 @@ void Apex6HapticBridge::handle(const DualSenseFeedback& feedback) {
     std::lock_guard lock(stateMutex_);
     if (feedback.kind == FeedbackKind::AudioHapticWaveform ||
         feedback.kind == FeedbackKind::AudioHapticWaveform2k) {
-        if (!routeGrips_) return;
+        const bool audioTriggerEnabled = (audioTriggerConfig_.load(std::memory_order_relaxed) & 1U) != 0;
+        if (!routeGrips_ && !(feedback.translatedGameAudio && audioTriggerEnabled)) return;
         const bool wide = feedback.kind == FeedbackKind::AudioHapticWaveform2k;
         if (wide && !rate2k_) return;
         waveformBlocks_.fetch_add(1, std::memory_order_relaxed);
@@ -476,6 +480,7 @@ void Apex6HapticBridge::handle(const DualSenseFeedback& feedback) {
         block.sequence = feedback.audioSequence;
         block.receivedAt = Clock::now();
         block.count = wide ? 16 : 8;
+        block.translatedGameAudio = feedback.translatedGameAudio;
         if (wide) {
             block.left = feedback.leftHapticSamples2k;
             block.right = feedback.rightHapticSamples2k;
@@ -699,6 +704,7 @@ void Apex6HapticBridge::updateTriggerPositions(
         std::lock_guard lock(stateMutex_);
         leftPosition_ = left;
         rightPosition_ = right;
+        triggerPositionsAt_ = Clock::now();
         observer = triggerPositionObserver_;
     }
     if (observer) observer(left, right);
@@ -796,6 +802,12 @@ void Apex6HapticBridge::setVibrationStrengthPercent(unsigned percent) noexcept {
                                     std::memory_order_relaxed);
 }
 
+void Apex6HapticBridge::setAudioTriggerVibration(bool enabled, unsigned strengthPercent, bool pressedOnly, unsigned side) noexcept {
+    const auto config = (enabled ? 1U : 0U) | (pressedOnly ? 2U : 0U) |
+        ((std::min)(side, 2U) << 2) | ((std::min)(strengthPercent, 100U) << 8);
+    audioTriggerConfig_.store(config, std::memory_order_relaxed);
+}
+
 void Apex6HapticBridge::setGripMute(bool mute) noexcept {
     gripMute_.store(mute, std::memory_order_relaxed);
 }
@@ -877,6 +889,7 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
     bool waveformRecentlyReceived = false;
     std::uint8_t leftPositionSnapshot = 0;
     std::uint8_t rightPositionSnapshot = 0;
+    bool triggerPositionsFresh = false;
     bool leftBurstFrame = false;
     bool rightBurstFrame = false;
     bool leftMixBurstFrame = false;
@@ -931,6 +944,8 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
         diagnosticGripCarrier = diagnosticGripCarrier_;
         leftPositionSnapshot = leftPosition_;
         rightPositionSnapshot = rightPosition_;
+        triggerPositionsFresh = triggerPositionsAt_.time_since_epoch().count() != 0 &&
+                                now - triggerPositionsAt_ < std::chrono::milliseconds(250);
         const auto leftBurstsBefore = leftTriggerState_.burstsStarted;
         const auto rightBurstsBefore = rightTriggerState_.burstsStarted;
         renderedLeftTrigger = renderApex6TriggerEffect(
@@ -1149,6 +1164,17 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
         leftTrigger[index] = capSample(leftTrigger[index]);
         rightTrigger[index] = capSample(rightTrigger[index]);
     }
+    const bool translatedAudio = waveform && waveform->translatedGameAudio;
+    const auto gripGain = audioGripGuard_.update(translatedAudio ?
+        (std::max)(leftPcmOutputPeak, rightPcmOutputPeak) : 0U, now);
+    if (translatedAudio && gripGain < 1000) {
+        for (std::size_t index = 0; index < count; ++index) {
+            if (leftPcmActive) output[index].leftGrip = applyApex6GripDuck(output[index].leftGrip, gripGain);
+            if (rightPcmActive) output[index].rightGrip = applyApex6GripDuck(output[index].rightGrip, gripGain);
+        }
+        leftPcmOutputPeak = leftPcmOutputPeak * gripGain / 1000;
+        rightPcmOutputPeak = rightPcmOutputPeak * gripGain / 1000;
+    }
     if (gripDucked) gripDuckedBlocks_.fetch_add(1, std::memory_order_relaxed);
     if (triggerLimited != 0) triggerLimitedSamples_.fetch_add(triggerLimited, std::memory_order_relaxed);
     if (routeGrips_ && leftPcmActive) updateMaximum(pcmOutputLeftPeak_, leftPcmOutputPeak);
@@ -1182,16 +1208,66 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
     }
     renderedSide_ = flydigi::apex6::TriggerRoute::Mute;
     route = flydigi::apex6::TriggerRoute::Mute;
+    const auto audioTrigger = audioTriggerConfig_.load(std::memory_order_relaxed);
+    const bool audioWanted = (audioTrigger & 1U) != 0 && translatedAudio &&
+                             peakLimit != 0 && (leftPcmActive || rightPcmActive);
+    const unsigned audioStrength = (audioTrigger >> 8) & 0x7FU;
+    const bool pressedOnly = (audioTrigger & 2U) != 0;
+    const unsigned audioSide = (audioTrigger >> 2) & 3U;
+    const bool audioLeft = audioWanted && audioSide != 2 && audioStrength != 0 &&
+        (!pressedOnly || (triggerPositionsFresh && leftPositionSnapshot >= kApex6AudioTriggerPressThreshold));
+    const bool audioRight = audioWanted && audioSide != 1 && audioStrength != 0 &&
+        (!pressedOnly || (triggerPositionsFresh && rightPositionSnapshot >= kApex6AudioTriggerPressThreshold));
+    const auto ceiling = std::clamp(triggerCeilingPercent_, kApex6TriggerCeilingMinimumPercent, 100U);
+    const int audioLimit = (std::min)(peakLimit, static_cast<int>((127U * ceiling + 50U) / 100U));
+    std::array<std::int8_t, 16> audioSamples{};
+    unsigned audioPeak = 0;
+    if (!firmwareEngaged_ && (audioLeft || audioRight)) {
+        for (std::size_t index = 0; index < count; ++index) {
+            audioSamples[index] = limitApex6TriggerSample(
+                apex6AudioTriggerSample(leftPcm[index], rightPcm[index], audioStrength), triggerCeilingPercent_);
+            const auto peak = (std::min)(audioLimit, std::abs(int(audioSamples[index])));
+            audioPeak = (std::max)(audioPeak, static_cast<unsigned>(peak));
+        }
+    }
+    const auto audioGain = audioTriggerGuard_.update(audioPeak, now);
     if (firmwareEngaged_) {
         triggerEnabled = false;
         dualFirmwareBlocks_.fetch_add(1, std::memory_order_relaxed);
         return output;
     }
+    using Route = flydigi::apex6::TriggerRoute;
+    const auto applyAudio = [&](Route target) {
+        const bool allowed = target == Route::Left ? audioLeft :
+            target == Route::Right ? audioRight : target == Route::Both && audioLeft && audioRight;
+        if (!allowed) return false;
+        bool active = false;
+        for (std::size_t index = 0; index < count; ++index) {
+            const auto sample = applyApex6GripDuck(audioSamples[index], audioGain);
+            if (sample != 0) {
+                // Keep the native sample, even if dual native mixing already
+                // exceeded the optional soft ceiling. Audio adds no headroom.
+                const int limit = (std::max)(std::abs(int(output[index].trigger)), audioLimit);
+                output[index].trigger = mixApex6AudioTrigger(output[index].trigger, sample, limit);
+            }
+            active = active || output[index].trigger != 0;
+        }
+        return active;
+    };
     triggerEnabled = leftActive || rightActive;
-    if (!triggerEnabled) return output;
+    if (!triggerEnabled) {
+        // With no native samples, route the optional audio according to the
+        // physical trigger positions. Both uses the controller's shared stream.
+        route = audioLeft && audioRight ? Route::Both : audioLeft ? Route::Left :
+                audioRight ? Route::Right : Route::Mute;
+        triggerEnabled = applyAudio(route);
+        renderedSide_ = triggerEnabled ? route : Route::Mute;
+        if (!triggerEnabled) route = Route::Mute;
+        return output;
+    }
     route = decision.route;
     renderedSide_ = route;
-    if (route == flydigi::apex6::TriggerRoute::Both && decision.mix && !dualInput.identical) {
+    if (route == Route::Both && decision.mix && !dualInput.identical) {
         std::uint64_t clipped = 0;
         for (std::size_t index = 0; index < count; ++index) {
             const int sum = static_cast<int>(leftTrigger[index]) + static_cast<int>(rightTrigger[index]);
@@ -1201,6 +1277,7 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
         }
         if (clipped != 0) dualMixClippedSamples_.fetch_add(clipped, std::memory_order_relaxed);
         dualMixFrames_.fetch_add(1, std::memory_order_relaxed);
+        (void)applyAudio(route);
         return output;
     }
     if (route == flydigi::apex6::TriggerRoute::Both) {
@@ -1208,6 +1285,7 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
             output[index].trigger = leftTrigger[index];
         }
         bothTriggerFrames_.fetch_add(1, std::memory_order_relaxed);
+        (void)applyAudio(route);
         return output;
     }
     const bool chooseRight = route == flydigi::apex6::TriggerRoute::Right;
@@ -1217,6 +1295,7 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
     }
     (chooseRight ? rightTriggerFrames_ : leftTriggerFrames_)
         .fetch_add(1, std::memory_order_relaxed);
+    (void)applyAudio(route);
     return output;
 }
 

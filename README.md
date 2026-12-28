@@ -1,4 +1,4 @@
-# ApexSenseBridge Extended 1.2.9
+# ApexSenseBridge Extended 1.2.10
 
 **Flydigi APEX controllers with native DualSense features on Windows.**
 
@@ -13,9 +13,9 @@ ApexSenseBridge Extended is a Windows controller bridge for **Flydigi APEX 4, AP
 
 <img width="1135" height="713" alt="изображение" src="https://github.com/user-attachments/assets/6465cc8d-a3c7-4ef0-85c5-c8a6e0637403" />
 
-## What's new in 1.2.9
+## What's new in 1.2.10
 
-Version **1.2.9** completes localization in all nine supported languages and improves charging-dock synchronization. It restores the original lighting when profile sync is disabled, supports recovery of matching Space Station Web animations or a fallback preset, shows restoration progress, and fixes the maximized dock editor layout.
+APEX 6 Pro can now generate haptics from game audio, with adjustable strength, delay and trigger effects. Audio haptics can run alongside game feedback or independently. Settings are organized into tabs, with per-game controls and improved controller recovery.
 
 ## What's new in 1.2.8
 
@@ -318,7 +318,7 @@ The current stable release is a portable ZIP. Check its published SHA-256 before
 
 ### Code signing policy
 
-The fork's SignPath installer workflow requires a configured signing project and certificate. The 1.2.9 portable release is distributed without a project Authenticode signature. The bundled USBip and HidHide installers are upstream packages with pinned hashes. The patched VIIPER source reference and license are included.
+The fork's SignPath installer workflow requires a configured signing project and certificate. The 1.2.10 portable release is distributed without a project Authenticode signature. The bundled USBip and HidHide installers are upstream packages with pinned hashes. The patched VIIPER source reference and license are included.
 
 The source contains [SignPath artifact configurations](signpath/) and a [release workflow](.github/workflows/release.yml) for signed packaging when configuration and approval are available.
 
@@ -360,7 +360,7 @@ The logs are stored in `%LOCALAPPDATA%\ApexSenseBridge\logs`, including `tray_br
 .\scripts\build-tray-app.ps1
 .\scripts\build-updater.ps1
 ctest --test-dir .\build-win -C Release --output-on-failure
-.\scripts\verify-version-consistency.ps1 -ExpectedVersion v1.2.9
+.\scripts\verify-version-consistency.ps1 -ExpectedVersion v1.2.10
 .\scripts\build-portable.ps1 -SkipBuild
 ```
 

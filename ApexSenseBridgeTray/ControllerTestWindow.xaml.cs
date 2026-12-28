@@ -52,6 +52,10 @@ namespace ApexSenseBridgeTray
         {
             this.settings = settings ?? TraySettings.Load();
             InitializeComponent();
+            WindowChromeSupport.ConstrainMaximizedToWorkArea(this);
+            var work = SystemParameters.WorkArea;
+            MinWidth = Width = Math.Min(Width, work.Width - 16);
+            MinHeight = Height = Math.Min(Height, work.Height - 16);
             WindowCorners.ApplyRounded(this);
 
             testService = new ControllerTestService(() => this.settings.SelectedControllerKey);
@@ -137,12 +141,9 @@ namespace ApexSenseBridgeTray
             testService.KillActiveTestProcess();
         }
 
-        private void OnWindowDrag(object sender, MouseButtonEventArgs e)
+        private void OnMaximizeClick(object sender, RoutedEventArgs e)
         {
-            if (e.LeftButton == MouseButtonState.Pressed)
-            {
-                DragMove();
-            }
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
         }
 
         private void OnCloseClick(object sender, RoutedEventArgs e)

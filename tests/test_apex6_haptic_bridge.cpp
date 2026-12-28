@@ -3161,6 +3161,107 @@ ShapingRun runShaping(unsigned duck, unsigned ceiling, std::uint8_t position,
     return run;
 }
 
+void testAudioSustainGuard() {
+    using namespace asb::dualsense;
+    Apex6AudioSustainGuard guard;
+    auto now = Apex6AudioSustainGuard::Clock::now();
+    const auto next = [&](unsigned peak) {
+        now += std::chrono::milliseconds(8);
+        return guard.update(peak, now);
+    };
+    // Quiet continuous audio and short, strong effects stay at full strength.
+    for (unsigned i = 0; i < 250; ++i) assert(next(32) == 1000);
+    for (unsigned i = 0; i < 90; ++i) assert(next(96) == 1000);
+    for (unsigned i = 0; i < 50; ++i) next(0);
+    for (unsigned i = 0; i < 99; ++i) assert(next(127) == 1000);
+    assert(next(127) == 975);
+    for (unsigned i = 0; i < 30; ++i) next(127);
+    assert(next(127) == 350);
+    for (unsigned i = 0; i < 15; ++i) assert(next(0) == 350);
+    assert(next(96) == 350);
+    for (unsigned i = 0; i < 32; ++i) next(32);
+    assert(next(127) == 1000);
+    for (unsigned i = 0; i < 140; ++i) next(96);
+    now += std::chrono::milliseconds(300);
+    assert(next(127) == 1000);
+}
+
+void testAudioTriggerVibration() {
+    using namespace asb::dualsense;
+    using namespace asb::flydigi;
+    using Route = apex6::TriggerRoute;
+
+    // Signed audio is converted to a bounded motor signal. Native effects win
+    // over an opposing audio sample; clipping does not scale weak effects.
+    assert(apex6AudioTriggerSample(32767, 0, 100) == 127);
+    assert(apex6AudioTriggerSample(0, -32768, 100) == -127);
+    assert(apex6AudioTriggerSample(1000, 0, 0) == 0);
+    assert(mixApex6AudioTrigger(20, -40, 100) == 20);
+    assert(mixApex6AudioTrigger(20, 40, 48) == 48);
+
+    struct Result { int peak = 0; unsigned frames = 0; int grip = 0; };
+    const auto run = [](bool enabled, bool translated, bool pressedOnly,
+                        std::uint8_t left, std::uint8_t right, unsigned limit,
+                        unsigned strength, Route expected, bool muted = false, bool grips = true, bool staleInput = false, unsigned side = 0) {
+        auto* transport = new FakeApex6Transport();
+        Apex5Device device{TransportPtr(transport)};
+        std::string error;
+        assert(device.verifyIdentity(error));
+        Apex6HapticBridge bridge(device, {}, grips, limit);
+        bridge.setAudioTriggerVibration(enabled, strength, pressedOnly, side);
+        bridge.setTriggerEffectsOff(muted);
+        bridge.updateTriggerPositions(left, right);
+        if (staleInput) std::this_thread::sleep_for(std::chrono::milliseconds(260));
+        assert(bridge.start(error));
+        DualSenseFeedback waveform{};
+        waveform.kind = FeedbackKind::AudioHapticWaveform;
+        waveform.translatedGameAudio = translated;
+        waveform.leftHapticSamples.fill(28000);
+        waveform.rightHapticSamples.fill(-28000);
+        for (unsigned sequence = 1; sequence <= 5; ++sequence) {
+            waveform.audioSequence = sequence;
+            bridge.handle(waveform);
+            std::this_thread::sleep_for(std::chrono::milliseconds(12));
+        }
+        assert(bridge.stop(error));
+        Result result;
+        for (const auto& report : transport->writes) {
+            if (report.size() != 33 || report[3] != apex6::kCmdRealtimeMotor) continue;
+            bool nonzero = false;
+            for (std::size_t sample = 0; sample < 8; ++sample) {
+                const int value = std::abs(int(report[6 + sample * 3]) - 128);
+                result.peak = (std::max)(result.peak, value);
+                result.grip = (std::max)(result.grip, std::abs(int(report[7 + sample * 3]) - 128));
+                nonzero = nonzero || value != 0;
+            }
+            if (nonzero) {
+                ++result.frames;
+                assert((report[5] & 4U) != 0);
+                assert((report[5] & 3U) == static_cast<unsigned>(expected));
+            }
+        }
+        return result;
+    };
+    assert(run(false, true, false, 0, 0, 100, 100, Route::Mute).peak == 0);
+    assert(run(true, false, false, 0, 0, 100, 100, Route::Mute).peak == 0);
+    assert(run(true, true, true, 0, 0, 100, 100, Route::Mute).peak == 0);
+    assert(run(true, true, true, 180, 0, 100, 100, Route::Mute, false, true, true).peak == 0);
+    const auto left = run(true, true, true, 180, 0, 50, 100, Route::Left);
+    assert(left.peak > 0 && left.peak <= 48 && left.frames > 0 && left.grip > 0);
+    const auto right = run(true, true, true, 0, 180, 100, 65, Route::Right);
+    assert(right.peak > 0 && right.peak <= 96);
+    const auto both = run(true, true, false, 0, 0, 100, 100, Route::Both);
+    assert(both.peak > 0 && both.peak <= 96);
+    assert(run(true, true, false, 0, 0, 100, 100, Route::Left, false, true, false, 1).peak > 0);
+    assert(run(true, true, false, 0, 0, 100, 100, Route::Right, false, true, false, 2).peak > 0);
+    assert(run(true, true, true, 0, 180, 100, 100, Route::Mute, false, true, false, 1).peak == 0);
+    assert(run(true, true, false, 0, 0, 0, 100, Route::Mute).peak == 0);
+    assert(run(true, true, false, 0, 0, 100, 0, Route::Mute).peak == 0);
+    assert(run(true, true, false, 0, 0, 100, 100, Route::Mute, true).peak == 0);
+    const auto triggersOnly = run(true, true, false, 0, 0, 100, 65, Route::Both, false, false);
+    assert(triggersOnly.peak > 0 && triggersOnly.grip == 0);
+}
+
 void testShapingBridge() {
     const auto baseline = runShaping(0, 100, 200);
     assert(baseline.maximumGrip > 0 && baseline.maximumTrigger > 0);
@@ -3644,6 +3745,8 @@ int main() {
     testApex6OneKilohertzIgnoresWideBlocksAndKeepsInterpolation();
     testShapingHelpers();
     testShapingBridge();
+    testAudioSustainGuard();
+    testAudioTriggerVibration();
     testTriggerReleaseSendsExplicitZeroFrames();
     testRepeatedTriggerOffStillClearsEffect();
     testIdleSkipsFramesAndWakesImmediately();
