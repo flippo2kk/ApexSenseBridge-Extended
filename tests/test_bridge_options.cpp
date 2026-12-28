@@ -186,6 +186,16 @@ int main() {
            triggerAudio.options.audioHapticsTriggerStrengthPercent == 80 &&
            !triggerAudio.options.audioHapticsTriggersPressedOnly);
     assert(!parse({"--audio-haptics-trigger-strength", "101"}).succeeded);
+    auto water = parse({"--audio-haptics-water", "60,70,200,30,85,40,800,55,50,45,600,65,20,35,1500,70,75,95,350,65,0,50,3000,95"});
+    assert(water.succeeded && water.options.audioHapticsMix.water.values[22] == 3000);
+    assert(!parse({"--audio-haptics-water", "1,2,3"}).succeeded);
+    assert(!parse({"--audio-haptics-water", "60,70,200,30,85,40,800,55,50,45,600,65,20,35,1500,70,75,95,350,65,0,50,3001,95"}).succeeded);
+    auto mix = parse({"--audio-haptics-mix", "0,100,150,200,30,70,0,85,110,15,50,80,40,90,3,75"});
+    assert(mix.succeeded && mix.options.audioHapticsMix.values[3] == 200 &&
+           mix.options.audioHapticsMix.values[15] == 75);
+    assert(!parse({"--audio-haptics-mix", "0,1,2"}).succeeded);
+    assert(!parse({"--audio-haptics-mix", "0,100,150,201,30,70,0,85,110,15,50,80,40,90,3,75"}).succeeded);
+    assert(!parse({"--audio-haptics-mix", "0,100,150,200,30,70,0,85,110,15,50,80,40,90,3,75,"}).succeeded);
     assert(!parse({"--touchpad-stick-mode"}).succeeded);
     assert(parse({"--touchpad-stick-buttons", "LM"}).options.touchpadStickButtons ==
            asb::dualsense::kTouchpadStickButtonLM);

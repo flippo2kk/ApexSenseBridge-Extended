@@ -57,6 +57,44 @@ namespace ApexSenseBridgeTray.Models
         }
     }
 
+    public sealed class AudioHapticsMix
+    {
+        // First 16 values match Apex6AudioMix. Rhythm strength uses the original session field.
+        internal static readonly string[] Names = { "Clash", "Strike", "Swing", "Shot", "Step", "Engine",
+            "Water", "Action", "Threshold", "Floor", "Bass", "Mid", "High", "Air", "AttackMs", "RhythmHz", "Rhythm" };
+        internal static readonly int[] Minimum = { 0,0,0,0,0,0,0,0,20,0,0,0,0,0,1,20,0 };
+        internal static readonly int[] Maximum = { 200,200,200,200,200,200,200,200,180,100,200,200,200,200,30,200,100 };
+        public int[] Values { get; set; } = new[] { 100,100,100,100,100,100,100,100,100,0,100,100,100,100,1,70,80 };
+
+        internal static readonly string[] WaterNames = { "WaterEntry", "Swim", "Dive", "Underwater", "Surface", "Waves", "Whistle" };
+        internal static readonly string[] EffectNames = { "WaterEntry", "Swim", "Dive", "Underwater", "Surface", "Waves", "Whistle",
+            "Clash", "Strike", "Swing", "Shot", "Step", "Engine", "Rhythm" };
+        internal static readonly int[] WaterMinimum = { 0, 20, 100, 20 };
+        internal static readonly int[] WaterMaximum = { 200, 200, 3000, 95 };
+        // Fourteen groups of strength, carrier Hz, duration/cycle ms and detection threshold.
+        public int[] Water { get; set; } = new[] {
+            100,85,450,65, 75,55,900,65, 90,45,600,65,
+            45,35,1500,70, 85,95,350,65, 60,50,2000,70,
+            85,145,350,70, 100,150,240,50, 100,62,240,50, 100,90,130,50,
+            100,95,240,50, 100,78,240,35, 100,36,500,75, 100,70,70,60
+        };
+
+        public AudioHapticsMix Clone()
+        {
+            var mix = new AudioHapticsMix();
+            if (Values != null)
+                for (int i = 0; i < Math.Min(Values.Length, Names.Length); i++)
+                    mix.Values[i] = Math.Max(Minimum[i], Math.Min(Maximum[i], Values[i]));
+            if (Water != null)
+                for (int i = 0; i < Math.Min(Water.Length, mix.Water.Length); i++)
+                {
+                    int field = i % WaterMinimum.Length;
+                    mix.Water[i] = Math.Max(i >= 24 && field == 2 ? 20 : WaterMinimum[field], Math.Min(WaterMaximum[field], Water[i]));
+                }
+            return mix;
+        }
+    }
+
     public sealed class GameAudioHapticsTuning
     {
         public int StrengthPercent { get; set; } = 100;
@@ -67,10 +105,13 @@ namespace ApexSenseBridgeTray.Models
         public bool TriggersPressedOnly { get; set; } = true;
         public int TriggerSide { get; set; }
 
+        public AudioHapticsMix Mix { get; set; }
+
         public GameAudioHapticsTuning Clone()
         {
             return new GameAudioHapticsTuning
             {
+                Mix = Mix?.Clone(),
                 StrengthPercent = Math.Max(0, Math.Min(200, StrengthPercent)),
                 DelayMs = Math.Max(40, Math.Min(304, DelayMs)),
                 KeepGameVibration = KeepGameVibration,
@@ -133,6 +174,7 @@ namespace ApexSenseBridgeTray.Models
         public int AudioHapticsTriggerSide { get; set; }
         public string AudioHapticsProcessName { get; set; } = string.Empty;
         public int AudioHapticsStrengthPercent { get; set; } = 100;
+        public AudioHapticsMix AudioMix { get; set; } = new AudioHapticsMix();
         public int AudioHapticsDelayMs { get; set; } = 104;
         public bool AudioHapticsKeepGameVibration { get; set; } = true;
         public bool AudioHapticsTriggersEnabled { get; set; }
@@ -167,7 +209,7 @@ namespace ApexSenseBridgeTray.Models
 
         public GameAudioHapticsTuning ResolveGameAudioHapticsTuning(string normalizedOrTitle)
         {
-            return GetGameAudioHapticsTuning(normalizedOrTitle) ?? new GameAudioHapticsTuning
+            var tuning = GetGameAudioHapticsTuning(normalizedOrTitle) ?? new GameAudioHapticsTuning
             {
                 StrengthPercent = AudioHapticsStrengthPercent,
                 DelayMs = AudioHapticsDelayMs,
@@ -177,6 +219,8 @@ namespace ApexSenseBridgeTray.Models
                 TriggersPressedOnly = AudioHapticsTriggersPressedOnly,
                 TriggerSide = AudioHapticsTriggerSide
             }.Clone();
+            if (tuning.Mix == null) tuning.Mix = AudioMix?.Clone() ?? new AudioHapticsMix();
+            return tuning;
         }
 
         public void SetGameAudioHapticsTuning(string normalized, string title, GameAudioHapticsTuning tuning)

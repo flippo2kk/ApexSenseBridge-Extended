@@ -112,6 +112,8 @@
             </Border>
 
             <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                <Button x:Name="BtnStopBridge" Style="{StaticResource DialogButton}" Margin="0,0,10,0"
+                        Click="OnStopBridgeClick" Visibility="Collapsed"/>
                 <Button x:Name="BtnRetry" Style="{StaticResource DialogSecondaryButton}" Margin="0,0,10,0"
                         Click="OnRetryClick" Visibility="Collapsed"/>
                 <Button x:Name="BtnBrowser" Style="{StaticResource DialogSecondaryButton}" Margin="0,0,10,0"

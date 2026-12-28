@@ -149,6 +149,18 @@
                                 </Border>
                             </Button>
 
+                            <Button x:Name="BtnHeaderRestartBridge" Style="{StaticResource HeaderControllerButton}"
+                                    Margin="0,0,14,0" VerticalAlignment="Center" Click="OnRestartBridgeClick"
+                                    ToolTip="{DynamicResource Loc_RestartBridge}" AutomationProperties.Name="{DynamicResource Loc_RestartBridge}"
+                                    Visibility="Collapsed">
+                                <Border CornerRadius="17" Height="34" Width="34" Background="#C52D3C">
+                                    <Path Data="M 20,8 A 8,8 0 1 0 20,15 M 20,3 L 20,8 L 15,8"
+                                          Stroke="White" StrokeThickness="1.8"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Width="16" Height="16" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                            </Button>
+
                             <Button x:Name="BtnHeaderFirmwareUpdate" Style="{StaticResource HeaderControllerButton}"
                                     Margin="0,0,14,0" VerticalAlignment="Center" Click="OnOpenFirmwareUpdateClick"
                                     ToolTip="{DynamicResource Loc_FirmwareUpdateHint}" Focusable="False"
@@ -979,6 +991,7 @@
                                                         <TextBlock Text="{DynamicResource Loc_AudioHapticsTriggersPressedOnly}" Style="{StaticResource RowLabel}" TextWrapping="Wrap" Margin="0,0,8,0"/>
                                                     </DockPanel>
                                                 </StackPanel>
+                                                <local:AudioMixPanel x:Name="GameAudioMix" Margin="0,0,0,8"/>
                                                 <Button x:Name="BtnResetGameAudioHaptics" Style="{StaticResource BtnSecondary}" Click="OnResetGameAudioHapticsClick"
                                                         Content="{DynamicResource Loc_ResetToDefault}" HorizontalAlignment="Stretch" MinHeight="34"/>
                                             </StackPanel>
@@ -1802,6 +1815,52 @@
                                                 </Grid>
                                             </StackPanel>
                                         </Border>
+                                        <local:AudioMixPanel x:Name="GlobalAudioMix" Margin="4,8,4,4"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource SettingsCard}">
+                                    <StackPanel Margin="4,0">
+                                        <ContentControl Content="{DynamicResource Loc_MixLearn}" Style="{StaticResource SettingsHeading}"
+                                                        Tag="M 2,12 H 7 M 17,12 H 22 M 7,7 L 12,2 L 17,7 V 17 L 12,22 L 7,17 Z M 7,7 L 17,17 M 7,17 L 17,7"/>
+                                        <TextBlock x:Name="SoundModel" Style="{StaticResource SettingsLabel}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{DynamicResource Loc_MixLearnHint}" Style="{StaticResource SettingsHint}"/>
+                                        <TextBlock Text="{DynamicResource Loc_MixWaterLearning}" Style="{StaticResource SettingsHint}"/>
+                                        <StackPanel x:Name="TrainingControls">
+                                            <ComboBox x:Name="SoundTarget" Style="{StaticResource ExecutableCombo}" Margin="0,5" DisplayMemberPath="Label"
+                                                      SelectionChanged="OnSoundTargetChanged" AutomationProperties.Name="{DynamicResource Loc_MixEvents}"/>
+                                            <WrapPanel>
+                                                <Button Name="SoundPositive" Content="{DynamicResource Loc_MixPositive}" Style="{StaticResource BtnSecondary}" Click="ChooseSoundFiles" Margin="0,4,8,4"/>
+                                                <Button Name="SoundNegative" Content="{DynamicResource Loc_MixNegative}" Style="{StaticResource BtnSecondary}" Click="ChooseSoundFiles" Margin="0,4,8,4"/>
+                                            </WrapPanel>
+                                            <TextBlock Text="{DynamicResource Loc_MixRecordHint}" Style="{StaticResource SettingsHint}"/>
+                                            <WrapPanel>
+                                                <Button Name="RecordPositive" Content="{DynamicResource Loc_MixRecordYes}" Style="{StaticResource BtnSecondary}" Click="RecordSoundClick" Margin="0,4,8,4"/>
+                                                <Button Name="RecordNegative" Content="{DynamicResource Loc_MixRecordNo}" Style="{StaticResource BtnSecondary}" Click="RecordSoundClick" Margin="0,4,8,4"/>
+                                            </WrapPanel>
+                                            <TextBlock Text="{DynamicResource Loc_MixHotkeyHint}" Style="{StaticResource SettingsHint}"/>
+                                            <ComboBox x:Name="SoundKeys" Style="{StaticResource ExecutableCombo}" Margin="0,5"
+                                                      AutomationProperties.Name="{DynamicResource Loc_MixHotkeyHint}"
+                                                      SelectionChanged="ChangeSoundKeys" SelectedIndex="0">
+                                                <ComboBoxItem Content="{DynamicResource Loc_MixKeysOff}"/>
+                                                <ComboBoxItem Content="Ctrl + Shift + F9   /   Ctrl + Shift + F10"/>
+                                                <ComboBoxItem Content="F9   /   F10"/>
+                                                <ComboBoxItem Content="F7   /   F8"/>
+                                                <ComboBoxItem Content="Ctrl + F7   /   Ctrl + F8"/>
+                                            </ComboBox>
+                                            <TextBlock x:Name="SoundExamples" Style="{StaticResource SettingsHint}"/>
+                                            <TextBlock Text="{DynamicResource Loc_ClipHint}" Style="{StaticResource SettingsHint}"/>
+                                            <ScrollViewer MaxHeight="230" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,5">
+                                                <StackPanel x:Name="ClipRows"/>
+                                            </ScrollViewer>
+                                            <WrapPanel>
+                                                <Button Name="TrainSound" Content="{DynamicResource Loc_MixTrain}" Style="{StaticResource BtnSecondary}" Click="TrainSoundClick" Margin="0,4,8,4"/>
+                                                <Button Name="ActivateSound" Content="{DynamicResource Loc_MixActivate}" Style="{StaticResource BtnSecondary}" Click="ChangeSoundModel" Margin="0,4,8,4"/>
+                                                <Button Name="UndoSound" Content="{DynamicResource Loc_MixUndo}" Style="{StaticResource BtnSecondary}" Click="ChangeSoundModel" Margin="0,4,8,4"/>
+                                                <Button Name="StockSound" Content="{DynamicResource Loc_MixStock}" Style="{StaticResource BtnSecondary}" Click="ChangeSoundModel" Margin="0,4,8,4"/>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                        <TextBlock Name="SoundResult" Style="{StaticResource SettingsHint}" Foreground="{DynamicResource SettingsAccent}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{DynamicResource Loc_MixRestart}" Style="{StaticResource SettingsHint}"/>
                                     </StackPanel>
                                 </Border>
                                 </StackPanel>

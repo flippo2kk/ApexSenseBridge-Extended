@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dualsense/Apex6EffectVoices.h"
+#include "dualsense/Apex6Water.h"
 #include "dualsense/DualSenseFeedback.h"
 
 #include <array>
@@ -17,6 +18,7 @@ struct Apex6EventFrame {
     Apex6EffectScores effects{};
     float waterLevel = 0.0F;
     bool splash = false;
+    WaterFrame water{};
 };
 
 class Apex6EventRecognizer {
@@ -33,10 +35,12 @@ public:
     [[nodiscard]] bool hasRhythm() const noexcept { return rhythmOutput_ < outputs_; }
     [[nodiscard]] bool hasEffects() const noexcept { return hasEffects_; }
     void process(const float* interleavedStereo, std::size_t frames, std::vector<float>& scores,
-                 std::vector<float>* rhythm = nullptr, std::vector<Apex6EventFrame>* events = nullptr);
+                 std::vector<float>* rhythm = nullptr, std::vector<Apex6EventFrame>* events = nullptr,
+                 std::vector<float>* hiddenStates = nullptr);
     void reset();
 
 private:
+    friend class Apex6SoundTrainer;
     static constexpr std::size_t kTaps = 145;
     static constexpr std::size_t kDecimation = 3;
     static constexpr std::size_t kWindow = 400;
@@ -51,6 +55,13 @@ private:
     [[nodiscard]] float score(std::size_t output) const;
     void analyseSplash(const Spectrum& magnitude, Apex6EventFrame& event);
 
+    // Optional WTR1 trailer after the original ASBE output biases.
+    static constexpr std::uint32_t kWaterMagic = 0x31525457U;
+    std::size_t baseBytes_ = 0;
+    std::uint32_t waterMask_ = 0;
+    std::array<std::vector<float>, kExtraCount> waterWeights_;
+    unsigned whistleHops_ = 0;
+    WaterDetector waterDetector_;
     float bodyBackground_ = 0.0F;
     float sprayBackground_ = 0.0F;
     unsigned splashEvidence_ = 0;
@@ -106,6 +117,9 @@ struct Apex6EventGateConfig {
     double rhythmFrequencyHz = 70.0;
     double rhythmDecayMs = 16.0;
     double effectStrength = 1.0;
+    double actionStrength = 1.0;
+    double waterStrength = 1.0;
+    Apex6WaterMix water{};
     Apex6EffectVoicesConfig effects{};
 };
 
@@ -170,9 +184,13 @@ private:
     double current_ = 0.0;
     double blast_ = 0.0;
     Apex6BeatDetector detector_;
-    std::array<double, kThumpSamples> thumpShape_{};
+    std::vector<double> thumpShape_;
+    unsigned whistleAge_ = 3000, whistleQuiet_ = 0;
+    bool whistleArmed_ = true;
+    double whistleGain_ = 0;
     std::vector<Thump> thumps_;
     Apex6EffectVoices voices_;
+    WaterVoices waterVoices_;
     std::deque<std::array<double, 2>> rhythmHistory_;
 };
 

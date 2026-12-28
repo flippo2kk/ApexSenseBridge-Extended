@@ -36,6 +36,8 @@ private:
 struct Apex6EffectVoicesConfig {
     std::array<double, kApex6EffectCount> strength{1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
     std::array<double, kApex6EffectCount> threshold{0.5, 0.5, 0.5, 0.5, 0.35, 0.0};
+    std::array<unsigned, kApex6EffectCount> duration{240,240,130,240,240,500};
+    std::array<unsigned, kApex6EffectCount> frequency{150,62,90,95,78,36};
     double engineOnScore = 0.75;
     double engineOffScore = 0.5;
     std::size_t engineScores = 400;
@@ -59,7 +61,6 @@ public:
 
 private:
     static constexpr std::size_t kShapes = kApex6EffectCount - 1;
-    static constexpr std::size_t kShapeSamples = 240;
     static constexpr std::uint64_t kHitGap = 7;
     static constexpr std::uint64_t kHoofGap = 150;
     static constexpr std::uint64_t kFencingGap = 1500;
@@ -88,7 +89,7 @@ private:
     [[nodiscard]] bool hearStep(double score, bool sure) noexcept;
 
     Apex6EffectVoicesConfig config_;
-    std::array<std::array<double, kShapeSamples>, kShapes> shapes_{};
+    std::array<std::vector<double>, kShapes> shapes_{};
     std::array<Apex6BeatDetector, kShapes> detectors_;
     std::vector<Voice> voices_;
     std::deque<double> engine_;

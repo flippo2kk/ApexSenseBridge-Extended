@@ -27,17 +27,20 @@ namespace ApexSenseBridgeTray
     {
         private readonly FirmwareUpdateService service;
         private readonly string currentVersionOverride;
+        private readonly Func<System.Threading.Tasks.Task<bool>> stopBridge;
         private bool closed;
         private bool checking;
 
         public FirmwareUpdateLaunch Choice { get; private set; }
 
-        public FirmwareUpdateWindow(FirmwareUpdateService service, string currentVersionOverride = null)
+        public FirmwareUpdateWindow(FirmwareUpdateService service, string currentVersionOverride = null,
+            Func<System.Threading.Tasks.Task<bool>> stopBridge = null)
         {
             InitializeComponent();
             WindowCorners.ApplyRounded(this);
             this.service = service ?? new FirmwareUpdateService();
             this.currentVersionOverride = currentVersionOverride;
+            this.stopBridge = stopBridge;
             TxtTitle.Text = LocalizationManager.Get("Loc_FirmwareUpdateTitle");
             TxtSubtitle.Text = LocalizationManager.Get("Loc_FirmwareUpdateSubtitle");
             Title = TxtTitle.Text;
@@ -108,6 +111,7 @@ namespace ApexSenseBridgeTray
             TxtMessage.Text = LocalizationManager.Get("Loc_FirmwareUpdateCheckingHint");
             NotesSection.Visibility = Visibility.Collapsed;
             TxtNotes.Text = string.Empty;
+            BtnStopBridge.Visibility = Visibility.Collapsed;
             BtnRetry.Visibility = Visibility.Collapsed;
             BtnBrowser.Visibility = Visibility.Collapsed;
             BtnSpaceStation.Visibility = Visibility.Collapsed;
@@ -117,6 +121,7 @@ namespace ApexSenseBridgeTray
 
         private void ApplyResult(FirmwareUpdateResult result)
         {
+            BtnStopBridge.Visibility = Visibility.Collapsed;
             BtnRetry.Visibility = Visibility.Collapsed;
             BtnBrowser.Visibility = Visibility.Collapsed;
             BtnSpaceStation.Visibility = Visibility.Collapsed;
@@ -174,8 +179,13 @@ namespace ApexSenseBridgeTray
                     TxtStatus.Text = LocalizationManager.Get("Loc_FirmwareUpdateBridgeActiveTitle");
                     TxtMessage.Text = LocalizationManager.Get("Loc_FirmwareUpdateBridgeActiveBody");
                     BtnRetry.Content = LocalizationManager.Get("Loc_FirmwareUpdateRetry");
-                    BtnRetry.Style = (Style)FindResource("DialogButton");
+                    BtnRetry.Style = (Style)FindResource("DialogSecondaryButton");
                     BtnRetry.Visibility = Visibility.Visible;
+                    if (stopBridge != null)
+                    {
+                        BtnStopBridge.Content = LocalizationManager.Get("Loc_FirmwareStopBridgeCheck");
+                        BtnStopBridge.Visibility = Visibility.Visible;
+                    }
                     break;
 
                 case FirmwareCheckStatus.NoController:
@@ -201,6 +211,29 @@ namespace ApexSenseBridgeTray
                     BtnRetry.Visibility = Visibility.Visible;
                     break;
             }
+        }
+
+        private async void OnStopBridgeClick(object sender, RoutedEventArgs e)
+        {
+            if (checking || closed || stopBridge == null) return;
+            checking = true;
+            BtnStopBridge.IsEnabled = false;
+            BtnRetry.IsEnabled = false;
+            bool stopped = false;
+            try { stopped = await stopBridge(); }
+            catch (Exception ex)
+            {
+                try { AppLog.WriteLine("tray_crash.log", "[FirmwareUpdate] Stop bridge failed: " + ex); } catch { }
+            }
+            finally
+            {
+                checking = false;
+                BtnStopBridge.IsEnabled = true;
+                BtnRetry.IsEnabled = true;
+            }
+            if (closed) return;
+            if (stopped) StartCheck();
+            else TxtMessage.Text = LocalizationManager.Get("Loc_FirmwareStopBridgeFailed");
         }
 
         private void OnRetryClick(object sender, RoutedEventArgs e)

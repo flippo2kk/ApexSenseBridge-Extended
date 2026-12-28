@@ -6,6 +6,8 @@ int run(int argc, char** argv);
 int commandVirtualDs(int argc, char** argv);
 int commandDiagnose(int argc, char** argv);
 int commandInputStatus(int argc, char** argv);
+int commandRecordSound(int argc, char** argv);
+int commandTrainSound(int argc, char** argv);
 int commandAudioDevices(int argc, char** argv);
 int commandAudioTestTone(int argc, char** argv);
 int commandAudioTestMic(int argc, char** argv);

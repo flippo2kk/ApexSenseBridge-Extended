@@ -1,6 +1,9 @@
 #pragma once
 
+#include "dualsense/Apex6AudioMix.h"
+
 #include <cstdint>
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
@@ -14,6 +17,10 @@ inline constexpr std::uint32_t kSessionTuningKeep = 0xFFFFFFFFU;
 inline constexpr std::uint32_t kSessionTuningNoSlot = 0xFFU;
 // Extended audio config packed with keepGameVibration; old clients use 0/1.
 inline constexpr std::uint32_t kSessionTuningAudioTriggerConfig = 0x80000000U;
+inline constexpr std::uint32_t kSessionTuningAudioMixSupported = 0x400U;
+inline constexpr std::uint32_t kSessionTuningWaterSupported = 0x800U;
+inline constexpr std::uint32_t kSessionTuningWaterPresent = 0x20000000U;
+inline constexpr std::uint32_t kSessionTuningAudioMixPresent = 0x40000000U;
 inline constexpr std::uint32_t kSessionTuningAudioTriggerSupported = 0x200U;
 inline constexpr std::uint32_t kSessionTuningAudioTriggersEnabled = 0x02U;
 inline constexpr std::uint32_t kSessionTuningAudioTriggersPressedOnly = 0x04U;
@@ -54,7 +61,7 @@ struct SessionTuningApplied {
 };
 static_assert(sizeof(SessionTuningApplied) == 48);
 
-struct SessionTuningAudio {
+struct SessionTuningAudioFields {
     std::uint32_t enabled = kSessionTuningKeep;
     std::uint32_t processId = kSessionTuningKeep;
     std::uint32_t strengthPercent = kSessionTuningKeep;
@@ -63,18 +70,25 @@ struct SessionTuningAudio {
     std::uint32_t keepGameVibration = kSessionTuningKeep;
 };
 
+struct SessionTuningAudio : SessionTuningAudioFields {
+    std::optional<dualsense::Apex6AudioMix> mix;
+};
+
 struct SessionTuningBlock {
     std::uint32_t magic = kSessionTuningMagic;
     std::uint32_t version = kSessionTuningVersion;
     SessionTuningRequest request{};
     SessionTuningApplied applied{};
-    SessionTuningAudio audio{};
+    SessionTuningAudioFields audio{};
     std::uint32_t audioState = 0;
     std::uint32_t audioProcessId = 0;
     std::uint32_t audioCapturedFrames = 0;
     std::uint32_t audioOutputBlocks = 0;
+    dualsense::Apex6AudioMix mix{};
 };
-static_assert(sizeof(SessionTuningBlock) == 128);
+static_assert(offsetof(SessionTuningBlock, mix) == 128);
+static_assert(offsetof(dualsense::Apex6AudioMix, water) == 64);
+static_assert(sizeof(SessionTuningBlock) == 416);
 
 inline constexpr std::size_t kSessionTuningBlockSize = sizeof(SessionTuningBlock);
 

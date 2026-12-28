@@ -28,7 +28,6 @@ constexpr std::uint64_t kGallopScores = 200;
 constexpr std::uint64_t kStepScores = 12;
 constexpr double kFaintBlast = 0.001;
 constexpr unsigned kSplashHops = 4;
-constexpr unsigned kSplashDurationMs = 850;
 
 double melScale(double frequency) { return 1127.0 * std::log(1.0 + frequency / 700.0); }
 
@@ -90,6 +89,8 @@ void Apex6EventRecognizer::reset() {
     decimated_.clear();
     hasPrevious_ = false;
     bodyBackground_ = sprayBackground_ = 0.0F;
+    whistleHops_ = 0;
+    waterDetector_ = {};
     splashEvidence_ = 0;
     splashCooldown_ = 300 / kHopMs;
     std::fill(state_.begin(), state_.end(), 0.0F);
@@ -160,9 +161,31 @@ bool Apex6EventRecognizer::parse(const std::vector<std::uint8_t>& bytes, std::st
                                            3 * hidden * hidden, 3 * hidden, 3 * hidden, outputs * hidden, outputs};
     std::size_t count = 0;
     for (const auto size : sizes) count += size;
-    if (bytes.size() != header + count * sizeof(float)) {
-        error = "the sound recognition model is truncated";
-        return false;
+    const auto baseBytes = header + count * sizeof(float);
+    const auto waterBytes = 8 + kWaterCount * (hidden + 1) * sizeof(float);
+    std::array<std::vector<float>, kExtraCount> waterWeights;
+    std::uint32_t waterMask = 0;
+    if (bytes.size() != baseBytes) {
+        const auto heads = bytes.size() == baseBytes + waterBytes ? kWaterCount : kExtraCount;
+        if (!effects || bytes.size() != baseBytes + 8 + heads * (hidden + 1) * sizeof(float) || word(baseBytes) != kWaterMagic ||
+            word(baseBytes + 4) >= (1U << heads)) {
+            error = "the sound recognition model has an invalid size or water extension";
+            return false;
+        }
+        waterMask = word(baseBytes + 4);
+        std::size_t next = baseBytes + 8;
+        for (std::size_t i = 0; i < heads; ++i) {
+            auto& head = waterWeights[i];
+            head.resize(hidden + 1);
+            for (float& value : head) {
+                value = real(next);
+                next += sizeof(float);
+                if (!std::isfinite(value)) {
+                    error = "invalid water recognition weights";
+                    return false;
+                }
+            }
+        }
     }
     std::array<std::vector<float>, 8> values;
     std::size_t offset = header;
@@ -177,6 +200,9 @@ bool Apex6EventRecognizer::parse(const std::vector<std::uint8_t>& bytes, std::st
             }
         }
     }
+    baseBytes_ = baseBytes;
+    waterMask_ = waterMask;
+    waterWeights_ = std::move(waterWeights);
     projectionWeights_ = std::move(values[0]);
     projectionBias_ = std::move(values[1]);
     inputWeights_ = std::move(values[2]);
@@ -273,24 +299,45 @@ void Apex6EventRecognizer::analyseSplash(const Spectrum& magnitude, Apex6EventFr
     };
     track(bodyBackground_, body);
     track(sprayBackground_, spray);
-    if (splashCooldown_ != 0) {
-        --splashCooldown_;
-        return;
-    }
-
     const bool diffuse = mid.spread > 0.60F && high.spread > 0.60F && air.spread > 0.65F;
     const bool balanced = low.power > 0.15F * mid.power && low.power < 8.0F * mid.power &&
                           air.power > 0.06F * high.power && air.power < 1.6F * high.power &&
                           bass.power < 0.5F * body;
     const bool classified = *std::max_element(event.effects.begin(), event.effects.end()) >= 0.55F;
-    if (!rising || !diffuse || !balanced || classified) {
+    if (splashCooldown_ != 0) --splashCooldown_;
+    else if (!rising || !diffuse || !balanced || classified) {
         if (splashEvidence_ != 0) --splashEvidence_;
-        return;
+    } else if (++splashEvidence_ >= kSplashHops) {
+        splashEvidence_ = 0;
+        splashCooldown_ = 1600 / kHopMs;
+        event.splash = true;
     }
-    if (++splashEvidence_ < kSplashHops) return;
-    splashEvidence_ = 0;
-    splashCooldown_ = 1600 / kHopMs;
-    event.splash = true;
+
+    auto& water = event.water;
+    water.level = std::sqrt(bass.power + body + spray);
+    water.trained = waterMask_;
+    for (std::size_t i = 0; i < kExtraCount; ++i) {
+        if (!(waterMask_ & (1U << i))) continue;
+        const auto& weights = waterWeights_[i];
+        float logit = weights.back();
+        for (std::size_t j = 0; j < hidden_; ++j) logit += weights[j] * state_[j];
+        water.scores[i] = sigmoid(logit);
+    }
+    const bool muffled = spray < 0.045F * (bass.power + body) && low.spread > 0.48F;
+    if (!(waterMask_ & (1U << kWaterCount))) {
+        // A sustained narrow peak between 750 and 4000 Hz, independent of splash detection.
+        auto peak = std::max_element(magnitude.begin() + 24, magnitude.begin() + 129);
+        double total = 1e-10, tonal = 0;
+        for (auto it = magnitude.begin() + 2; it != magnitude.end(); ++it) {
+            double p = *it * *it;
+            total += p;
+            if (std::abs(it - peak) <= 2) tonal += p;
+        }
+        const double ratio = tonal / total;
+        whistleHops_ = ratio > 0.42 && water.level > 0.002F ? (std::min)(8U, whistleHops_ + 1) : 0;
+        if (whistleHops_ >= 5) water.scores[kWaterCount] = static_cast<float>(ratio);
+    }
+    waterDetector_.update(water, event.splash, diffuse, rising, muffled, classified);
 }
 
 void Apex6EventRecognizer::advance() {
@@ -322,7 +369,7 @@ float Apex6EventRecognizer::score(std::size_t output) const {
 
 void Apex6EventRecognizer::process(
     const float* interleavedStereo, std::size_t frames, std::vector<float>& scores, std::vector<float>* rhythm,
-    std::vector<Apex6EventFrame>* events) {
+    std::vector<Apex6EventFrame>* events, std::vector<float>* hiddenStates) {
     if (!loaded()) return;
     for (std::size_t frame = 0; frame < frames; ++frame) {
         const float value = (interleavedStereo[frame * 2] + interleavedStereo[frame * 2 + 1]) * 0.5F;
@@ -340,6 +387,7 @@ void Apex6EventRecognizer::process(
         Spectrum magnitude;
         analyse(decimated_.data() + start, magnitude);
         advance();
+        if (hiddenStates) hiddenStates->insert(hiddenStates->end(), state_.begin(), state_.end());
         const float action = score(outputs_ - 1);
         scores.push_back(secondActionOutput_ < outputs_ ? (std::max)(action, score(secondActionOutput_)) : action);
         if (rhythm && hasRhythm()) rhythm->push_back(score(rhythmOutput_));
@@ -355,7 +403,9 @@ void Apex6EventRecognizer::process(
 }
 
 Apex6EventGate::Apex6EventGate(const Apex6EventGateConfig& config)
-    : config_(config), detector_(std::clamp(config.rhythmScore, 0.01, 1.0)), voices_(config.effects) {
+    : config_(config), detector_(std::clamp(config.rhythmScore, 0.01, 1.0)), voices_(config.effects),
+      waterVoices_(config.water) {
+    config_.water.bound();
     const auto block = static_cast<double>(DualSenseFeedback{}.leftHapticSamples.size());
     config_.delayMs = (std::max)(config_.delayMs, 0.0);
     config_.floor = std::clamp(config_.floor, 0.0, 1.0);
@@ -366,10 +416,11 @@ Apex6EventGate::Apex6EventGate(const Apex6EventGateConfig& config)
     config_.rhythmDecayMs = std::clamp(config_.rhythmDecayMs, 2.0, 60.0);
     delayBlocks_ = static_cast<std::size_t>(std::ceil(config_.delayMs / block));
     double highest = 0.0;
+    thumpShape_.resize(config_.water.values[54]);
     for (std::size_t index = 0; index < thumpShape_.size(); ++index) {
         const double time = static_cast<double>(index);
         thumpShape_[index] = std::sin(2.0 * kPi * config_.rhythmFrequencyHz * time / 1000.0) *
-                             std::exp(-time / config_.rhythmDecayMs);
+                             std::exp(-time * kThumpSamples / (config_.rhythmDecayMs * thumpShape_.size()));
         highest = (std::max)(highest, std::fabs(thumpShape_[index]));
     }
     for (auto& value : thumpShape_) value /= highest;
@@ -385,6 +436,10 @@ void Apex6EventGate::reset() {
     splashGain_ = 0.0;
     splashActive_ = false;
     voices_.reset();
+    whistleAge_ = 3000;
+    whistleArmed_ = true;
+    whistleQuiet_ = 0;
+    waterVoices_.reset();
     queuedBlocks_ = 0;
     firstScore_ = 0;
     sample_ = 0;
@@ -490,6 +545,11 @@ void Apex6EventGate::startThump(const Pending& pending, std::size_t index) {
 void Apex6EventGate::release(Pending pending, const Sink& sink) {
     auto& feedback = pending.action;
     if (feedback.kind == FeedbackKind::AudioHapticWaveform) {
+        const auto silent = [](const auto& samples) {
+            return std::all_of(samples.begin(), samples.end(), [](auto s) { return s == 0; });
+        };
+        const bool quietBlock = silent(feedback.leftHapticSamples) && silent(feedback.rightHapticSamples) &&
+                                silent(pending.rhythm.leftHapticSamples) && silent(pending.rhythm.rightHapticSamples);
         for (std::size_t index = 0; index < feedback.leftHapticSamples.size(); ++index) {
             auto& left = feedback.leftHapticSamples[index];
             auto& right = feedback.rightHapticSamples[index];
@@ -514,7 +574,10 @@ void Apex6EventGate::release(Pending pending, const Sink& sink) {
                 if (beat && (gallop || !expressive_)) startThump(pending, index);
                 const auto& event = events_[at];
                 auto effect = voices_.add(event.effects, opening(), gallop);
-                if (event.splash && !voices_.driving() && !voices_.blasting()) {
+                const auto& entry = config_.water.values;
+                if (config_.waterStrength > 0 && event.splash && !(event.water.trained & 1U) &&
+                    entry[Apex6WaterMix::Strength] && event.water.scores[0] * 100 >= entry[Apex6WaterMix::Threshold] &&
+                    !voices_.driving() && !voices_.blasting()) {
                     // Align the texture to the first noisy window even with a long user delay.
                     const auto firstHop = nextBeatScore_ >= kSplashHops ? nextBeatScore_ + 1 - kSplashHops : 0;
                     splashStart_ = (std::max)(sample_, firstHop * Apex6EventRecognizer::kHopMs);
@@ -544,33 +607,67 @@ void Apex6EventGate::release(Pending pending, const Sink& sink) {
                 beatRight += thump.right * thumpShape_[thump.age];
                 ++thump.age;
             }
-            std::erase_if(thumps_, [](const Thump& thump) { return thump.age >= kThumpSamples; });
+            std::erase_if(thumps_, [this](const Thump& thump) { return thump.age >= thumpShape_.size(); });
             const auto effect = voices_.next();
             const double effectScale = config_.effectStrength * kWaveformFullScale / kMotorFullScale;
             // Follow the original stereo texture, including pauses between splashes.
             // Use the spectrum at playback time, not the newest look-ahead score.
+            const auto frame = sample_ / Apex6EventRecognizer::kHopMs;
+            const auto at = events_.empty() || frame < firstScore_ ? 0 :
+                (std::min)(static_cast<std::size_t>(frame - firstScore_), events_.size() - 1);
+            const auto* whistle = config_.water.values.data() + kWaterCount * Apex6WaterMix::Fields;
+            if (sample_ % Apex6EventRecognizer::kHopMs == 0) {
+                WaterFrame water;
+                if (config_.waterStrength > 0 && !events_.empty() && frame < firstScore_ + events_.size())
+                    water = events_[at].water;
+                // Untrained entry uses the original stereo splash texture.
+                if (!(water.trained & 1U)) water.scores[0] = 0;
+                waterVoices_.observe(water);
+                if (!events_.empty() && frame < firstScore_ + events_.size()) {
+                    const auto& sound = events_[at].water;
+                    if (sound.level > 0.0005F && sound.scores[kWaterCount] * 100 >= whistle[3]) {
+                        whistleQuiet_ = 0;
+                        if (whistleArmed_) {
+                            whistleArmed_ = false;
+                            whistleAge_ = 0;
+                            whistleGain_ = 0.55 * whistle[0] * sound.level / (sound.level + 0.015);
+                        }
+                    } else if (whistleQuiet_ < 8 && ++whistleQuiet_ == 8) whistleArmed_ = true;
+                }
+            }
+            double whistleSample = 0;
+            if (whistleAge_ < whistle[2]) {
+                const double t = whistleAge_++;
+                whistleSample = whistleGain_ * std::sin(kPi * t / whistle[2]) *
+                                std::sin(2 * kPi * t * whistle[1] / 1000.0);
+            }
+            const auto waterVoice = waterVoices_.next(quietBlock);
             double waterMix = 0.0;
+            double entryGain = 0.0;
             if (splashActive_ && sample_ >= splashStart_) {
                 const auto age = sample_ - splashStart_;
-                const auto frame = sample_ / Apex6EventRecognizer::kHopMs;
-                const auto at = (std::min)(static_cast<std::size_t>(frame - firstScore_), events_.size() - 1);
                 const double waterLevel = (std::max)(0.0, events_[at].waterLevel - 0.004);
                 const double target = 0.32 * waterLevel / (waterLevel + 0.025);
                 splashGain_ += (target - splashGain_) * (target > splashGain_ ? 0.10 : 0.035);
-                waterMix = (std::min)({1.0, age / 12.0, (kSplashDurationMs - age) / 220.0});
-                if (age + 1 == kSplashDurationMs) splashActive_ = false;
+                const auto& entry = config_.water.values;
+                const auto duration = entry[Apex6WaterMix::Duration];
+                const auto phase = 2 * kPi * entry[Apex6WaterMix::Frequency] * age / 1000.0;
+                entryGain = entry[Apex6WaterMix::Strength] / 100.0 * (0.8 + 0.2 * std::cos(phase));
+                waterMix = (std::min)({1.0, age / 12.0, (duration - age) / (duration * 0.25)});
+                if (age + 1 >= duration) splashActive_ = false;
             }
-            const auto mix = [&](std::int16_t action, std::int16_t soft, double beat, double voice) {
+            const auto mix = [&](std::int16_t action, std::int16_t soft, double beat, double voice, double waterSample) {
                 const double sound = blast_ < kFaintBlast
                     ? static_cast<double>(action)
                     : static_cast<double>(action) * (1.0 - blast_) + static_cast<double>(soft) * blast_;
-                const double normal = sound * current_ + beat * (1.0 - current_) + voice * effectScale;
-                const double water = soft * splashGain_ * config_.effectStrength;
-                const double value = normal + waterMix * (water - normal);
+                const double normal = sound * current_ * config_.actionStrength + beat * (1.0 - current_) + voice * effectScale;
+                const double water = soft * splashGain_ * config_.effectStrength * config_.waterStrength * entryGain;
+                const double value = normal + waterMix * (water - normal) +
+                                     (waterSample * config_.waterStrength + whistleSample) * effectScale;
                 return static_cast<std::int16_t>(std::clamp(value, -kWaveformFullScale, kWaveformFullScale));
             };
-            left = mix(left, pending.rhythm.leftHapticSamples[index], beatLeft, effect[0]);
-            right = mix(right, pending.rhythm.rightHapticSamples[index], beatRight, effect[1]);
+            left = mix(left, pending.rhythm.leftHapticSamples[index], beatLeft, effect[0], waterVoice[0]);
+            right = mix(right, pending.rhythm.rightHapticSamples[index], beatRight, effect[1], waterVoice[1]);
             ++sample_;
         }
         const auto heard = heardScores();

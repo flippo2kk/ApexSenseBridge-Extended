@@ -1178,6 +1178,23 @@ namespace ApexSenseBridgeTray
             }
         }
 
+        private async System.Threading.Tasks.Task<bool> StopBridgeForFirmwareCheckAsync()
+        {
+            if (settings == null || sessionManager == null || sessionManager.IsBusy) return false;
+            if (!sessionManager.IsSessionActive && sessionManager.HasExternalSession) return false;
+
+            // Prevent automatic detection and forced activation from immediately
+            // reclaiming the controller while the firmware reader uses HID.
+            settings.AutoDetectGames = false;
+            settings.ForcedProfile = "none";
+            settings.Save();
+            await System.Threading.Tasks.Task.Run(() => sessionManager.StopSession("Firmware check requested"));
+            for (int attempt = 0; attempt < 100 && sessionManager.IsBusy; ++attempt)
+                await System.Threading.Tasks.Task.Delay(100);
+            return !sessionManager.IsSessionActive && !sessionManager.IsBusy &&
+                   BridgeSession.ReadActiveSession() == null && !sessionManager.HasExternalSession;
+        }
+
         private void ShowFirmwareUpdateDialogCore()
         {
             if (firmwareUpdateDialogOpen || firmwareExitInProgress) return;
@@ -1187,7 +1204,7 @@ namespace ApexSenseBridgeTray
                 var service = new FirmwareUpdateService(() =>
                     BridgeSession.ReadActiveSession() != null ||
                     (sessionManager != null && (sessionManager.IsSessionActive || sessionManager.IsBusy)));
-                var dialog = new FirmwareUpdateWindow(service);
+                var dialog = new FirmwareUpdateWindow(service, null, StopBridgeForFirmwareCheckAsync);
                 Window owner = null;
                 if (Application.Current != null)
                 {

@@ -295,6 +295,35 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 error = "--audio-haptics-delay requires a number of milliseconds from 0 to 400.";
                 return false;
             }
+        } else if (value == "--audio-haptics-mix") {
+            using Mix = asb::dualsense::Apex6AudioMix;
+            std::istringstream input(++i < argc ? argv[i] : "");
+            std::string part;
+            for (std::size_t j = 0; j < Mix::Count; ++j) {
+                unsigned setting = 0;
+                if (!std::getline(input, part, ',') || input.eof() != (j + 1 == Mix::Count) ||
+                    !parseBoundedPercent(part.c_str(), Mix::minimum[j], Mix::maximum[j], setting)) {
+                    error = "--audio-haptics-mix requires 16 comma-separated settings in range.";
+                    return false;
+                }
+                options.audioHapticsMix.values[j] = setting;
+            }
+        } else if (value == "--audio-haptics-water") {
+            using Mix = asb::dualsense::Apex6WaterMix;
+            auto& settings = options.audioHapticsMix.water.values;
+            std::istringstream input(++i < argc ? argv[i] : "");
+            std::string part;
+            for (std::size_t j = 0; j < settings.size(); ++j) {
+                if (j == 24 && input.eof()) break;
+                const auto field = j % Mix::Fields;
+                unsigned setting = 0;
+                if (!std::getline(input, part, ',') || (j != 23 && input.eof() != (j + 1 == settings.size())) ||
+                    !parseBoundedPercent(part.c_str(), (j >= 24 && field == Mix::Duration) ? 20u : Mix::minimum[field], Mix::maximum[field], setting)) {
+                    error = "--audio-haptics-water requires six or fourteen sets of strength, Hz, ms and threshold.";
+                    return false;
+                }
+                settings[j] = setting;
+            }
         } else if (value == "--audio-haptics-hooves") {
             if (++i >= argc ||
                 !parseBoundedPercent(argv[i], 0, 100, options.audioHapticsHoovesPercent)) {

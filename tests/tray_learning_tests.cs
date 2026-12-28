@@ -2651,10 +2651,14 @@ internal static class TrayLearningTests
         Assert(settings.GetGameAudioHapticsTuning("alpha") == null &&
                settings.ResolveGameAudioHapticsTuning("alpha").StrengthPercent == 75,
                "Games without custom audio settings must use global values.");
+        settings.AudioMix.Values[3] = 90;
+        settings.SetGameAudioHapticsTuning("old", "Old", new GameAudioHapticsTuning());
+        Assert(settings.ResolveGameAudioHapticsTuning("Old").Mix.Values[3] == 90, "Old profiles must inherit the global mix.");
         settings.SetGameAudioHaptics("Alpha", true);
         settings.SetGameAudioHapticsTuning("alpha", "Alpha Game", new GameAudioHapticsTuning
         {
             StrengthPercent = 160,
+            Mix = new AudioHapticsMix { Values = new[] { -5, 220, 100, 155 }, Water = new[] { 70, 65, 550, 80, 999 } },
             DelayMs = 88,
             KeepGameVibration = false,
             TriggersEnabled = true,
@@ -2674,6 +2678,16 @@ internal static class TrayLearningTests
                restored.ResolveGameAudioHapticsTuning("Beta").StrengthPercent == 75 &&
                restored.ResolveGameAudioHapticsTuning("Beta").TriggerSide == 0,
                "Per-game audio settings were not isolated.");
+        Assert(custom.Mix.Values[0] == 0 && custom.Mix.Values[1] == 200 && custom.Mix.Values[16] == 80,
+            "Incomplete mixes should be bounded and padded with defaults.");
+        Assert(custom.Mix.Water[0] == 70 && custom.Mix.Water[4] == 200 && custom.Mix.Water[23] == 70,
+            "Incomplete water settings must be bounded and padded.");
+        custom.Mix.Water[0] = 10;
+        Assert(restored.ResolveGameAudioHapticsTuning("Alpha Game").Mix.Water[0] == 70 &&
+            restored.ResolveGameAudioHapticsTuning("Beta").Mix.Water[0] == 100, "Water settings leaked.");
+        custom.Mix.Values[3] = 0;
+        Assert(restored.ResolveGameAudioHapticsTuning("Alpha Game").Mix.Values[3] == 155 &&
+            restored.ResolveGameAudioHapticsTuning("Beta").Mix.Values[3] == 90, "Mix values leaked.");
         custom.TriggerSide = 1;
         Assert(restored.ResolveGameAudioHapticsTuning("Alpha Game").TriggerSide == 2,
                "Reading a stored audio profile must return an independent copy.");
@@ -2686,6 +2700,8 @@ internal static class TrayLearningTests
             string arguments = (string)build.Invoke(manager, new object[] { restored, "Alpha Game" });
             Assert(arguments.Contains("--audio-haptics-strength 160") &&
                    arguments.Contains("--audio-haptics-delay 88") &&
+                   arguments.Contains("--audio-haptics-mix 0,200,100,155,") &&
+                   arguments.Contains("--audio-haptics-water 70,65,550,80,200,") &&
                    arguments.Contains("--audio-haptics-trigger-side right") &&
                    arguments.Contains("--audio-haptics-trigger-strength 42") &&
                    arguments.Contains("--audio-haptics-replace-vibration") &&
@@ -3736,6 +3752,27 @@ internal static class TrayLearningTests
                 view.Write(112, 0x300u);
                 Assert(client.Submit(audio) && view.ReadUInt32(108) == 0x80004107u,
                     "The trigger audio config was not packed correctly.");
+            }
+        }
+        using (var mapping = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(
+            SessionTuningClient.MappingName(token), 288))
+        using (var view = mapping.CreateViewAccessor())
+        {
+            view.Write(0, 0x54425341u);
+            view.Write(4, 1u);
+            view.Write(112, 0x700u);
+            using (var client = SessionTuningClient.Open(token))
+            {
+                var mix = new AudioHapticsMix();
+                mix.Values[3] = 155;
+                Assert(client.Submit(new SessionTuningChange { AudioHapticsMix = mix.Values, AudioHapticsKeepGameVibration = true })
+                    && view.ReadUInt32(108) == 0x40000001u && view.ReadUInt32(104) == 80 &&
+                    view.ReadUInt32(140) == 155 && view.ReadUInt32(188) == 70, "Invalid extended live audio layout.");
+                view.Write(112, 0xF00u);
+                mix.Water[23] = 55;
+                Assert(client.Submit(new SessionTuningChange { AudioHapticsMix = mix.Values, AudioHapticsWater = mix.Water,
+                    AudioHapticsKeepGameVibration = true }) && view.ReadUInt32(108) == 0x60000001u &&
+                    view.ReadUInt32(192) == 100 && view.ReadUInt32(284) == 55, "Invalid water layout.");
             }
         }
     }

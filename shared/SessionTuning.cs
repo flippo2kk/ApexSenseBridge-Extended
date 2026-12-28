@@ -10,6 +10,8 @@ namespace ApexSenseBridge.Common
         public bool? AudioHaptics { get; set; }
         public uint? AudioHapticsProcessId { get; set; }
         public uint? AudioHapticsStrengthPercent { get; set; }
+        public int[] AudioHapticsMix { get; set; }
+        public int[] AudioHapticsWater { get; set; }
         public uint? AudioHapticsDelayMs { get; set; }
         public bool? AudioHapticsKeepGameVibration { get; set; }
         public bool? AudioHapticsTriggersEnabled { get; set; }
@@ -84,7 +86,7 @@ namespace ApexSenseBridge.Common
             try
             {
                 mapping = MemoryMappedFile.OpenExisting(MappingName(token), MemoryMappedFileRights.ReadWrite);
-                var view = mapping.CreateViewAccessor(0, BlockSize, MemoryMappedFileAccess.ReadWrite);
+                var view = mapping.CreateViewAccessor(0, 0, MemoryMappedFileAccess.ReadWrite);
                 if (view.ReadUInt32(0) != Magic || view.ReadUInt32(4) != Version)
                 {
                     view.Dispose();
@@ -136,7 +138,8 @@ namespace ApexSenseBridge.Common
                     view.Write(92, change.AudioHapticsProcessId ?? Keep);
                     view.Write(96, change.AudioHapticsStrengthPercent ?? Keep);
                     view.Write(100, change.AudioHapticsDelayMs ?? Keep);
-                    view.Write(104, Keep);
+                    var mix = change.AudioHapticsMix;
+                    view.Write(104, mix != null && mix.Length == 17 ? (uint)Math.Max(0, Math.Min(100, mix[16])) : Keep);
                     uint audioConfig = FlagValue(change.AudioHapticsKeepGameVibration);
                     // The running engine advertises the packed optional trigger
                     // settings. Older engines continue to receive a plain 0/1.
@@ -151,6 +154,20 @@ namespace ApexSenseBridge.Common
                             (change.AudioHapticsTriggersPressedOnly == true ? 4u : 0u) |
                             (Math.Min(change.AudioHapticsTriggerSide ?? 0u, 2u) << 4) |
                             (Math.Min(change.AudioHapticsTriggerStrengthPercent.Value, 100u) << 8);
+                    }
+                    // Older engines only expose the original 128-byte view.
+                    if (mix != null && mix.Length == 17 && audioConfig != Keep &&
+                        (view.ReadUInt32(112) & 0x400u) != 0 && view.Capacity >= BlockSize + 64)
+                    {
+                        for (int i = 0; i < 16; ++i) view.Write(BlockSize + i * 4, mix[i]);
+                        audioConfig |= 0x40000000u;
+                        var water = change.AudioHapticsWater;
+                        if (water != null && (water.Length == 24 || water.Length == 56) && view.Capacity >= 288 &&
+                            (view.ReadUInt32(112) & 0x800u) != 0)
+                        {
+                            for (int i = 0; i < Math.Min(water.Length, view.Capacity >= 416 ? 56 : 24); ++i) view.Write(192 + i * 4, water[i]);
+                            audioConfig |= 0x20000000u;
+                        }
                     }
                     view.Write(108, audioConfig);
                     Thread.MemoryBarrier();

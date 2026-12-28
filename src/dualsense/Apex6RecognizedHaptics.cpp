@@ -25,6 +25,8 @@ void Apex6RecognizedHaptics::reset() {
     rhythm_.reset();
     recognizer_.reset();
     gate_.reset();
+    peakHops_ = peakClass_ = recognitionPeak_ = 0;
+    peakScore_ = 0;
 }
 
 void Apex6RecognizedHaptics::process(const float* interleavedStereo, std::size_t frames, const Sink& sink) {
@@ -37,6 +39,27 @@ void Apex6RecognizedHaptics::process(const float* interleavedStereo, std::size_t
     events_.clear();
     recognizer_.process(interleavedStereo, frames, scores_, rhythmic() ? &rhythmScores_ : nullptr,
                         expressive() ? &events_ : nullptr);
+    for (std::size_t i = 0; i < events_.size(); ++i) {
+        const auto consider = [&](float score, std::uint32_t target) {
+            if (score > peakScore_) {
+                peakClass_ = target;
+                peakScore_ = score;
+            }
+        };
+        for (std::uint32_t j = 0; j < kApex6EffectCount; ++j) consider(events_[i].effects[j], j + 1);
+        if (i < rhythmScores_.size()) consider(rhythmScores_[i], kApex6EffectCount + 1);
+        const auto& water = events_[i].water;
+        for (std::uint32_t j = 0; j < kExtraCount; ++j) {
+            if (water.level > 0.0005F && (water.trained & (1U << j)))
+                consider(water.scores[j], kApex6EffectCount + 2 + j);
+        }
+        if (++peakHops_ * Apex6EventRecognizer::kHopMs == 1000) {
+            const auto percent = static_cast<std::uint32_t>(peakScore_ * 100 + 0.5F);
+            recognitionPeak_ = percent == 0 ? 0 : (peakClass_ << 16) | (percent << 24);
+            peakHops_ = peakClass_ = 0;
+            peakScore_ = 0;
+        }
+    }
     gate_.addScores(scores_, rhythmScores_, events_);
     if (!rhythmic()) {
         action_.process(interleavedStereo, frames, [&](const DualSenseFeedback& feedback) {

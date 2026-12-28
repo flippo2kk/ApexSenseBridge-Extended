@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
-project(ApexSenseBridge VERSION 1.2.10 LANGUAGES CXX)
-set(ASB_RELEASE_LABEL "${PROJECT_VERSION}")
+project(ApexSenseBridge VERSION 1.3.0 LANGUAGES CXX)
+set(ASB_RELEASE_LABEL "${PROJECT_VERSION}-ai-1")
 add_compile_definitions(ASB_RELEASE_LABEL="${ASB_RELEASE_LABEL}")
 
 set(CMAKE_CXX_STANDARD 20)
@@ -32,6 +32,7 @@ add_library(asb_core STATIC
     src/dualsense/Apex6AudioHapticPipeline.cpp
     src/dualsense/Apex6AudioTranslator.cpp
     src/dualsense/Apex6EffectVoices.cpp
+    src/dualsense/Apex6Water.cpp
     src/dualsense/Apex6EventRecognizer.cpp
     src/dualsense/Apex6RecognizedHaptics.cpp
     src/dualsense/Apex6HapticArbiter.cpp
@@ -128,6 +129,7 @@ add_executable(ApexSenseBridge
     src/cli/BridgeRuntimeSupport.cpp
     src/cli/BridgeTelemetry.cpp
     src/cli/CliApplication.cpp
+    src/cli/TrainSound.cpp
     src/cli/CommandSupport.cpp
     src/cli/JsonSupport.cpp
     src/cli/DeviceCommands.cpp
@@ -458,6 +460,11 @@ if(BUILD_TESTING)
     add_executable(ApexSenseBridgeApex6AudioHapticSessionTests
         tests/test_apex6_audio_haptic_session.cpp)
     target_link_libraries(ApexSenseBridgeApex6AudioHapticSessionTests PRIVATE asb_core)
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME train_sound COMMAND "${Python3_EXECUTABLE}"
+                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_train_sound.py" "$<TARGET_FILE:ApexSenseBridge>")
+    endif()
     add_test(NAME apex6_audio_haptic_session COMMAND ApexSenseBridgeApex6AudioHapticSessionTests "${CMAKE_CURRENT_SOURCE_DIR}/data/haptic-sound-model.asbe")
 
     add_executable(ApexSenseBridgeApex6AudioTranslatorTests

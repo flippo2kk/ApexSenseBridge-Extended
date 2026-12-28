@@ -191,10 +191,15 @@ void testRoundTrip() {
     assert(polled.sequence == 4U);
 
     SessionTuningRequest second;
+    block->audio.keepGameVibration = kSessionTuningAudioMixPresent | kSessionTuningWaterPresent | 1;
+    block->mix.water.values[23] = 85;
+    block->mix.values[3] = 155;
     second.triggerStrengthPercent = 10;
     writeRequest(block, second);
     assert(tuning->poll(polled));
     assert(polled.sequence == 6U);
+    assert(tuning->audio().mix && tuning->audio().mix->values[3] == 155);
+    assert(tuning->audio().mix->water.values[23] == 85);
     assert(polled.triggerStrengthPercent == 10U);
 
     SessionTuningApplied applied;

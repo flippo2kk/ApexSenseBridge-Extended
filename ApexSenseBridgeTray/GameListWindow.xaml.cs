@@ -129,6 +129,15 @@ namespace ApexSenseBridgeTray
             this.updateChecker = updateChecker;
 
             InitializeComponent();
+            GlobalAudioMix.LoadMix(settings?.AudioMix);
+            GlobalAudioMix.Changed += () => {
+                if (this.settings == null) return;
+                this.settings.AudioMix = GlobalAudioMix.ReadMix();
+                this.settings.Save();
+                ApplyLiveTuningToSession();
+            };
+            GameAudioMix.Changed += SaveGameAudioHapticsTuning;
+            InitializeSoundTargets();
             WindowChromeSupport.ConstrainMaximizedToWorkArea(this);
             WindowCorners.ApplyRounded(this);
             viewInitialized = true;
@@ -276,6 +285,7 @@ namespace ApexSenseBridgeTray
                 try
                 {
                     InitializeAudioHapticsTriggerSides();
+                    InitializeSoundTargets();
                     ApplyFilter();
                     ApplyLearnedFilter();
                     foreach (var item in allGameViewModels)
@@ -387,6 +397,10 @@ namespace ApexSenseBridgeTray
                                     client.ReadAudioProcessId(),
                                     (client.ReadAudioCapturedFrames() / 48000.0).ToString("F1", System.Globalization.CultureInfo.CurrentCulture),
                                     client.ReadAudioOutputBlocks());
+                            int peak = (int)((status >> 16) & 0xFF);
+                            if ((status & 0xFF) == 2 && peak > 0 && peak <= SoundClasses.Length)
+                                activity += "\n" + LocalizationManager.Format("Loc_MixPeak",
+                                    LocalizationManager.Get("Loc_Mix" + SoundClasses[peak - 1]), status >> 24);
                             switch (status & 0xFF)
                             {
                                 case 1: key = "Loc_AudioHapticsStateWaiting"; break;
@@ -852,7 +866,9 @@ namespace ApexSenseBridgeTray
                 ChkAudioHaptics, ChkAudioHapticsStandalone, SliderAudioHapticsStrength, SliderAudioHapticsDelay, ChkAudioHapticsKeepVibration,
                 ChkAudioHapticsTriggers, CmbAudioHapticsTriggerSide, SliderAudioHapticsTriggerStrength, ChkAudioHapticsTriggersPressedOnly,
                 TileSpeakerAudioRouting, RowAudioGain, TileMicrophoneAudioRouting
-            }.Where(item => item != null).Concat(GetDiagnosticItems());
+            }.Where(item => item != null).Concat(GlobalAudioMix.Navigation)
+                .Concat(new FrameworkElement[] { SoundTarget, SoundPositive, SoundNegative, RecordPositive, RecordNegative, SoundKeys, TrainSound, ActivateSound, UndoSound, StockSound })
+                .Where(item => item != null).Concat(GetDiagnosticItems());
             return (navigableOnly ? items.Where(IsNavigable) : items).ToArray();
         }
 
@@ -894,7 +910,7 @@ namespace ApexSenseBridgeTray
             if (row == RowGyroStrength) return SliderApex4GyroStrength;
             if (row == RowGyroYawStrength) return SliderApex4GyroYawStrength;
             if (row == RowVibrationThreshold) return SliderVibrationThreshold;
-            if (row == SliderAudioHapticsStrength || row == SliderAudioHapticsDelay || row == SliderAudioHapticsTriggerStrength) return (Slider)row;
+            if (row is Slider) return (Slider)row;
             if (row == RowAudioGain) return SliderAudioGain;
             return null;
         }
@@ -1484,6 +1500,8 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingSeason) CmbSeason.SelectedIndex = (CmbSeason.SelectedIndex + 1) % CmbSeason.Items.Count;
                 else if (item == CmbAudioHapticsTriggerSide && CmbAudioHapticsTriggerSide.Items.Count > 0)
                     CmbAudioHapticsTriggerSide.SelectedIndex = (CmbAudioHapticsTriggerSide.SelectedIndex + 1) % CmbAudioHapticsTriggerSide.Items.Count;
+                else if (item == SoundKeys) SoundKeys.SelectedIndex = (SoundKeys.SelectedIndex + 1) % SoundKeys.Items.Count;
+                else if (item == SoundTarget) SoundTarget.SelectedIndex = (SoundTarget.SelectedIndex + 1) % SoundTarget.Items.Count;
                 else if (item == TileSettingRecentGames) OnSettingRecentGamesToggled(null, null);
                 else if (item == TileSettingNotifications) OnSettingNotificationsToggled(null, null);
                 else if (item == TileSettingStartupCheck) OnSettingStartupCheckToggled(null, null);
@@ -1868,9 +1886,15 @@ namespace ApexSenseBridgeTray
             bool isConnected = isApex4 || isApex5 || isApex6;
             if (SettingsSoundTab != null)
             {
-                if (!isApex6 && SettingsSoundTab.IsChecked == true && SettingsGeneralTab != null)
-                    SettingsGeneralTab.IsChecked = true;
-                SettingsSoundTab.Visibility = isApex6 ? Visibility.Visible : Visibility.Collapsed;
+                // Stopping the bridge can briefly report disconnected while the
+                // controller is probed again. Keep the current settings page.
+                if (isApex6) SettingsSoundTab.Visibility = Visibility.Visible;
+                else if (isConnected)
+                {
+                    if (SettingsSoundTab.IsChecked == true && SettingsGeneralTab != null)
+                        SettingsGeneralTab.IsChecked = true;
+                    SettingsSoundTab.Visibility = Visibility.Collapsed;
+                }
             }
             UpdateGameAudioHaptics();
             if (BtnHeaderFirmwareUpdate != null) BtnHeaderFirmwareUpdate.Visibility = isApex5 || isApex6 ? Visibility.Visible : Visibility.Collapsed;
@@ -2130,6 +2154,11 @@ namespace ApexSenseBridgeTray
             var recovery = sessionManager != null ? sessionManager.Recovery : null;
             UpdateRecoveryPanel(recovery);
             bool isActive = sessionManager != null && sessionManager.IsSessionActive;
+            if (BtnHeaderRestartBridge != null)
+            {
+                BtnHeaderRestartBridge.Visibility = isActive ? Visibility.Visible : Visibility.Collapsed;
+                BtnHeaderRestartBridge.IsEnabled = isActive && !bridgeRestartPending && !sessionManager.IsBusy;
+            }
             var external = !isActive ? BridgeSession.ReadActiveSession() : null;
             string phase = external != null ? external.Phase.ToString() : sessionManager != null ? sessionManager.StateName : "Stopped";
             bool unknownExternal = !isActive && external == null && phase != "Starting" && phase != "Stopping" && sessionManager != null && sessionManager.HasExternalSession;
@@ -2746,6 +2775,32 @@ namespace ApexSenseBridgeTray
             UpdateDashboardStatus();
         }
 
+        private bool bridgeRestartPending;
+
+        private async void OnRestartBridgeClick(object sender, RoutedEventArgs e)
+        {
+            if (bridgeRestartPending || sessionManager == null || !sessionManager.IsSessionActive ||
+                sessionManager.IsBusy || settings == null) return;
+            bridgeRestartPending = true;
+            bool manual = IsManualBridgeSessionActive() || IsForcedManualStandard;
+            bool detect = settings.AutoDetectGames;
+            try
+            {
+                UpdateDashboardStatus();
+                await Task.Run(() => sessionManager.StopSession("Bridge restart requested"));
+                await WaitForSessionIdleAsync();
+                if (manual) await TryStartForcedManualSessionWhenReadyAsync();
+                else if (detect || (settings.AudioHapticsEnabled && settings.AudioHapticsStandalone))
+                    monitorService?.ForceCheck();
+            }
+            catch (Exception ex) { ShowSessionError(ex.Message); }
+            finally
+            {
+                bridgeRestartPending = false;
+                UpdateDashboardStatus();
+            }
+        }
+
         private async void OnToggleManualBridgeClick(object sender, MouseButtonEventArgs e)
         {
             await ToggleManualBridge();
@@ -2760,6 +2815,30 @@ namespace ApexSenseBridgeTray
 
             if (enable)
             {
+                if (sessionManager != null && sessionManager.IsBusy)
+                {
+                    UpdateDialog.ShowInfo(LocalizationManager.Get("Loc_AppName"),
+                        LocalizationManager.Get("Loc_PreparedLaunchBusy"),
+                        LocalizationManager.Get("Loc_SessionActionTitle"));
+                    return;
+                }
+                if (settings.AutoDetectGames)
+                {
+                    var prompt = new UpdateDialogWindow("ApexSenseBridge Extended",
+                        LocalizationManager.Get("Loc_ForceActivationDisableDetection"), UpdateDialogKind.Warning,
+                        LocalizationManager.Get("Loc_Continue"), LocalizationManager.Get("Loc_Cancel"),
+                        LocalizationManager.Get("Loc_ManualBridge"));
+                    prompt.Owner = this;
+                    prompt.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+                    if (prompt.ShowDialog() != true) return;
+                    settings.AutoDetectGames = false;
+                    settings.Save();
+                    if (sessionManager != null && sessionManager.IsSessionActive)
+                    {
+                        await Task.Run(() => sessionManager.StopSession("Automatic detection disabled for forced activation"));
+                        await WaitForSessionIdleAsync();
+                    }
+                }
                 if (sessionManager != null && sessionManager.AutomaticActivationBlocked)
                     sessionManager.StopSession("Fresh manual activation requested");
                 if (sessionManager != null && (sessionManager.IsSessionActive || sessionManager.IsBusy))
@@ -3840,6 +3919,7 @@ namespace ApexSenseBridgeTray
             updatingGameAudioHaptics = true;
             try
             {
+                GameAudioMix.LoadMix(tuning.Mix ?? settings.AudioMix);
                 SliderGameAudioStrength.Value = tuning.StrengthPercent;
                 SliderGameAudioDelay.Value = tuning.DelayMs;
                 ChkGameAudioKeepVibration.IsChecked = tuning.KeepGameVibration;
@@ -3889,6 +3969,7 @@ namespace ApexSenseBridgeTray
             if (game == null || PnlGameAudioHapticsTuning.Visibility != Visibility.Visible) return;
             var tuning = new GameAudioHapticsTuning
             {
+                Mix = GameAudioMix.ReadMix(),
                 StrengthPercent = (int)SliderGameAudioStrength.Value,
                 DelayMs = (int)SliderGameAudioDelay.Value,
                 KeepGameVibration = ChkGameAudioKeepVibration.IsChecked == true,
@@ -6154,6 +6235,9 @@ namespace ApexSenseBridgeTray
         protected override void OnClosed(EventArgs e)
         {
             windowClosed = true;
+            ReleaseSoundKeys();
+            HideRecordingBadge();
+            StopClip();
             statusTimer.Stop();
             dockRestoreTimer.Stop();
             if (batteryRefreshTimer != null) batteryRefreshTimer.Stop();

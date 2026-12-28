@@ -52,6 +52,17 @@ public:
         audioCopy.delayMs = loadField(audioSource.delayMs);
         audioCopy.hoovesPercent = loadField(audioSource.hoovesPercent);
         audioCopy.keepGameVibration = loadField(audioSource.keepGameVibration);
+        if (audioCopy.keepGameVibration != kSessionTuningKeep &&
+            (audioCopy.keepGameVibration & kSessionTuningAudioMixPresent) != 0) {
+            auto& mix = audioCopy.mix.emplace();
+            for (std::size_t i = 0; i < mix.values.size(); ++i)
+                mix.values[i] = loadField(block_->mix.values[i]);
+            if (audioCopy.keepGameVibration & kSessionTuningWaterPresent) {
+                for (std::size_t i = 0; i < mix.water.values.size(); ++i)
+                    mix.water.values[i] = loadField(block_->mix.water.values[i]);
+                mix.water.bound();
+            }
+        }
         std::atomic_thread_fence(std::memory_order_acquire);
         if (sequence.load(std::memory_order_relaxed) != before) return false;
 

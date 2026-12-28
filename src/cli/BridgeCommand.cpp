@@ -431,6 +431,26 @@ int commandBridgeTriggers(int argc, char** argv) {
             options.apex6HapticGainPercent, options.apex6GripDuckPercent,
             options.apex6TriggerCeilingPercent, options.apex6SampleRateHz);
         if (!writer.start(error)) return failSession(11, error);
+        // Standalone audio returns before the normal bridge runtime is entered.
+        // Keep dock sync alive here as well, using fresh battery information.
+        std::atomic<bool> standaloneCharging{false};
+        std::atomic<bool> standaloneChargeKnown{false};
+        std::unique_ptr<asb::cli::BridgeDockProfileSync> standaloneDockSync;
+        if ((options.dockProfileSync ||
+             (options.dockSyncStandby && asb::flydigi::dockSyncDisabled())) &&
+            device->identity()->supportsProfileSlots()) {
+            standaloneDockSync = std::make_unique<asb::cli::BridgeDockProfileSync>(
+                *device, [&] { return standaloneCharging.load(std::memory_order_relaxed); },
+                [&] { return standaloneChargeKnown.load(std::memory_order_relaxed); },
+                [] { return false; });
+            standaloneDockSync->start();
+            std::cout << "Dock profile sync enabled for Flydigi Charging Dock 2 Pro.\n";
+        }
+        asb::flydigi::Apex6BatteryRefresherConfig standaloneBatteryConfig;
+        standaloneBatteryConfig.interval = std::chrono::milliseconds(4000);
+        asb::flydigi::Apex6BatteryRefresher standaloneBattery(
+            std::chrono::steady_clock::now() - standaloneBatteryConfig.interval,
+            standaloneBatteryConfig);
         std::filesystem::path modelPath;
         auto model = readAudioHapticModel(options.audioHapticsModel, modelPath);
         asb::dualsense::Apex6AudioHapticSession audio(
@@ -447,6 +467,7 @@ int commandBridgeTriggers(int argc, char** argv) {
             settings.strengthPercent = options.audioHapticsStrengthPercent;
             settings.delayMs = options.audioHapticsDelayMs;
             settings.hoovesPercent = options.audioHapticsHoovesPercent;
+            settings.mix = options.audioHapticsMix;
             // Native game feedback is handled directly by the physical controller.
             settings.keepGameVibration = false;
             audio.update(settings);
@@ -470,6 +491,18 @@ int commandBridgeTriggers(int argc, char** argv) {
         auto nextStatus = std::chrono::steady_clock::time_point{};
         bool disconnected = false;
         while (!stopRequested() && !writer.failed()) {
+            if (standaloneDockSync) {
+                const auto reading = standaloneBattery.tick(*device, std::chrono::steady_clock::now());
+                if (reading && reading->hasBatteryLevel()) {
+                    standaloneCharging.store(reading->isCharging(), std::memory_order_relaxed);
+                    standaloneChargeKnown.store(true, std::memory_order_relaxed);
+                } else if (standaloneBattery.disabledReason() !=
+                           asb::flydigi::Apex6BatteryRefreshDisabled::None) {
+                    // A failed battery query must not permanently block sync.
+                    standaloneCharging.store(false, std::memory_order_relaxed);
+                    standaloneChargeKnown.store(true, std::memory_order_relaxed);
+                }
+            }
             if (sessionTuning) {
                 asb::platform::SessionTuningRequest request;
                 if (sessionTuning->poll(request)) {
@@ -495,6 +528,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                     if (change.processId != keep) options.audioHapticsProcessId = change.processId;
                     if (change.strengthPercent != keep) options.audioHapticsStrengthPercent = (std::min)(change.strengthPercent, 200U);
                     if (change.delayMs != keep) options.audioHapticsDelayMs = (std::min)(change.delayMs, 400U);
+                    if (change.mix) options.audioHapticsMix = *change.mix;
                     if (change.hoovesPercent != keep) options.audioHapticsHoovesPercent = (std::min)(change.hoovesPercent, 100U);
                     if (change.keepGameVibration != keep &&
                         (change.keepGameVibration & asb::platform::kSessionTuningAudioTriggerConfig) != 0) {
@@ -512,8 +546,8 @@ int commandBridgeTriggers(int argc, char** argv) {
                 if (now >= nextStatus) {
                     nextStatus = now + std::chrono::milliseconds(250);
                     const auto status = audio.status();
-                    sessionTuning->publishAudio(0x100u | asb::platform::kSessionTuningAudioTriggerSupported |
-                        static_cast<std::uint32_t>(status.state), status.processId,
+                    sessionTuning->publishAudio(0x100u | asb::platform::kSessionTuningAudioTriggerSupported | asb::platform::kSessionTuningAudioMixSupported | asb::platform::kSessionTuningWaterSupported |
+                        audio.recognitionPeak() | static_cast<std::uint32_t>(status.state), status.processId,
                         audio.capturedFrames(), audio.activeOutputBlocks());
                 }
             }
@@ -525,6 +559,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                 break;
             }
         }
+        if (standaloneDockSync) standaloneDockSync->stop();
         audio.stop();
         std::string stopError;
         if (!writer.stop(stopError) && !disconnected) return failSession(11, stopError);
@@ -1117,6 +1152,7 @@ int commandBridgeTriggers(int argc, char** argv) {
         settings.strengthPercent = options.audioHapticsStrengthPercent;
         settings.delayMs = options.audioHapticsDelayMs;
         settings.hoovesPercent = options.audioHapticsHoovesPercent;
+        settings.mix = options.audioHapticsMix;
         settings.keepGameVibration = options.audioHapticsKeepGameVibration;
         audioHaptics->update(settings);
     };
@@ -2440,7 +2476,8 @@ int commandBridgeTriggers(int argc, char** argv) {
         sessionTuning->publishApplied(applied);
         if (audioHaptics) {
             publishedAudio = audioHaptics->status();
-            sessionTuning->publishAudio(0x100u | asb::platform::kSessionTuningAudioTriggerSupported | static_cast<std::uint32_t>(publishedAudio.state), publishedAudio.processId,
+            sessionTuning->publishAudio(0x100u | asb::platform::kSessionTuningAudioTriggerSupported | asb::platform::kSessionTuningAudioMixSupported | asb::platform::kSessionTuningWaterSupported |
+                                        audioHaptics->recognitionPeak() | static_cast<std::uint32_t>(publishedAudio.state), publishedAudio.processId,
                                         audioHaptics->capturedFrames(), audioHaptics->activeOutputBlocks());
         }
     };
@@ -2511,6 +2548,7 @@ int commandBridgeTriggers(int argc, char** argv) {
         if (audio.processId != keep) options.audioHapticsProcessId = audio.processId;
         if (audio.strengthPercent != keep) options.audioHapticsStrengthPercent = (std::min)(audio.strengthPercent, 200U);
         if (audio.delayMs != keep) options.audioHapticsDelayMs = (std::min)(audio.delayMs, 400U);
+        if (audio.mix) options.audioHapticsMix = *audio.mix;
         if (audio.hoovesPercent != keep) options.audioHapticsHoovesPercent = (std::min)(audio.hoovesPercent, 100U);
         if (audio.keepGameVibration != keep) {
             const auto config = audio.keepGameVibration;
@@ -2543,7 +2581,8 @@ int commandBridgeTriggers(int argc, char** argv) {
                 nextAudioStatus = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
                 const auto status = audioHaptics->status();
                 publishedAudio = status;
-                sessionTuning->publishAudio(0x100u | asb::platform::kSessionTuningAudioTriggerSupported | static_cast<std::uint32_t>(status.state), status.processId,
+                sessionTuning->publishAudio(0x100u | asb::platform::kSessionTuningAudioTriggerSupported | asb::platform::kSessionTuningAudioMixSupported | asb::platform::kSessionTuningWaterSupported |
+                                            audioHaptics->recognitionPeak() | static_cast<std::uint32_t>(status.state), status.processId,
                                             audioHaptics->capturedFrames(), audioHaptics->activeOutputBlocks());
             }
         }

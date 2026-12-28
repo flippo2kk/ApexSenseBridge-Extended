@@ -1,5 +1,7 @@
 #pragma once
 
+#include "dualsense/Apex6AudioMix.h"
+
 #include "dualsense/TouchpadGestureProfile.h"
 #include "dualsense/TouchpadStickMapper.h"
 #include "dualsense/VirtualDualSense.h"
@@ -42,6 +44,7 @@ struct BridgeCommandOptions {
     unsigned audioHapticsStrengthPercent = 100;
     unsigned audioHapticsDelayMs = 104;
     unsigned audioHapticsHoovesPercent = 80;
+    asb::dualsense::Apex6AudioMix audioHapticsMix{};
     bool audioHapticsKeepGameVibration = true;
     bool audioHapticsTriggersEnabled = false;
     unsigned audioHapticsTriggerSide = 0;

@@ -9,7 +9,6 @@ namespace {
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kQuietEngine = 0.15;
 constexpr double kEngineRange = 0.75;
-constexpr double kEngineLowestHz = 36.0;
 constexpr double kEngineRangeHz = 46.0;
 constexpr double kEngineSmallest = 5.0;
 constexpr double kEngineLargest = 30.0;
@@ -31,21 +30,22 @@ constexpr std::array<Loudness, kApex6EffectCount - 1> kLoudness{{
     {11.25, 0.625, 21.25},
 }};
 
-double shape(std::size_t effect, double time) {
-    const auto tone = [&](double hertz) { return std::sin(2.0 * kPi * hertz * time / 1000.0); };
+double shape(std::size_t effect, double elapsed, double duration, double hz) {
+    const double time = elapsed * (effect == 2 ? 130.0 : 240.0) / duration;
+    const auto tone = [&](double hertz) { return std::sin(2.0 * kPi * hertz * elapsed / 1000.0); };
     switch (static_cast<Apex6Effect>(effect)) {
     case Apex6Effect::Clash:
-        return tone(150.0) * std::exp(-time / 9.0) + 0.45 * tone(95.0) * std::exp(-time / 45.0);
+        return tone(hz) * std::exp(-time / 9.0) + 0.45 * tone(hz * 95 / 150) * std::exp(-time / 45.0);
     case Apex6Effect::Strike:
-        return tone(62.0) * std::exp(-time / 22.0);
+        return tone(hz) * std::exp(-time / 22.0);
     case Apex6Effect::Swing: {
         const double window = std::sin(kPi * (std::min)(time / 130.0, 1.0));
-        return tone(90.0 + 0.5 * time) * window * window;
+        return tone(hz + 0.5 * time) * window * window;
     }
     case Apex6Effect::Shot:
-        return tone(95.0) * std::exp(-time / 11.0);
+        return tone(hz) * std::exp(-time / 11.0);
     default:
-        return tone(78.0) * std::exp(-time / 10.0);
+        return tone(hz) * std::exp(-time / 10.0);
     }
 }
 
@@ -73,8 +73,9 @@ Apex6EffectVoices::Apex6EffectVoices(const Apex6EffectVoicesConfig& config) : co
     for (std::size_t effect = 0; effect < kShapes; ++effect) {
         detectors_[effect] = Apex6BeatDetector(std::clamp(config_.threshold[effect], 0.01, 1.0));
         double highest = 0.0;
-        for (std::size_t index = 0; index < kShapeSamples; ++index) {
-            shapes_[effect][index] = shape(effect, static_cast<double>(index));
+        shapes_[effect].resize(std::clamp(config_.duration[effect], 20u, 3000u));
+        for (std::size_t index = 0; index < shapes_[effect].size(); ++index) {
+            shapes_[effect][index] = shape(effect, static_cast<double>(index), shapes_[effect].size(), config_.frequency[effect]);
             highest = (std::max)(highest, std::fabs(shapes_[effect][index]));
         }
         for (auto& value : shapes_[effect]) value /= highest;
@@ -214,10 +215,10 @@ std::array<double, 2> Apex6EffectVoices::next() noexcept {
         output[0] += voice.left * value;
         output[1] += voice.right * value;
     }
-    std::erase_if(voices_, [](const Voice& voice) { return voice.age >= kShapeSamples; });
-    engineLevel_ += (engineWanted_ - engineLevel_) * (engineWanted_ > engineLevel_ ? kEngineRise : kEngineFall);
+    std::erase_if(voices_, [this](const Voice& voice) { return voice.age >= shapes_[voice.shape].size(); });
+    engineLevel_ += (engineWanted_ - engineLevel_) * (engineWanted_ > engineLevel_ ? kEngineRise : kEngineFall * 500.0 / config_.duration.back());
     if (engineLevel_ > 0.02) {
-        phase_ += 2.0 * kPi * (kEngineLowestHz + kEngineRangeHz * engineLevel_) / 1000.0;
+        phase_ += 2.0 * kPi * (config_.frequency.back() + kEngineRangeHz * engineLevel_) / 1000.0;
         if (phase_ > 4.0 * kPi) phase_ -= 4.0 * kPi;
         const double amplitude = (kEngineSmallest + kEngineLargest * engineLevel_) *
                                  (std::min)(engineLevel_ / 0.05, 1.0) *

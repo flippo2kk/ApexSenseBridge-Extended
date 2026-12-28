@@ -44,6 +44,8 @@ namespace asb::cli {
 
 namespace {
 
+constexpr auto kDockControllerOffDelay = std::chrono::seconds(2);
+
 void appendDockLog(const std::string& message) {
     try {
         std::filesystem::path directory;
@@ -504,6 +506,7 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
     auto spaceStationNextFallbackRead = std::chrono::steady_clock::time_point{};
     auto spaceStationNextReadAllowed = std::chrono::steady_clock::time_point{};
     ControllerChargeMonitor chargeMonitor;
+    std::optional<std::chrono::steady_clock::time_point> controllerMissingSince;
     OwnerProcessWatch ownerWatch(ownerProcessId);
     const auto shouldStop = [&]() {
         if (g_stopRequested.load(std::memory_order_relaxed)) return true;
@@ -618,6 +621,8 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
     };
     while (!shouldStop()) {
         if (pauseRequested()) {
+            // A probe or editor can temporarily own the controller interface.
+            controllerMissingSince.reset();
             if (dock.isOpen() || controller) {
                 dock.close();
                 controller.reset();
@@ -681,10 +686,12 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
         if (!controller) {
             std::string error;
             if (!openProfileController(controller, error)) {
-                // The controller is off or out of range. Show the dedicated
-                // fifth "Off" profile when it has a preset; if it does not,
-                // showSlot leaves the last preset on the dock untouched.
-                showSlot(asb::flydigi::kDockPresetOffSlot, " (controller off)");
+                // A failed open can be a transient HID contention. Keep the
+                // last preset until absence has persisted for the off delay.
+                const auto now = std::chrono::steady_clock::now();
+                if (!controllerMissingSince) controllerMissingSince = now;
+                if (now - *controllerMissingSince >= kDockControllerOffDelay)
+                    showSlot(asb::flydigi::kDockPresetOffSlot, " (controller off)");
                 activeSlot = -1;
                 if (!loggedWaitingController) {
                     appendDockLog("helper waiting for controller: " + error);
@@ -693,6 +700,7 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
                 sleepUnlessStopped(1500, shouldStop);
                 continue;
             }
+            controllerMissingSince.reset();
             loggedWaitingController = false;
             controllerReadFailures = 0;
             loggedProfileError = false;
@@ -957,6 +965,7 @@ struct BridgeDockProfileSync::Impl {
         bool loggedCharging = false;
         bool loggedOffFallback = false;
         bool loggedEditorPause = false;
+        std::optional<std::chrono::steady_clock::time_point> offSince;
         // Space Station 4's desktop page treats every APEX 5 profile-status
         // (0xA1) reply as DeviceConnectionChanged and flashes its loading
         // spinner. While that app is open the in-bridge sync therefore follows
@@ -1084,6 +1093,12 @@ struct BridgeDockProfileSync::Impl {
                 off = false;
             }
             if (off) {
+                const auto now = std::chrono::steady_clock::now();
+                if (!offSince) offSince = now;
+                if (now - *offSince < kDockControllerOffDelay) {
+                    sleepUnlessStopped(200, shouldStop);
+                    continue;
+                }
                 // The controller is powered off or out of range while the
                 // bridge waits for it to return. Show the dedicated fifth
                 // profile preset; when that profile has no preset assigned,
@@ -1108,6 +1123,7 @@ struct BridgeDockProfileSync::Impl {
                 sleepUnlessStopped(1000, shouldStop);
                 continue;
             }
+            offSince.reset();
             bool rawCharging = false;
             bool chargingKnown = true;
             try {
