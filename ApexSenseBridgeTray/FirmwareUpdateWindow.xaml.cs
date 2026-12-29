@@ -136,9 +136,9 @@ namespace ApexSenseBridgeTray
             {
                 case FirmwareCheckStatus.UpdateAvailable:
                     TxtStatus.Text = LocalizationManager.Get("Loc_FirmwareUpdateAvailableTitle");
-                    TxtVersions.Text = result.IsScreenUpdate
+                    TxtVersions.Text = result.VersionSummary ?? (result.IsScreenUpdate
                         ? string.Format("{0}  →  {1}", LocalizationManager.Get("Loc_FirmwareUpdateScreenPart"), result.LatestVersion)
-                        : string.Format("{0}  →  {1}", result.CurrentVersion, result.LatestVersion);
+                        : string.Format("{0}  →  {1}", result.CurrentVersion, result.LatestVersion));
                     TxtVersions.Visibility = Visibility.Visible;
                     TxtMessage.Text = LocalizationManager.Get("Loc_FirmwareUpdateAvailableBody");
                     if (!string.IsNullOrWhiteSpace(result.ReleaseNotes))

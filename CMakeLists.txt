@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(ApexSenseBridge VERSION 1.3.0 LANGUAGES CXX)
-set(ASB_RELEASE_LABEL "${PROJECT_VERSION}-ai-1")
+set(ASB_RELEASE_LABEL "${PROJECT_VERSION}")
 add_compile_definitions(ASB_RELEASE_LABEL="${ASB_RELEASE_LABEL}")
 
 set(CMAKE_CXX_STANDARD 20)
@@ -130,6 +130,8 @@ add_executable(ApexSenseBridge
     src/cli/BridgeTelemetry.cpp
     src/cli/CliApplication.cpp
     src/cli/TrainSound.cpp
+    src/cli/ReferenceCapture.cpp
+    src/cli/LiveReferenceCapture.cpp
     src/cli/CommandSupport.cpp
     src/cli/JsonSupport.cpp
     src/cli/DeviceCommands.cpp
@@ -616,11 +618,19 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME bridge_options COMMAND ApexSenseBridgeBridgeOptionsTests)
 
+    add_executable(ApexSenseBridgeReferenceCaptureTests
+        tests/test_reference_capture.cpp
+        src/cli/ReferenceCapture.cpp
+        src/cli/LiveReferenceCapture.cpp)
+    target_link_libraries(ApexSenseBridgeReferenceCaptureTests PRIVATE asb_core)
+    add_test(NAME reference_capture COMMAND ApexSenseBridgeReferenceCaptureTests)
+
     add_executable(ApexSenseBridgeBridgeRuntimeSupportTests
         tests/test_bridge_runtime_support.cpp
         src/cli/BridgeRuntimeSupport.cpp
     )
     target_include_directories(ApexSenseBridgeBridgeRuntimeSupportTests PRIVATE src)
+    target_link_libraries(ApexSenseBridgeBridgeRuntimeSupportTests PRIVATE asb_core)
     if(WIN32)
         target_link_libraries(ApexSenseBridgeBridgeRuntimeSupportTests PRIVATE psapi)
     endif()

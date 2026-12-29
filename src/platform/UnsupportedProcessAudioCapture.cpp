@@ -12,6 +12,11 @@ bool ProcessAudioCapture::start(std::uint32_t, Handler, std::string& error) {
     return false;
 }
 
+bool ProcessAudioCapture::startTimed(std::uint32_t, TimedHandler, std::string& error) {
+    error = "process audio capture is only supported on Windows";
+    return false;
+}
+
 void ProcessAudioCapture::stop() noexcept {}
 bool ProcessAudioCapture::running() const noexcept { return false; }
 bool ProcessAudioCapture::processExited() const noexcept { return false; }

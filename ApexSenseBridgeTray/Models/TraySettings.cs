@@ -134,6 +134,7 @@ namespace ApexSenseBridgeTray.Models
         public bool EnableNotifications { get; set; }
         public string SeasonalTheme { get; set; } = "Auto";
         public bool HideRecentGames { get; set; }
+        public bool DeveloperModeEnabled { get; set; }
         // Check GitHub for a newer release silently when the Tray starts.
         public bool CheckUpdatesOnStartup { get; set; }
         // Keep a per-user HKCU Run entry that starts the Tray in the notification area.
@@ -170,6 +171,38 @@ namespace ApexSenseBridgeTray.Models
         // and right stick right side, "off" = disabled.
         public bool WaitForControllerIndefinitely { get; set; } = true;
         public bool AudioHapticsEnabled { get; set; } = true;
+        // Empty/default mode follows the existing personal-then-stock behavior.
+        public string AudioHapticsModelMode { get; set; } = "auto";
+        public string AudioHapticsModelFile { get; set; } = string.Empty;
+
+        internal static string NormalizeAudioModelMode(string mode)
+        {
+            switch (mode)
+            {
+                case "stock": case "personal": case "file": return mode;
+                default: return "auto";
+            }
+        }
+
+        internal static string AudioModelSelectionArguments(string mode, string file)
+        {
+            mode = NormalizeAudioModelMode(mode);
+            if (mode == "stock" || mode == "personal") return " --audio-model-selection " + mode;
+            if (mode != "file") return string.Empty;
+            // Do not put an arbitrary path into a shell/argv. Hex preserves
+            // Unicode and spaces even for a non-UTF-8 Windows main().
+            try
+            {
+                if (string.IsNullOrWhiteSpace(file) || !Path.IsPathRooted(file)) return " --audio-model-selection stock";
+                file = Path.GetFullPath(file);
+                if (file.Any(c => char.IsControl(c))) return " --audio-model-selection stock";
+                byte[] bytes = System.Text.Encoding.UTF8.GetBytes(file);
+                if (bytes.Length == 0 || bytes.Length > 4096) return " --audio-model-selection stock";
+                return " --audio-model-selection file --audio-model-file-utf8-hex " +
+                    BitConverter.ToString(bytes).Replace("-", string.Empty).ToLowerInvariant();
+            }
+            catch { return " --audio-model-selection stock"; }
+        }
         public bool AudioHapticsStandalone { get; set; }
         public int AudioHapticsTriggerSide { get; set; }
         public string AudioHapticsProcessName { get; set; } = string.Empty;

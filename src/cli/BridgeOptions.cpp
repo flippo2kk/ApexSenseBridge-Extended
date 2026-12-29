@@ -276,6 +276,26 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             }
         } else if (value == "--audio-haptics-replace-vibration") {
             options.audioHapticsKeepGameVibration = false;
+        } else if (value == "--reference-directory") {
+            if (++i >= argc || argv[i][0] == '\0' || !options.referenceDirectory.empty()) {
+                error = "--reference-directory requires a new output directory.";
+                return false;
+            }
+            options.referenceDirectory = argv[i];
+        } else if (value == "--reference-pid") {
+            unsigned pid = 0;
+            if (++i >= argc || options.referenceProcessId ||
+                !parseBoundedPercent(argv[i], 1, 0xFFFFFFFEU, pid)) {
+                error = "--reference-pid requires a non-zero game process ID.";
+                return false;
+            }
+            options.referenceProcessId = pid;
+        } else if (value == "--reference-seconds") {
+            if (++i >= argc || options.referenceSeconds ||
+                !parseBoundedPercent(argv[i], 1, 60, options.referenceSeconds)) {
+                error = "--reference-seconds requires 1..60 seconds.";
+                return false;
+            }
         } else if (value == "--audio-haptics-pid") {
             unsigned processId = 0;
             if (++i >= argc || !parseBoundedPercent(argv[i], 1, 0xFFFFFFFEU, processId)) {
@@ -328,6 +348,50 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             if (++i >= argc ||
                 !parseBoundedPercent(argv[i], 0, 100, options.audioHapticsHoovesPercent)) {
                 error = "--audio-haptics-hooves requires an integer percentage from 0 to 100.";
+                return false;
+            }
+        } else if (value == "--audio-model-selection") {
+            if (++i >= argc || !options.audioModelSelection.empty()) {
+                error = "--audio-model-selection requires stock, personal or file.";
+                return false;
+            }
+            options.audioModelSelection = argv[i];
+            if (options.audioModelSelection != "stock" && options.audioModelSelection != "personal" &&
+                options.audioModelSelection != "file") {
+                error = "Unsupported audio model selection.";
+                return false;
+            }
+        } else if (value == "--audio-model-file-utf8-hex") {
+            if (++i >= argc || !options.selectedAudioModelFile.empty()) {
+                error = "Expected one selected model path.";
+                return false;
+            }
+            const std::string_view hex = argv[i];
+            if (hex.empty() || hex.size() % 2 || hex.size() > 8192) {
+                error = "Invalid model path encoding.";
+                return false;
+            }
+            const auto nibble = [](char c) -> int {
+                if (c >= '0' && c <= '9') return c - '0';
+                if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+                if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+                return -1;
+            };
+            std::u8string utf8;
+            for (std::size_t n = 0; n < hex.size(); n += 2) {
+                const int hi = nibble(hex[n]), lo = nibble(hex[n+1]);
+                if (hi < 0 || lo < 0) {
+                    error = "Invalid model path encoding.";
+                    return false;
+                }
+                const auto ch = static_cast<unsigned>(hi * 16 + lo);
+                if (ch < 32 || ch == 127) { error = "Invalid model path character."; return false; }
+                utf8.push_back(static_cast<char8_t>(ch));
+            }
+            try { options.selectedAudioModelFile = std::filesystem::path(utf8); }
+            catch (...) { error = "Invalid UTF-8 model path."; return false; }
+            if (!options.selectedAudioModelFile.is_absolute()) {
+                error = "Selected model file requires an absolute path.";
                 return false;
             }
         } else if (value == "--audio-haptics-model") {
@@ -632,6 +696,18 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             return false;
         }
     }
+    const bool referenceRequested = !options.referenceDirectory.empty() ||
+                                    options.referenceProcessId || options.referenceSeconds;
+    if (referenceRequested) {
+        if (options.referenceDirectory.empty() || !options.referenceProcessId || !options.referenceSeconds) {
+            error = "Reference recording requires --reference-directory, --reference-pid and --reference-seconds together.";
+            return false;
+        }
+        if (options.audioHapticsStandalone || options.parallelChild || options.parallelAudioOnly) {
+            error = "Reference recording requires one normal virtual DualSense bridge.";
+            return false;
+        }
+    }
     if (options.hapticThresholdExplicit && !options.routeRumble) {
         error = "--haptic-threshold requires --rumble.";
         return false;
@@ -672,6 +748,12 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
         error = "--apex6-rate 2000 requires --rumble.";
         return false;
     }
+    if ((!options.selectedAudioModelFile.empty() && options.audioModelSelection != "file") ||
+        (options.audioModelSelection == "file" && options.selectedAudioModelFile.empty()) ||
+        (!options.audioModelSelection.empty() && !options.audioHapticsModel.empty())) {
+        error = "Use exactly one model selection; file selection requires a UTF-8 hex path.";
+        return false;
+    }
     error.clear();
     return true;
 }
@@ -679,6 +761,7 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
 std::string_view bridgeCommandUsage() noexcept {
     return "Usage: ApexSenseBridge bridge-triggers [index | --device-path PATH] [--seconds N] "
            "[--reattach-seconds 0..3600] [--wait-controller-indefinitely] [--audio-haptics --audio-haptics-pid PID] [--audio-haptics-standalone] [--audio-haptics-triggers --audio-haptics-trigger-side both|left|right --audio-haptics-trigger-strength 0..100 --audio-haptics-trigger-always] [--viiper PATH] [--virtual-backend auto|integrated|sidecar] "
+           "[--reference-directory NEW_DIR --reference-pid PID --reference-seconds 1..60] "
            "[--telemetry-json PATH] [--xinput-index 0..3] [--rumble] "
            "[--no-zone-emulation] [--sync-lightbar] [--lightbar-brightness 0..100] "
            "[--lightbar-game-color RRGGBB|#RRGGBB] "

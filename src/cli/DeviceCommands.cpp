@@ -1033,11 +1033,19 @@ int runApex6TestTrigger(asb::flydigi::Apex5Device& device,
         bridge.handle(feedback);
     }
 
+    asb::ApexMotionDiagnosticGuard motionRouting(device);
     std::unique_ptr<asb::platform::PhysicalInputSource> input;
     std::string inputError;
     if (!forceSweep) {
+        std::string motionError;
+        if (!motionRouting.enable(motionError)) {
+            std::cout << "Real trigger positions unavailable (" << motionError
+                      << "); a one-trigger effect may be felt on both triggers.\n";
+        }
         input = asb::platform::openPhysicalInputSource(device.info(), std::nullopt, inputError);
     }
+    device.setApex6ParkingEnabled(
+        input && input->backendName().find("vendor") != std::string_view::npos);
     if (!bridge.start(error)) {
         std::cerr << "Could not start the Apex 6 trigger test: " << error << '\n';
         return 4;

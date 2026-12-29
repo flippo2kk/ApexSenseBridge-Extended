@@ -40,6 +40,7 @@ namespace ApexSenseBridge.Common
         private readonly MemoryMappedViewAccessor progressView;
         private readonly Process process;
         private bool disposed;
+        internal string SessionToken { get; private set; }
         private const string DiscoveryName = "Local\\ApexSenseBridge.ActiveSession.Info.v1";
         private string discoveryName = DiscoveryName;
         private MemoryMappedFile discoveryMapping;
@@ -293,6 +294,7 @@ namespace ApexSenseBridge.Common
 
                 var session = new BridgeSession(logInfo, logError, ready, stop, mapping, view, progressMapping, progressView, process);
                 session.discoveryName = discoveryName;
+                session.SessionToken = token;
                 ready = null;
                 stop = null;
                 mapping = null;

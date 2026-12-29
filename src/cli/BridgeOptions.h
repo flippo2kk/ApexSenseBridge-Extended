@@ -51,6 +51,13 @@ struct BridgeCommandOptions {
     unsigned audioHapticsTriggerStrengthPercent = 65;
     bool audioHapticsTriggersPressedOnly = true;
     std::filesystem::path audioHapticsModel;
+    // Explicit selector used by Tray; empty preserves legacy auto/custom CLI.
+    std::string audioModelSelection;
+    std::filesystem::path selectedAudioModelFile;
+    // Explicit, bounded local reference recording. No recording by default.
+    std::filesystem::path referenceDirectory;
+    std::uint32_t referenceProcessId = 0;
+    unsigned referenceSeconds = 0;
     std::chrono::seconds reattachWindow = kDefaultReattachWindow;
     std::filesystem::path viiperExecutable;
     asb::dualsense::VirtualDualSenseBackend virtualBackend =

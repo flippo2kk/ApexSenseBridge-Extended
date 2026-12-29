@@ -23,6 +23,19 @@ namespace asb::cli {
 std::vector<std::uint8_t> readAudioHapticModel(
     const std::filesystem::path& requested, std::filesystem::path& found);
 
+// Explicit selection validates with the actual ASBE recognizer. A missing or
+// invalid personal/file selection falls back only to the bundled stock model.
+std::vector<std::uint8_t> readSelectedAudioHapticModel(
+    std::string_view selection, const std::filesystem::path& selectedFile,
+    const std::filesystem::path& legacyRequested, std::filesystem::path& found,
+    std::string& diagnostic);
+bool validateAudioHapticModelFile(const std::filesystem::path& path, std::string& error);
+// Direct path injection allows hardware-free fallback tests.
+std::vector<std::uint8_t> resolveSelectedAudioHapticModel(
+    std::string_view selection, const std::filesystem::path& selectedFile,
+    const std::filesystem::path& stock, const std::filesystem::path& personal,
+    std::filesystem::path& found, std::string& diagnostic);
+
 class MicrosecondLatencyHistogram {
 public:
     void observe(std::chrono::steady_clock::duration duration) noexcept {

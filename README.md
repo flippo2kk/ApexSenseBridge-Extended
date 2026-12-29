@@ -13,9 +13,9 @@ ApexSenseBridge Extended is a Windows controller bridge for **Flydigi APEX 4, AP
 
 <img width="1135" height="713" alt="изображение" src="https://github.com/user-attachments/assets/6465cc8d-a3c7-4ef0-85c5-c8a6e0637403" />
 
-## What's new in 1.3.0-ai-1
+## What's new in 1.3.0
 
-This experimental build adds local sound recognition training, per-effect tuning, water and whistle effects, and reusable audio mixer presets. See [the audio haptics guide](docs/AUDIO_HAPTICS_RU.md) for training instructions in Russian.
+Sound haptics now includes local model training, per-effect tuning and reusable mixer presets. Developer mode unlocks training tools and experimental DualSense reference recording. Controller access for Space Station and firmware update protection have also been improved.
 
 ## What's new in 1.2.8
 

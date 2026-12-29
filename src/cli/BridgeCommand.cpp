@@ -2,6 +2,8 @@
 #include "cli/BridgeOptions.h"
 #include "cli/BridgeRuntimeSupport.h"
 #include "cli/CapturedGameAudio.h"
+#include "cli/ReferenceCapture.h"
+#include "cli/LiveReferenceCapture.h"
 #include "dualsense/Apex6AudioHapticSession.h"
 #include "cli/BridgeTelemetry.h"
 #include "cli/CommandSupport.h"
@@ -389,6 +391,8 @@ int commandBridgeTriggers(int argc, char** argv) {
     if (candidateSelection.candidates > 1)
         std::cout << asb::cli::describeCandidateSelection(candidateSelection, *device) << std::endl;
     const bool apex6Pro = device->identity() && device->identity()->isApex6();
+    if (!options.referenceDirectory.empty() && !apex6Pro)
+        return failSession(2, "Reference recording requires a verified APEX 6 Pro.");
     if (options.apex6HapticGainExplicit && !apex6Pro) {
         constexpr std::string_view message =
             "--apex6-haptic-gain requires a verified Apex 6 Pro.";
@@ -452,7 +456,10 @@ int commandBridgeTriggers(int argc, char** argv) {
             std::chrono::steady_clock::now() - standaloneBatteryConfig.interval,
             standaloneBatteryConfig);
         std::filesystem::path modelPath;
-        auto model = readAudioHapticModel(options.audioHapticsModel, modelPath);
+        std::string modelDiagnostic;
+        auto model = readSelectedAudioHapticModel(options.audioModelSelection, options.selectedAudioModelFile,
+            options.audioHapticsModel, modelPath, modelDiagnostic);
+        if (!modelDiagnostic.empty()) std::cout << "[audio-haptics] " << modelDiagnostic << '\n';
         asb::dualsense::Apex6AudioHapticSession audio(
             [&writer](const auto& feedback) { writer.handle(feedback); }, std::move(model),
             [] { return std::make_unique<CapturedGameAudio>(); },
@@ -990,6 +997,8 @@ int commandBridgeTriggers(int argc, char** argv) {
               options.vibrationStrengthPercent, options.apex6HapticGainPercent,
               options.apex6GripDuckPercent, options.apex6TriggerCeilingPercent,
               options.routeRumble ? options.apex6SampleRateHz : 1000U);
+        // Experimental game-bridge routing: keep distinct trigger waveforms on their own side.
+        bridge->setDualPolicy(asb::dualsense::Apex6DualPolicy::Priority);
         bridge->setGripMute(liveGripMute);
         bridge->setTriggerEffectsOff(liveTriggerEffectsOff);
         bridge->setAudioTriggerVibration(options.audioHaptics && options.audioHapticsTriggersEnabled,
@@ -1121,10 +1130,14 @@ int commandBridgeTriggers(int argc, char** argv) {
     std::unique_ptr<asb::dualsense::Apex6AudioHapticSession> audioHaptics;
     if (apex6Pro) {
         std::filesystem::path modelPath;
-        auto model = readAudioHapticModel(options.audioHapticsModel, modelPath);
-        if (options.audioHaptics || !options.audioHapticsModel.empty()) {
+        std::string modelDiagnostic;
+        auto model = readSelectedAudioHapticModel(options.audioModelSelection, options.selectedAudioModelFile,
+            options.audioHapticsModel, modelPath, modelDiagnostic);
+        if (!modelDiagnostic.empty()) std::cout << "[audio-haptics] " << modelDiagnostic << '\n';
+        if (options.audioHaptics || !options.audioHapticsModel.empty() || !options.audioModelSelection.empty()) {
+            const auto utf8Name = modelPath.filename().u8string();
             std::cout << "audio_haptics_model="
-                      << (model.empty() ? std::string("none") : modelPath.filename().string()) << '\n';
+                      << (model.empty() ? std::string("none") : std::string(utf8Name.begin(), utf8Name.end())) << '\n';
         }
         audioHaptics = std::make_unique<asb::dualsense::Apex6AudioHapticSession>(
             [&feedbackRouter](const asb::dualsense::DualSenseFeedback& feedback) {
@@ -1156,9 +1169,30 @@ int commandBridgeTriggers(int argc, char** argv) {
         settings.keepGameVibration = options.audioHapticsKeepGameVibration;
         audioHaptics->update(settings);
     };
+    std::shared_ptr<ReferenceCapture> referenceCapture;
+    if (!options.referenceDirectory.empty()) {
+        try {
+            referenceCapture = std::make_shared<ReferenceCapture>(options.referenceDirectory,
+                options.referenceProcessId, options.referenceSeconds);
+        } catch (const std::exception& e) {
+            std::cerr << "Reference capture unavailable: " << e.what() << '\n';
+        }
+    }
+    std::shared_ptr<LiveReferenceCapture> liveReference;
+    if (apex6Pro && !referenceCapture && options.referenceDirectory.empty() &&
+        options.sessionToken && options.sessionOwnerProcessId && !options.parallelChild) {
+        try {
+            liveReference = std::make_shared<LiveReferenceCapture>(*options.sessionToken,
+                                                                 *options.sessionOwnerProcessId);
+        } catch (const std::exception& e) {
+            std::cerr << "Reference capture IPC unavailable: " << e.what() << '\n';
+        }
+    }
     asb::dualsense::VirtualDualSense::FeedbackHandler feedbackHandler =
-        [&feedbackRouter, apex6Pro, translation = audioHaptics.get()](const asb::dualsense::DualSenseFeedback& feedback) {
+        [&feedbackRouter, apex6Pro, translation = audioHaptics.get(), referenceCapture, liveReference](const asb::dualsense::DualSenseFeedback& feedback) {
             using asb::dualsense::FeedbackKind;
+            if (referenceCapture) referenceCapture->native(feedback);
+            if (liveReference) liveReference->native(feedback);
             if (!apex6Pro && feedback.kind == FeedbackKind::AudioHapticWaveform) return;
             if (translation) translation->native(feedback);
             else feedbackRouter.route(feedback);
@@ -1731,7 +1765,19 @@ int commandBridgeTriggers(int argc, char** argv) {
     }
     startup.markReady();
     startupWatchdog.stop();
+    if (referenceCapture) {
+        try { referenceCapture->start(); }
+        catch (const std::exception& e) {
+            std::cerr << "Reference capture unavailable: " << e.what() << '\n';
+        }
+    }
 
+    if (liveReference) {
+        try { liveReference->start(); }
+        catch (const std::exception& e) {
+            std::cerr << "Reference capture IPC unavailable: " << e.what() << '\n';
+        }
+    }
     const auto initializedAt = std::chrono::steady_clock::now();
     // Leave the realtime motor stream and initial device queries time to
     // settle before starting translated audio. Native feedback remains live.
@@ -2968,6 +3014,8 @@ int commandBridgeTriggers(int argc, char** argv) {
         audioRouter.reset();
     }
     virtualDualSense->close(); // joins the feedback callback before touching the HID device
+    if (referenceCapture) referenceCapture->requestStop();
+    if (liveReference) liveReference->requestStop();
     if (audioHaptics) audioHaptics->stop();
     if (adaptiveBridge) adaptiveBridge->quiesce();
     device->stopAsyncWrites(); // no queued effect may overtake the reset below
@@ -3000,6 +3048,9 @@ int commandBridgeTriggers(int argc, char** argv) {
                                   : (physicalAbsent || device->clearAll(resetError));
     if (apex6Pro && !apex6ResetOk) resetError = apex6ResetError;
     if (resetOk && resetOnExit) resetOnExit->dismiss();
+    // Wait for recording files only after returning motor effects to baseline.
+    if (referenceCapture) referenceCapture->stop();
+    if (liveReference) liveReference->stop();
     // Keep HidHide active until launch-capable controls have been released for
     // a short stable interval. The wait is bounded so disconnects and damaged
     // devices can never prevent restoration/uninstall.

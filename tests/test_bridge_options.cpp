@@ -53,6 +53,22 @@ int main() {
     assert(defaults.error.empty());
     assert(!defaults.options.deviceIndex);
     assert(!defaults.options.devicePath);
+    assert(defaults.options.audioModelSelection.empty());
+    const auto stockModel = parse({"--audio-model-selection", "stock"});
+    assert(stockModel.succeeded && stockModel.options.audioModelSelection == "stock");
+    assert(parse({"--audio-model-selection", "personal"}).succeeded);
+    assert(!parse({"--audio-model-selection", "experimental"}).succeeded);
+    assert(!parse({"--audio-model-selection", "file"}).succeeded);
+    assert(!parse({"--audio-model-selection", "stock", "--audio-haptics-model", "other.asbe"}).succeeded);
+    assert(!parse({"--audio-model-file-utf8-hex", "zz"}).succeeded);
+    assert(!parse({"--audio-model-selection", "file", "--audio-model-file-utf8-hex", "00"}).succeeded);
+#ifdef _WIN32
+    const auto fileModel = parse({"--audio-model-selection", "file", "--audio-model-file-utf8-hex",
+        "433a5c746573745c20d182d0b5d181d1822e61736265"});
+    assert(fileModel.succeeded && fileModel.options.selectedAudioModelFile ==
+        std::filesystem::path(u8"C:\\test\\ \u0442\u0435\u0441\u0442.asbe"));
+    assert(!parse({"--audio-model-selection", "file", "--audio-model-file-utf8-hex", "746573742e61736265"}).succeeded);
+#endif
     const auto selectedPath = parse({"--device-path", R"(\?\hid#selected)"});
     assert(selectedPath.succeeded && selectedPath.options.devicePath == R"(\?\hid#selected)");
     assert(!parse({"--device-path"}).succeeded);
@@ -61,6 +77,18 @@ int main() {
     assert(!parse({"--device-path", "selected", "0"}).succeeded);
     assert(!parse({"--device-path", "selected", "--device-path", "other"}).succeeded);
     assert(!defaults.options.duration);
+    assert(defaults.options.referenceDirectory.empty());
+    assert(!defaults.options.referenceProcessId && !defaults.options.referenceSeconds);
+    const auto ref = parse({"--reference-directory", "new-reference", "--reference-pid", "123",
+                            "--reference-seconds", "10"});
+    assert(ref.succeeded && ref.options.referenceProcessId == 123 && ref.options.referenceSeconds == 10);
+    assert(ref.options.referenceDirectory == "new-reference");
+    assert(!parse({"--reference-directory", "new-reference"}).succeeded);
+    assert(!parse({"--reference-pid", "123", "--reference-seconds", "10"}).succeeded);
+    assert(!parse({"--reference-directory", "new-reference", "--reference-pid", "0", "--reference-seconds", "10"}).succeeded);
+    assert(!parse({"--reference-directory", "new-reference", "--reference-pid", "123", "--reference-seconds", "61"}).succeeded);
+    assert(!parse({"--reference-directory", "new-reference", "--reference-pid", "123", "--reference-seconds", "10",
+                   "--audio-haptics-standalone"}).succeeded);
     assert(defaults.options.reattachWindow == 600s);
     assert(defaults.options.virtualBackend == Backend::Auto);
     assert(defaults.options.hapticThresholdPercent == 12);

@@ -69,6 +69,7 @@ constexpr wchar_t kUninstallKey[] =
 constexpr wchar_t kSpaceStationDisplayName[] = L"Flydigi Space Station";
 constexpr wchar_t kSpaceStationPublisher[] = L"Flydigi";
 constexpr wchar_t kSpaceStationService[] = L"SpaceStationService.exe";
+constexpr wchar_t kSpaceStationDesktop[] = L"Flydigi Space Station.exe";
 constexpr wchar_t kGenitechVirtualGamepadRoot[] =
     L"ROOT\\GENITECH_VIRTUAL_GAMEPAD_DEVICE\\";
 constexpr wchar_t kGenitechVirtualGamepadService[] = L"hidvirtualdriver";
@@ -1085,7 +1086,7 @@ bool readRegistryString(HKEY key, const wchar_t* name,
     return !value.empty();
 }
 
-void appendSpaceStationServicesFromRegistry(
+void appendSpaceStationApplicationsFromRegistry(
     HKEY hive, REGSAM registryView,
     std::vector<std::wstring>& ntPaths) {
     HKEY rawRoot = nullptr;
@@ -1124,33 +1125,36 @@ void appendSpaceStationServicesFromRegistry(
             continue;
         }
 
-        const auto service =
-            (std::filesystem::path(installLocation) /
-             kSpaceStationService).wstring();
-        const auto attributes = GetFileAttributesW(service.c_str());
-        if (attributes == INVALID_FILE_ATTRIBUTES ||
-            (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
-            continue;
-        }
+        // Space Station 5 opens the controller directly from its Electron
+        // desktop application. Version 4 used SpaceStationService instead.
+        // Discover both from the same verified official installation.
+        for (const auto* name : {kSpaceStationService, kSpaceStationDesktop}) {
+            const auto executable =
+                (std::filesystem::path(installLocation) / name).wstring();
+            const auto attributes = GetFileAttributesW(executable.c_str());
+            if (attributes == INVALID_FILE_ATTRIBUTES ||
+                (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+                continue;
+            }
 
-        std::string ignored;
-        const auto ntPath = imageNtPath(service, ignored);
-        if (!ntPath.empty() &&
-            !containsCaseInsensitive(ntPaths, ntPath)) {
-            ntPaths.push_back(ntPath);
+            std::string ignored;
+            const auto ntPath = imageNtPath(executable, ignored);
+            if (!ntPath.empty() && !containsCaseInsensitive(ntPaths, ntPath)) {
+                ntPaths.push_back(ntPath);
+            }
         }
     }
 }
 
-std::vector<std::wstring> flydigiSpaceStationServiceNtPaths() {
+std::vector<std::wstring> flydigiSpaceStationApplicationNtPaths() {
     std::vector<std::wstring> paths;
     // Space Station has shipped as both a machine-wide and per-user install.
     // Query both registry views because its installer architecture has also
     // changed between releases.
     for (const auto view : {KEY_WOW64_64KEY, KEY_WOW64_32KEY}) {
-        appendSpaceStationServicesFromRegistry(
+        appendSpaceStationApplicationsFromRegistry(
             HKEY_LOCAL_MACHINE, view, paths);
-        appendSpaceStationServicesFromRegistry(
+        appendSpaceStationApplicationsFromRegistry(
             HKEY_CURRENT_USER, view, paths);
     }
     return paths;
@@ -2719,14 +2723,12 @@ bool TemporaryPhysicalControllerIsolation::activate(
             }
         }
     }
-    // Flydigi's service turns the auxiliary buttons configured in Space
-    // Station into virtual keyboard/mouse shortcuts. It must retain read
-    // access to the selected physical APEX while HidHide keeps that controller
-    // unavailable to the game. The virtual shortcut devices are distinct and
-    // remain visible, so this does not reintroduce physical gamepad input.
-    for (const auto& service : flydigiSpaceStationServiceNtPaths()) {
-        if (!containsCaseInsensitive(temporaryWhitelist, service)) {
-            temporaryWhitelist.push_back(service);
+    // Allow the official desktop application and service to configure the
+    // selected APEX and provide auxiliary keyboard/mouse shortcuts. HidHide
+    // continues to hide the physical controller from games.
+    for (const auto& application : flydigiSpaceStationApplicationNtPaths()) {
+        if (!containsCaseInsensitive(temporaryWhitelist, application)) {
+            temporaryWhitelist.push_back(application);
         }
     }
     const auto webBrowserPaths = webConfigurationBrowserPaths();
@@ -3135,9 +3137,9 @@ bool TemporaryDualControllerIsolation::activate(
     if (!containsCaseInsensitive(temporaryWhitelist, ntExecutable)) {
         temporaryWhitelist.push_back(ntExecutable);
     }
-    for (const auto& service : flydigiSpaceStationServiceNtPaths()) {
-        if (!containsCaseInsensitive(temporaryWhitelist, service)) {
-            temporaryWhitelist.push_back(service);
+    for (const auto& application : flydigiSpaceStationApplicationNtPaths()) {
+        if (!containsCaseInsensitive(temporaryWhitelist, application)) {
+            temporaryWhitelist.push_back(application);
         }
     }
     const auto webBrowserPaths = webConfigurationBrowserPaths();

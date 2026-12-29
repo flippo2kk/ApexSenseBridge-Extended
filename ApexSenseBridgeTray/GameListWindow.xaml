@@ -1818,14 +1818,52 @@
                                         <local:AudioMixPanel x:Name="GlobalAudioMix" Margin="4,8,4,4"/>
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource SettingsCard}">
+                                <Border x:Name="CardSoundTraining" Style="{StaticResource SettingsCard}" Visibility="Collapsed">
                                     <StackPanel Margin="4,0">
                                         <ContentControl Content="{DynamicResource Loc_MixLearn}" Style="{StaticResource SettingsHeading}"
                                                         Tag="M 2,12 H 7 M 17,12 H 22 M 7,7 L 12,2 L 17,7 V 17 L 12,22 L 7,17 Z M 7,7 L 17,17 M 7,17 L 17,7"/>
                                         <TextBlock x:Name="SoundModel" Style="{StaticResource SettingsLabel}" TextWrapping="Wrap"/>
+                                        <StackPanel x:Name="SoundModelSelector" Margin="0,6,0,8">
+                                            <TextBlock Text="{DynamicResource Loc_SoundModelSelector}" Style="{StaticResource SettingsLabel}"/>
+                                            <ComboBox x:Name="SoundModelChoice" Style="{StaticResource ExecutableCombo}" Margin="0,4"
+                                                      SelectionChanged="OnSoundModelChoiceChanged">
+                                                <ComboBoxItem Content="{DynamicResource Loc_SoundModelAuto}"/>
+                                                <ComboBoxItem Content="{DynamicResource Loc_SoundModelStock}"/>
+                                                <ComboBoxItem Content="{DynamicResource Loc_SoundModelPersonal}"/>
+                                                <ComboBoxItem Content="{DynamicResource Loc_SoundModelCustom}"/>
+                                            </ComboBox>
+                                            <TextBox x:Name="SoundModelPath" IsReadOnly="True" TextWrapping="Wrap" Padding="6,4"
+                                                     Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}" Foreground="{DynamicResource TextPrimary}"/>
+                                            <WrapPanel>
+                                                <Button Content="{DynamicResource Loc_SoundModelBrowse}" Style="{StaticResource BtnSecondary}" Click="ChooseSoundModelFile" Margin="0,4,8,4"/>
+                                                <Button x:Name="SoundModelApply" Content="{DynamicResource Loc_SoundModelApply}" Style="{StaticResource BtnSecondary}" Click="ApplySoundModelSelection" Margin="0,4,8,4"/>
+                                            </WrapPanel>
+                                            <TextBlock x:Name="SoundModelSelectionStatus" Style="{StaticResource SettingsHint}" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{DynamicResource Loc_SoundModelReferenceNotReady}" Style="{StaticResource SettingsHint}" TextWrapping="Wrap"/>
+                                        </StackPanel>
                                         <TextBlock Text="{DynamicResource Loc_MixLearnHint}" Style="{StaticResource SettingsHint}"/>
                                         <TextBlock Text="{DynamicResource Loc_MixWaterLearning}" Style="{StaticResource SettingsHint}"/>
                                         <StackPanel x:Name="TrainingControls">
+                                            <TextBlock Text="{DynamicResource Loc_ReferenceHint}" Style="{StaticResource SettingsHint}" TextWrapping="Wrap" Margin="0,8,0,4"/>
+                                            <WrapPanel>
+                                                <TextBlock Text="{DynamicResource Loc_ReferenceDuration}" Style="{StaticResource SettingsLabel}" VerticalAlignment="Center" Margin="0,4,8,4"/>
+                                                <TextBox x:Name="ReferenceDuration" Text="30" Width="54" MaxLength="2" Margin="0,4,8,4" Padding="6,4"
+                                                         Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}" Foreground="{DynamicResource TextPrimary}"
+                                                         AutomationProperties.Name="{DynamicResource Loc_ReferenceDuration}"/>
+                                                <Button x:Name="ReferenceStart" Content="{DynamicResource Loc_ReferenceStart}" Style="{StaticResource BtnSecondary}" Click="ReferenceStartClick" Margin="0,4,8,4"/>
+                                                <Button x:Name="ReferenceStop" Content="{DynamicResource Loc_ReferenceStop}" Style="{StaticResource BtnSecondary}" Click="ReferenceStopClick" IsEnabled="False" Margin="0,4,8,4"/>
+                                                <Button x:Name="ReferenceFolder" Content="{DynamicResource Loc_ReferenceFolder}" Style="{StaticResource BtnSecondary}" Click="ReferenceFolderClick" IsEnabled="False" Margin="0,4,8,4"/>
+                                            </WrapPanel>
+                                            <TextBlock Text="{DynamicResource Loc_ReferenceKeyHint}" Style="{StaticResource SettingsHint}" TextWrapping="Wrap"/>
+                                            <WrapPanel>
+                                                <ComboBox x:Name="ReferenceKeys" Style="{StaticResource ExecutableCombo}" Margin="0,4,8,4" SelectedIndex="0">
+                                                    <ComboBoxItem Content="Ctrl + Alt + F9"/>
+                                                    <ComboBoxItem Content="Ctrl + Alt + F10"/>
+                                                    <ComboBoxItem Content="Ctrl + Alt + F11"/>
+                                                </ComboBox>
+                                                <Button x:Name="ReferenceArm" Content="{DynamicResource Loc_ReferenceArm}" Style="{StaticResource BtnSecondary}" Click="ReferenceArmClick" Margin="0,4,8,4"/>
+                                            </WrapPanel>
+                                            <TextBlock x:Name="ReferenceStatus" Style="{StaticResource SettingsHint}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                                             <ComboBox x:Name="SoundTarget" Style="{StaticResource ExecutableCombo}" Margin="0,5" DisplayMemberPath="Label"
                                                       SelectionChanged="OnSoundTargetChanged" AutomationProperties.Name="{DynamicResource Loc_MixEvents}"/>
                                             <WrapPanel>
@@ -1984,6 +2022,21 @@
                                             <TextBlock Text="{DynamicResource Loc_BugReportSectionTitle}"/>
                                         </Button>
                                     </WrapPanel>
+                                    <Border x:Name="TileDeveloperMode" Style="{StaticResource SettingsRow}" Cursor="Hand"
+                                            MouseLeftButtonDown="OnDeveloperModeToggled" ToolTip="{DynamicResource Loc_DeveloperModeHint}">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <Border x:Name="BadgeDeveloperMode" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
+                                                        Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1.5" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotDeveloperMode" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                             Fill="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <TextBlock Text="{DynamicResource Loc_DeveloperMode}" Style="{StaticResource SettingsLabel}"/>
+                                            </DockPanel>
+                                            <TextBlock Text="{DynamicResource Loc_DeveloperModeHint}" Style="{StaticResource SettingsHint}"
+                                                       TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                        </StackPanel>
+                                    </Border>
                                     <DockPanel Margin="4,0,0,6">
                                         <Button x:Name="BtnCheckUpdates" Content="{DynamicResource Loc_BtnCheck}"
                                                 Style="{StaticResource BtnSecondary}" DockPanel.Dock="Right"

@@ -6,6 +6,8 @@
 
 #include <cassert>
 #include <chrono>
+#include <fstream>
+#include <bit>
 #include <ostream>
 #include <sstream>
 #include <string>
@@ -69,6 +71,39 @@ public:
 
 int main() {
     using namespace std::chrono_literals;
+
+    // Minimal valid one-output ASBE with zero weights; no hardware/session.
+    const auto folder = std::filesystem::temp_directory_path() /
+        ("asb-model-select-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    assert(std::filesystem::create_directory(folder));
+    const auto stock = folder / "stock.asbe", personal = folder / "personal.asbe",
+        custom = folder / std::filesystem::path(u8"\u0442\u0435\u0441\u0442.asbe"), missing = folder / "missing.asbe";
+    const auto writeModel = [](const std::filesystem::path& path) {
+        std::ofstream out(path, std::ios::binary);
+        const auto word = [&](std::uint32_t x) {
+            for (int i = 0; i < 4; ++i) out.put(static_cast<char>((x >> (8*i)) & 0xff));
+        };
+        out.write("ASBE", 4);
+        for (auto x : {1U,128U,1U,1U,1U,0U,std::bit_cast<std::uint32_t>(1.0F)}) word(x);
+        for (int i = 0; i < 143; ++i) word(0);
+    };
+    writeModel(stock); writeModel(custom);
+    { std::ofstream out(personal); out << "{invalid json}"; }
+    std::string modelError, diagnostic;
+    assert(asb::cli::validateAudioHapticModelFile(stock, modelError));
+    assert(!asb::cli::validateAudioHapticModelFile(personal, modelError));
+    assert(!asb::cli::validateAudioHapticModelFile(missing, modelError));
+    std::filesystem::path found;
+    auto model = asb::cli::resolveSelectedAudioHapticModel("file", custom, stock, personal, found, diagnostic);
+    assert(!model.empty() && found == custom);
+    model = asb::cli::resolveSelectedAudioHapticModel("personal", {}, stock, personal, found, diagnostic);
+    assert(!model.empty() && found == stock && diagnostic.find("fallback") == std::string::npos && diagnostic.find("using bundled stock") != std::string::npos);
+    model = asb::cli::resolveSelectedAudioHapticModel("file", missing, stock, personal, found, diagnostic);
+    assert(!model.empty() && found == stock);
+    model = asb::cli::resolveSelectedAudioHapticModel("stock", {}, missing, custom, found, diagnostic);
+    assert(model.empty() && found.empty()); // never silently switch from stock to personal.
+    std::filesystem::remove(stock); std::filesystem::remove(personal); std::filesystem::remove(custom);
+    std::filesystem::remove(folder);
 
     asb::cli::MicrosecondLatencyHistogram histogram;
     assert(histogram.samples() == 0);

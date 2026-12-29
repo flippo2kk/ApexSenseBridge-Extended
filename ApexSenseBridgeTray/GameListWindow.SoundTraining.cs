@@ -1,6 +1,7 @@
 using ApexSenseBridge.Common;
 using ApexSenseBridgeTray.Common;
 using ApexSenseBridgeTray.Models;
+using ApexSenseBridgeTray.Services;
 using Microsoft.Win32;
 using System;
 using System.Diagnostics;
@@ -28,6 +29,168 @@ namespace ApexSenseBridgeTray
         private string[] positiveSounds = new string[0], negativeSounds = new string[0];
         private byte[] trainedModel;
         private bool updatingSoundTargets;
+
+        private string draftModelFile = string.Empty;
+        private bool updatingReferenceModelSelector;
+
+        private static readonly string[] ModelModes = { "auto", "stock", "personal", "file" };
+
+        private bool soundTrainingInitialized;
+
+        private void UpdateDeveloperModeView()
+        {
+            bool enabled = settings?.DeveloperModeEnabled == true;
+            bool becomingVisible = enabled && CardSoundTraining.Visibility != Visibility.Visible;
+            CardSoundTraining.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+            UpdateSettingToggle(BadgeDeveloperMode, DotDeveloperMode, enabled);
+            if (!becomingVisible) return;
+            InitializeSoundTargets();
+            if (!soundTrainingInitialized)
+            {
+                InitializeSoundModelSelector();
+                soundTrainingInitialized = true;
+            }
+        }
+
+        private void OnDeveloperModeToggled(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            settings.DeveloperModeEnabled = !settings.DeveloperModeEnabled;
+            settings.Save();
+            if (!settings.DeveloperModeEnabled)
+            {
+                ReleaseSoundKeys();
+                SoundKeys.SelectedIndex = 0;
+                DisarmReference(true);
+                referenceAnnotations.Clear();
+                if (referenceAnnotationWindow != null) referenceAnnotationWindow.Close();
+                StopClip();
+                HideRecordingBadge();
+            }
+            UpdateDeveloperModeView();
+        }
+
+        private void InitializeSoundModelSelector()
+        {
+            if (settings == null || SoundModelChoice == null) return;
+            updatingReferenceModelSelector = true;
+            draftModelFile = settings.AudioHapticsModelFile ?? string.Empty;
+            SoundModelChoice.SelectedIndex = Array.IndexOf(ModelModes, TraySettings.NormalizeAudioModelMode(settings.AudioHapticsModelMode));
+            updatingReferenceModelSelector = false;
+            RefreshModelSelectorPath();
+            SoundModelSelectionStatus.Text = LocalizationManager.Get("Loc_SoundModelNextSession");
+        }
+
+        private string SelectedModelPath(string mode)
+        {
+            if (mode == "personal") return PersonalModel;
+            if (mode == "stock")
+            {
+                string engine = InstallLocator.ResolveEngine();
+                return Path.Combine(Path.GetDirectoryName(engine), "Data", "haptic-sound-model.asbe");
+            }
+            return mode == "file" ? draftModelFile : string.Empty;
+        }
+
+        private string SelectedModelMode()
+        {
+            int index = SoundModelChoice.SelectedIndex;
+            return index >= 0 && index < ModelModes.Length ? ModelModes[index] : "auto";
+        }
+
+        private void RefreshModelSelectorPath()
+        {
+            if (SoundModelPath == null) return;
+            string mode = SelectedModelMode();
+            try
+            {
+                SoundModelPath.Text = mode == "auto" ? LocalizationManager.Get("Loc_SoundModelAutoPath") : SelectedModelPath(mode);
+                SoundModelPath.ToolTip = SoundModelPath.Text;
+                SoundModelApply.IsEnabled = mode != "file" || !string.IsNullOrWhiteSpace(draftModelFile);
+            }
+            catch (Exception ex) { SoundModelPath.Text = ex.Message; SoundModelApply.IsEnabled = false; }
+        }
+
+        private void OnSoundModelChoiceChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (updatingReferenceModelSelector || SoundModelSelectionStatus == null) return;
+            RefreshModelSelectorPath();
+            SoundModelSelectionStatus.Text = LocalizationManager.Get("Loc_SoundModelNotApplied");
+        }
+
+        private void ChooseSoundModelFile(object sender, RoutedEventArgs e)
+        {
+            var dialog = new OpenFileDialog {
+                Title = LocalizationManager.Get("Loc_SoundModelBrowse"), Filter = "ASBE (*.asbe)|*.asbe|All files (*.*)|*.*",
+                CheckFileExists = true, Multiselect = false
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            draftModelFile = dialog.FileName;
+            SoundModelChoice.SelectedIndex = 3;
+            RefreshModelSelectorPath();
+            SoundModelSelectionStatus.Text = LocalizationManager.Get("Loc_SoundModelNotApplied");
+        }
+
+        private async void ApplySoundModelSelection(object sender, RoutedEventArgs e)
+        {
+            if (settings == null) return;
+            string mode = SelectedModelMode();
+            string path;
+            SoundModelSelector.IsEnabled = false;
+            try
+            {
+                path = SelectedModelPath(mode);
+                if (mode != "auto")
+                {
+                    if (!string.Equals(Path.GetExtension(path), ".asbe", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException(LocalizationManager.Get("Loc_SoundModelUnsupported"));
+                    if (!File.Exists(path)) throw new FileNotFoundException(LocalizationManager.Get("Loc_SoundModelMissing"));
+                    SoundModelSelectionStatus.Text = LocalizationManager.Get("Loc_SoundModelValidating");
+                    await Task.Run(() => ValidateSoundModelFile(path));
+                }
+                if (windowClosed) return;
+                lock (settings)
+                {
+                    settings.AudioHapticsModelMode = mode;
+                    settings.AudioHapticsModelFile = mode == "file" ? path : string.Empty;
+                }
+                settings.Save();
+                if (mode != "file") draftModelFile = string.Empty;
+                SoundModelSelectionStatus.Text = LocalizationManager.Get("Loc_SoundModelApplied");
+            }
+            catch (Exception ex)
+            {
+                SoundModelSelectionStatus.Text = LocalizationManager.Format("Loc_SoundModelInvalid", ex.Message);
+            }
+            finally { SoundModelSelector.IsEnabled = true; RefreshModelSelectorPath(); }
+        }
+
+        private static void ValidateSoundModelFile(string path)
+        {
+            // Use the exact native ASBE parser, read-only and no HID/audio.
+            string engine = InstallLocator.ResolveEngine();
+            if (!File.Exists(engine)) throw new FileNotFoundException(LocalizationManager.Get("Loc_ErrEngineMissing"));
+            if (System.Text.Encoding.UTF8.GetByteCount(path) > 4096 || path.Any(c => char.IsControl(c)))
+                throw new InvalidDataException(LocalizationManager.Get("Loc_SoundModelUnsupported"));
+            var info = new ProcessStartInfo(engine, "validate-sound-model") {
+                UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+            };
+            using (var process = Process.Start(info))
+            {
+                var stdout = process.StandardOutput.ReadToEndAsync();
+                var stderr = process.StandardError.ReadToEndAsync();
+                using (var input = new StreamWriter(process.StandardInput.BaseStream, new UTF8Encoding(false)))
+                    input.WriteLine(path);
+                if (!process.WaitForExit(5000))
+                {
+                    try { process.Kill(); } catch { }
+                    throw new IOException(LocalizationManager.Get("Loc_SoundModelValidationTimeout"));
+                }
+                if (process.ExitCode != 0 || stdout.Result.Trim() != "valid")
+                    throw new InvalidDataException(stderr.Result.Trim());
+            }
+        }
 
         private static uint TrainedWaterMask()
         {
@@ -212,6 +375,7 @@ namespace ApexSenseBridgeTray
         private HwndSource soundSource;
         private Window recordingBadge;
         private DispatcherTimer badgeTimeout;
+        private TextBlock recordingBadgeText;
 
         [DllImport("user32.dll")]
         private static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint key);
@@ -235,7 +399,7 @@ namespace ApexSenseBridgeTray
         {
             var index = ((ComboBox)sender).SelectedIndex;
             ReleaseSoundKeys();
-            if (index <= 0 || !IsLoaded) return;
+            if (index <= 0 || !IsLoaded || settings?.DeveloperModeEnabled != true) return;
             uint key = index <= 2 ? 0x78u : 0x76u; // F9 or F7
             uint modifiers = 0x4000u | (index == 1 ? 6u : index == 4 ? 2u : 0u); // MOD_NOREPEAT
             soundHandle = new WindowInteropHelper(this).Handle;
@@ -257,7 +421,7 @@ namespace ApexSenseBridgeTray
             if (msg == 0x0312 && (wp == (IntPtr)PositiveKey || wp == (IntPtr)NegativeKey))
             {
                 handled = true;
-                if (!windowClosed && TrainingControls.IsEnabled && IsVisible && SoundTarget.SelectedIndex >= 0)
+                if (!windowClosed && settings?.DeveloperModeEnabled == true && TrainingControls.IsEnabled && IsVisible && SoundTarget.SelectedIndex >= 0)
                     RecordExample(wp == (IntPtr)PositiveKey, true);
             }
             return IntPtr.Zero;
@@ -269,20 +433,22 @@ namespace ApexSenseBridgeTray
             badgeTimeout = null;
             if (recordingBadge != null) recordingBadge.Close();
             recordingBadge = null;
+            recordingBadgeText = null;
         }
 
-        private void ShowRecordingBadge(string message, bool recording, bool error = false)
+        private void ShowRecordingBadge(string message, bool recording, bool error = false, bool reference = false)
         {
-            if (windowClosed) return;
+            if (windowClosed || settings?.DeveloperModeEnabled != true) return;
             HideRecordingBadge();
             var accent = recording || error ? Brushes.Salmon : Brushes.LightGreen;
             var panel = new StackPanel();
-            panel.Children.Add(new TextBlock {
-                Text = (recording ? "● REC   " : error ? "!  " : "✓  ") + message,
+            recordingBadgeText = new TextBlock {
+                Text = reference ? "REC  " + message : (recording ? "● REC   " : error ? "!  " : "✓  ") + message,
                 Foreground = accent, FontSize = 15, FontWeight = FontWeights.SemiBold,
                 MaxWidth = 350, TextWrapping = TextWrapping.Wrap
-            });
-            if (recording)
+            };
+            panel.Children.Add(recordingBadgeText);
+            if (recording && !reference)
             {
                 var bar = new ProgressBar { Height = 4, Margin = new Thickness(0,8,0,0),
                     Maximum = 1, Foreground = accent, Background = Brushes.DimGray };
@@ -314,6 +480,11 @@ namespace ApexSenseBridgeTray
             }
         }
 
+        private void UpdateRecordingBadge(string message)
+        {
+            if (recordingBadgeText != null) recordingBadgeText.Text = "REC  " + message;
+        }
+
         private void RecordSoundClick(object sender, RoutedEventArgs e)
         {
             RecordExample(sender == RecordPositive, false);
@@ -321,7 +492,11 @@ namespace ApexSenseBridgeTray
 
         private async void RecordExample(bool positive, bool shortcut)
         {
-            if (!TrainingControls.IsEnabled || SoundTarget.SelectedIndex < 0) return;
+            if (settings?.DeveloperModeEnabled != true || !TrainingControls.IsEnabled || SoundTarget.SelectedIndex < 0) return;
+            if (referenceClient != null) {
+                ReferenceStatus.Text = LocalizationManager.Get("Loc_ReferenceBusy");
+                return;
+            }
             StopClip();
             TrainingControls.IsEnabled = false;
             try
@@ -359,7 +534,7 @@ namespace ApexSenseBridgeTray
                             await Task.Delay(1000);
                         }
                     }
-                    if (windowClosed || !IsVisible || game.HasExited || CurrentAudioProcess() != pid)
+                    if (windowClosed || settings?.DeveloperModeEnabled != true || !IsVisible || game.HasExited || CurrentAudioProcess() != pid)
                         throw new IOException(needGame);
                     SoundResult.Text = LocalizationManager.Get("Loc_MixRecording");
                     var capture = Task.Run(() => CaptureExample(pid, output));

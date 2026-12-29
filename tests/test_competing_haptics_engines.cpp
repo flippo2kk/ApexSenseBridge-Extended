@@ -28,6 +28,9 @@ int main() {
         {L"X-HAPTIC-ENGINE-FUSION.EXE", L"XHaptics.exe", L"XHaptics.exe"});
     assert((both == std::vector<std::string>{"XHaptics.exe", "x-haptic-engine-fusion.exe"}));
 
+    assert(findCompetingHapticsEngines({L"xds-broker.exe"}).empty());
+    assert(findCompetingHapticsEngines({L"XDS-PAD-HOST.EXE"}) ==
+           std::vector<std::string>{"xds-pad-host.exe"});
     assert(competingHapticsEnginesWarning({}).empty());
     const auto warning = competingHapticsEnginesWarning(both);
     assert(warning.rfind("WARNING: ", 0) == 0);

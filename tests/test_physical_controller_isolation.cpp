@@ -18,6 +18,8 @@ int main() {
     assert(matchesFlydigiSpaceStationInstall(
         L"Flydigi Space Station 4.2.2.3", L"Flydigi, Inc."));
     assert(matchesFlydigiSpaceStationInstall(
+        L"Flydigi Space Station 5.1.0.12", L"Flydigi, Inc."));
+    assert(matchesFlydigiSpaceStationInstall(
         L"FLYDIGI SPACE STATION", L"Flydigi Electronics"));
 
     assert(!matchesFlydigiSpaceStationInstall(

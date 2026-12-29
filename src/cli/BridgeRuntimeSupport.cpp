@@ -1,6 +1,7 @@
 #include <fstream>
 #include <iterator>
 #include "cli/BridgeRuntimeSupport.h"
+#include "dualsense/Apex6EventRecognizer.h"
 
 #include <algorithm>
 #include <sstream>
@@ -93,6 +94,62 @@ std::vector<std::uint8_t> readAudioHapticModel(
         return bytes;
     }
     return {};
+}
+
+bool validateAudioHapticModelFile(const std::filesystem::path& path, std::string& error) {
+    if (path.empty()) { error = "No model file selected."; return false; }
+    std::filesystem::path found;
+    auto bytes = readAudioHapticModel(path, found);
+    if (bytes.empty()) { error = "Cannot read model file (missing, empty or over 8 MiB)."; return false; }
+    asb::dualsense::Apex6EventRecognizer recognizer;
+    return recognizer.parse(bytes, error);
+}
+
+std::vector<std::uint8_t> resolveSelectedAudioHapticModel(
+    std::string_view selection, const std::filesystem::path& selectedFile,
+    const std::filesystem::path& stock, const std::filesystem::path& personal,
+    std::filesystem::path& found, std::string& diagnostic) {
+    found.clear();
+    const auto load = [&](const std::filesystem::path& path) {
+        if (path.empty()) return std::vector<std::uint8_t>{};
+        std::filesystem::path candidate;
+        auto bytes = readAudioHapticModel(path, candidate);
+        std::string error;
+        asb::dualsense::Apex6EventRecognizer recognizer;
+        if (bytes.empty() || !recognizer.parse(bytes, error)) return std::vector<std::uint8_t>{};
+        found = candidate;
+        return bytes;
+    };
+    const auto wanted = selection == "stock" ? stock : selection == "personal" ? personal : selectedFile;
+    auto model = load(wanted);
+    if (!model.empty()) { diagnostic = "Selected ASBE model loaded (" + std::string(selection) + ")."; return model; }
+    if (selection != "stock") {
+        model = load(stock);
+        if (!model.empty()) { diagnostic = "Selected ASBE model missing/invalid; using bundled stock."; return model; }
+    }
+    diagnostic = "Selected ASBE model and bundled stock unavailable/invalid; recognizer disabled.";
+    return {};
+}
+
+std::vector<std::uint8_t> readSelectedAudioHapticModel(
+    std::string_view selection, const std::filesystem::path& selectedFile,
+    const std::filesystem::path& legacyRequested, std::filesystem::path& found,
+    std::string& diagnostic) {
+    diagnostic.clear();
+    if (selection.empty()) return readAudioHapticModel(legacyRequested, found);
+    std::filesystem::path stock, personal;
+#ifdef _WIN32
+    std::vector<wchar_t> text(32768);
+    const auto local = GetEnvironmentVariableW(L"LOCALAPPDATA", text.data(), static_cast<DWORD>(text.size()));
+    if (local != 0 && local < text.size()) {
+        personal = std::filesystem::path(std::wstring(text.data(), local)) / L"ApexSenseBridge" / L"haptic-sound-model.asbe";
+    }
+    const auto module = GetModuleFileNameW(nullptr, text.data(), static_cast<DWORD>(text.size()));
+    if (module != 0 && module < text.size()) {
+        stock = std::filesystem::path(std::wstring(text.data(), module)).parent_path() / L"Data" / L"haptic-sound-model.asbe";
+    }
+#endif
+    return resolveSelectedAudioHapticModel(selection, selectedFile, stock, personal, found, diagnostic);
 }
 
 void accumulatePhysicalInputStats(asb::platform::PhysicalInputSourceStats& total,

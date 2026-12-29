@@ -103,6 +103,17 @@ namespace ApexSenseBridgeTray.Services
         private bool audioHapticsSupported;
         internal void SetAudioGameProcessProvider(Func<uint> provider) { audioGameProcessProvider = provider; }
 
+        internal string GetReferenceSessionToken()
+        {
+            lock (syncLock)
+            {
+                if (activeSession == null || activeDualBridge || activeStandaloneAudio ||
+                    isStarting || isStopping || controllerLost || activeSession.ProcessId == 0) return null;
+                return activeSession.ReadStatus().Phase == SessionPhase.Ready
+                    ? activeSession.SessionToken : null;
+            }
+        }
+
         internal uint ResolveAudioGameProcess(TraySettings settings)
         {
             try
@@ -663,6 +674,7 @@ namespace ApexSenseBridgeTray.Services
                 var args = BuildArgumentsForMode(profileName, settings, apexProfileSlot, tuningTitle, dualBridge) +
                     (standaloneAudio ? " --audio-haptics-standalone" : "") +
                     (releaseRunningGame ? " --release-physical-controller" : "") +
+                    TraySettings.AudioModelSelectionArguments(settings?.AudioHapticsModelMode, settings?.AudioHapticsModelFile) +
                     BuildAudioHapticsArguments(settings, tuningTitle) +
                     (settings != null && settings.WaitForControllerIndefinitely ? " --wait-controller-indefinitely" : "") +
                     TriggerGameArgument(settings, triggerProcess) +

@@ -27,6 +27,7 @@ namespace ApexSenseBridgeTray.Services
         public string CurrentVersion { get; set; }
         public string LatestVersion { get; set; }
         public string ReleaseNotes { get; set; }
+        public string VersionSummary { get; set; }
         public string ErrorDetail { get; set; }
         public string SpaceStationPath { get; set; }
         public bool IsScreenUpdate { get; set; }
@@ -62,7 +63,7 @@ namespace ApexSenseBridgeTray.Services
     {
         private const string ApiBaseUrl = "https://api.flydigi.com/pc";
         private const string SpaceStationUrl = "https://space_station.flydigi.com/";
-        private const string SpaceStationAppVersion = "4.2.3.1";
+        private const string SpaceStationAppVersion = "5.1.0";
         private const string DeviceCodeApex6 = "k6";
         private const string DeviceCodeApex5 = "k5";
         private const int EngineAttempts = 3;
@@ -209,6 +210,9 @@ namespace ApexSenseBridgeTray.Services
             public int DeviceType;
             public string MainVersion;
             public string LedVersion;
+            public string SiVersion;
+            public string RfVersion;
+            public string ReceiverVersion;
             public bool HasBattery;
             public int BatteryPercent;
             public bool Charging;
@@ -321,6 +325,9 @@ namespace ApexSenseBridgeTray.Services
                 {
                     info.MainVersion = ReadString(firmware, "mainVersion");
                     info.LedVersion = ReadString(firmware, "ledVersion");
+                    info.SiVersion = ReadComponentVersion(firmware, "si");
+                    info.RfVersion = ReadComponentVersion(firmware, "sstar");
+                    info.ReceiverVersion = ReadComponentVersion(firmware, "receiver");
                     if (string.IsNullOrWhiteSpace(info.MainVersion))
                     {
                         int raw = ReadInt(firmware, "main");
@@ -362,6 +369,12 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
+        private static string ReadComponentVersion(Dictionary<string, object> firmware, string key)
+        {
+            int raw = ReadInt(firmware, key);
+            return raw > 0 ? DottedNibbles(raw) : null;
+        }
+
         private static string DottedNibbles(int raw)
         {
             raw &= 0xFFFF;
@@ -381,11 +394,17 @@ namespace ApexSenseBridgeTray.Services
                     { "device_code", device.DeviceCode },
                     { "device_id", device.DeviceType },
                     { "app_version", SpaceStationAppVersion },
-                    { "main_chip", currentVersion },
-                    // APEX 5 has no separate LED/screen chip; only APEX 6 Pro
-                    // reports a ledVersion/screen component.
-                    { "led_chip", device.DeviceCode == DeviceCodeApex6 ? (device.LedVersion ?? string.Empty) : string.Empty }
+                    { "main_chip", currentVersion }
                 };
+                var components = new Dictionary<string, string> { { "main_chip", currentVersion } };
+                if (device.DeviceCode == DeviceCodeApex6)
+                {
+                    if (!string.IsNullOrWhiteSpace(device.LedVersion)) components.Add("screen_chip", device.LedVersion);
+                    if (!string.IsNullOrWhiteSpace(device.SiVersion)) components.Add("si_chip", device.SiVersion);
+                    if (!string.IsNullOrWhiteSpace(device.RfVersion)) components.Add("rf_chip", device.RfVersion);
+                }
+                if (!string.IsNullOrWhiteSpace(device.ReceiverVersion)) components.Add("dongle_chip", device.ReceiverVersion);
+                foreach (var component in components) payload[component.Key] = component.Value;
                 string body = new JavaScriptSerializer().Serialize(payload);
                 byte[] bytes = Encoding.UTF8.GetBytes(body);
 
@@ -440,23 +459,42 @@ namespace ApexSenseBridgeTray.Services
                     return result;
                 }
 
-                var main = chipList.ContainsKey("main_chip")
-                    ? chipList["main_chip"] as Dictionary<string, object>
-                    : null;
-                var led = chipList.ContainsKey("led_chip")
-                    ? chipList["led_chip"] as Dictionary<string, object>
-                    : null;
+                var updates = new List<string>();
+                var notes = new List<string>();
+                var names = new Dictionary<string, string>
+                {
+                    { "main_chip", "Main" },
+                    { "screen_chip", "Screen" },
+                    { "si_chip", "SI" },
+                    { "rf_chip", "RF" },
+                    { "dongle_chip", "USB RF" }
+                };
+                foreach (var component in components)
+                {
+                    object value;
+                    if (!chipList.TryGetValue(component.Key, out value) &&
+                        component.Key == "screen_chip")
+                        chipList.TryGetValue("led_chip", out value);
+                    var chip = value as Dictionary<string, object>;
+                    string version = ReadString(chip, "version");
+                    Version current;
+                    Version latest;
+                    if (!Version.TryParse(component.Value, out current) ||
+                        !Version.TryParse(version, out latest) || latest <= current)
+                        continue;
 
-                string mainVersion = main != null ? ReadString(main, "version") : null;
-                string ledVersion = led != null ? ReadString(led, "version") : null;
-                bool mainUpdate = main != null && !string.IsNullOrWhiteSpace(mainVersion) &&
-                                  !string.Equals(mainVersion.Trim(), currentVersion.Trim(), StringComparison.OrdinalIgnoreCase);
-                bool ledUpdate = led != null && !string.IsNullOrWhiteSpace(ledVersion) &&
-                                 !string.IsNullOrWhiteSpace(device.LedVersion) &&
-                                 !string.Equals(ledVersion.Trim(), device.LedVersion.Trim(), StringComparison.OrdinalIgnoreCase) &&
-                                 !string.Equals(ledVersion.Trim(), "0.0.0.0", StringComparison.Ordinal);
+                    string line = names[component.Key] + "  " + component.Value + " → " + version;
+                    updates.Add(line);
+                    string releaseNotes = NormalizeNotes(ReadString(chip, "info"));
+                    if (!string.IsNullOrWhiteSpace(releaseNotes)) notes.Add(line + "\n" + releaseNotes);
+                    if (result.LatestVersion == null)
+                    {
+                        result.LatestVersion = version;
+                        result.IsScreenUpdate = component.Key == "screen_chip";
+                    }
+                }
 
-                if (!mainUpdate && !ledUpdate)
+                if (updates.Count == 0)
                 {
                     result.Status = FirmwareCheckStatus.UpToDate;
                     result.LatestVersion = currentVersion;
@@ -464,18 +502,8 @@ namespace ApexSenseBridgeTray.Services
                 }
 
                 result.Status = FirmwareCheckStatus.UpdateAvailable;
-                if (mainUpdate)
-                {
-                    result.LatestVersion = mainVersion.Trim();
-                    result.ReleaseNotes = NormalizeNotes(ReadString(main, "info"));
-                    result.IsScreenUpdate = false;
-                }
-                else
-                {
-                    result.IsScreenUpdate = true;
-                    result.LatestVersion = ledVersion.Trim();
-                    result.ReleaseNotes = NormalizeNotes(ReadString(led, "info"));
-                }
+                result.VersionSummary = string.Join(Environment.NewLine, updates);
+                result.ReleaseNotes = string.Join(Environment.NewLine + Environment.NewLine, notes);
                 try
                 {
                     AppLog.WriteLine("tray_detection.log",

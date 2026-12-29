@@ -32,6 +32,8 @@ namespace ApexSenseBridgeTray
         private int firmwareModeGeneration;
         private bool firmwareUpdateDialogOpen;
         private bool firmwareExitInProgress;
+        private bool firmwareAutomaticExit;
+        private bool firmwareConsolePromptShown;
         private string firmwareExitLaunchTarget;
         private bool firmwareExitLaunchDesktop;
 
@@ -183,6 +185,7 @@ namespace ApexSenseBridgeTray
                     () => LocalizationManager.Get("Loc_ManualBridgeGameTitle"));
                 lightbarIdleService.Start();
                 FirmwareUpdateGuard.StateChanged += OnFirmwareUpdateModeChanged;
+                FirmwareUpdateGuard.FlashStarted += OnFirmwareFlashStarted;
                 FirmwareUpdateGuard.Start();
                 StartupDiagnostics.Mark("events");
                 showDashboardEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\ApexSenseBridge.Tray.ShowDashboard.v1");
@@ -1301,6 +1304,94 @@ namespace ApexSenseBridgeTray
             catch { }
         }
 
+        private async void OfferCloseFirmwareConsole()
+        {
+            if (sessionEnding || firmwareConsolePromptShown ||
+                !FirmwareUpdateGuard.AutoDetected || FirmwareUpdateGuard.IsApex6BootloaderPresent()) return;
+            var processes = Process.GetProcessesByName("FirmwareConsole");
+            int[] processIds;
+            try { processIds = processes.Select(process => process.Id).ToArray(); }
+            finally { foreach (var process in processes) process.Dispose(); }
+            if (processIds.Length == 0) return;
+
+            firmwareConsolePromptShown = true;
+            var prompt = new UpdateDialogWindow("ApexSenseBridge Extended",
+                LocalizationManager.Get("Loc_FirmwareConsoleClosePrompt"), UpdateDialogKind.Warning,
+                LocalizationManager.Get("Loc_FirmwareConsoleYes"), LocalizationManager.Get("Loc_FirmwareConsoleNo"),
+                LocalizationManager.Get("Loc_FirmwareUpdateTitle"));
+            if (dashboardWindow != null && dashboardWindow.IsVisible)
+            {
+                prompt.Owner = dashboardWindow;
+                prompt.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            }
+            if (prompt.ShowDialog() != true || sessionEnding) return;
+
+            bool closed = false;
+            try
+            {
+                closed = await System.Threading.Tasks.Task.Run(() =>
+                {
+                    if (FirmwareUpdateGuard.IsApex6BootloaderPresent() || sessionEnding) return false;
+                    foreach (int id in processIds)
+                    {
+                        if (FirmwareUpdateGuard.IsApex6BootloaderPresent() || sessionEnding) return false;
+                        Process process;
+                        try { process = Process.GetProcessById(id); }
+                        catch (ArgumentException) { continue; }
+                        using (process)
+                        {
+                            if (!string.Equals(process.ProcessName, "FirmwareConsole", StringComparison.OrdinalIgnoreCase))
+                                continue;
+                            try
+                            {
+                                process.Kill();
+                                if (!process.WaitForExit(5000)) return false;
+                            }
+                            catch (System.ComponentModel.Win32Exception)
+                            {
+                                var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "taskkill.exe"),
+                                    "/PID " + id + " /F")
+                                {
+                                    UseShellExecute = true,
+                                    Verb = "runas",
+                                    WindowStyle = ProcessWindowStyle.Hidden
+                                };
+                                using (var elevated = Process.Start(info))
+                                {
+                                    if (elevated == null || !elevated.WaitForExit(15000) || elevated.ExitCode != 0)
+                                        return false;
+                                }
+                            }
+                        }
+                    }
+                    var remaining = Process.GetProcessesByName("FirmwareConsole");
+                    try { return remaining.Length == 0 && !FirmwareUpdateGuard.IsApex6BootloaderPresent(); }
+                    finally { foreach (var process in remaining) process.Dispose(); }
+                });
+            }
+            catch (Exception ex)
+            {
+                try { AppLog.WriteLine("tray_detection.log", "[FirmwareUpdate] Close FirmwareConsole failed: " + ex.Message); }
+                catch { }
+            }
+            if (sessionEnding) return;
+            if (closed) FirmwareUpdateGuard.ResumeAfterConfirmedConsoleClose();
+            else UpdateDialog.ShowWarning(LocalizationManager.Get("Loc_FirmwareUpdateTitle"),
+                LocalizationManager.Get("Loc_FirmwareConsoleCloseFailed"));
+        }
+
+        private void OnFirmwareFlashStarted(string source)
+        {
+            sessionEnding = true;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (firmwareExitInProgress) return;
+                firmwareAutomaticExit = true;
+                try { AppLog.WriteLine("tray_detection.log", "[FirmwareUpdate] Automatically closing ASB for " + source); } catch { }
+                ExitApplication();
+            }));
+        }
+
         private void OnFirmwareUpdateModeChanged(bool active)
         {
             // May be called from the guard timer thread (automatic detection) or
@@ -1323,7 +1414,7 @@ namespace ApexSenseBridgeTray
         {
             lock (firmwareModeGate)
             {
-                if (generation != Volatile.Read(ref firmwareModeGeneration)) return;
+                if (sessionEnding || generation != Volatile.Read(ref firmwareModeGeneration)) return;
                 try
                 {
                     if (active)
@@ -1348,6 +1439,8 @@ namespace ApexSenseBridgeTray
                             try
                             {
                                 UpdateTrayStatus();
+                                if (autoAtPause && string.Equals(source, "process:FirmwareConsole", StringComparison.OrdinalIgnoreCase))
+                                    Dispatcher.BeginInvoke(new Action(OfferCloseFirmwareConsole));
                                 if (settings != null && settings.EnableNotifications && notifyIcon != null)
                                 {
                                     string bodyKey = autoAtPause
@@ -1374,6 +1467,7 @@ namespace ApexSenseBridgeTray
                         {
                             try
                             {
+                                firmwareConsolePromptShown = false;
                                 UpdateTrayStatus();
                                 if (settings != null && settings.EnableNotifications && notifyIcon != null)
                                 {
@@ -1583,7 +1677,7 @@ namespace ApexSenseBridgeTray
         private void ExitApplication()
         {
             bool launchingFirmwareTool = !string.IsNullOrWhiteSpace(firmwareExitLaunchTarget);
-            if (launchingFirmwareTool)
+            if (launchingFirmwareTool || firmwareAutomaticExit)
             {
                 if (firmwareExitInProgress) return;
                 firmwareExitInProgress = true;
@@ -1592,6 +1686,7 @@ namespace ApexSenseBridgeTray
                 sessionEnding = true;
             }
             try { FirmwareUpdateGuard.StateChanged -= OnFirmwareUpdateModeChanged; } catch { }
+            try { FirmwareUpdateGuard.FlashStarted -= OnFirmwareFlashStarted; } catch { }
             try { FirmwareUpdateGuard.Stop(); } catch { }
             try { if (dashboardWindow != null && dashboardWindow.IsVisible) dashboardWindow.Close(); } catch { }
             if (dockProfileSyncService != null) dockProfileSyncService.Dispose();
@@ -1611,13 +1706,13 @@ namespace ApexSenseBridgeTray
                 try { singleInstanceMutex.ReleaseMutex(); } catch { }
                 singleInstanceMutex.Dispose();
             }
-            if (launchingFirmwareTool)
+            if (launchingFirmwareTool || firmwareAutomaticExit)
             {
                 // "Close ASB completely": no bridge, helper, Tray or hidden
                 // engine child may stay alive while Space Station opens the
                 // controller for flashing.
                 try { WaitForEngineProcessesExit(4000); } catch { }
-                try { LaunchFirmwareTargetAfterExit(); } catch (Exception ex)
+                try { if (launchingFirmwareTool) LaunchFirmwareTargetAfterExit(); } catch (Exception ex)
                 {
                     try { AppLog.WriteLine("tray_crash.log", "[FirmwareUpdate] Launch after exit failed: " + ex); } catch { }
                 }
@@ -1628,6 +1723,7 @@ namespace ApexSenseBridgeTray
         protected override void OnExit(ExitEventArgs e)
         {
             try { FirmwareUpdateGuard.StateChanged -= OnFirmwareUpdateModeChanged; } catch { }
+            try { FirmwareUpdateGuard.FlashStarted -= OnFirmwareFlashStarted; } catch { }
             try { FirmwareUpdateGuard.Stop(); } catch { }
             if (dockProfileSyncService != null) dockProfileSyncService.Dispose();
             if (lightbarIdleService != null) lightbarIdleService.Dispose();

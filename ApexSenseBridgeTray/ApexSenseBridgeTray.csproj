@@ -123,6 +123,8 @@
     </Compile>
     <Compile Include="AudioMixPanel.cs" />
     <Compile Include="GameListWindow.SoundTraining.cs" />
+    <Compile Include="GameListWindow.ReferenceCapture.cs" />
+    <Compile Include="Services\ReferenceCaptureClient.cs" />
     <Compile Include="GameListWindow.xaml.cs">
       <DependentUpon>GameListWindow.xaml</DependentUpon>
       <SubType>Code</SubType>

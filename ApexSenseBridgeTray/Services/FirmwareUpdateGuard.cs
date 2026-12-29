@@ -1,6 +1,8 @@
 using ApexSenseBridgeTray.Common;
 using System;
 using System.Diagnostics;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace ApexSenseBridgeTray.Services
@@ -29,9 +31,9 @@ namespace ApexSenseBridgeTray.Services
     ///     web/PWA Space Station (WebHID flashing inside the browser, no process
     ///     to watch) and any other updater.
     ///
-    /// Firmware mode stops the bridge, the idle-RGB and dock helpers and
-    /// controller scanning (see App.OnFirmwareUpdateModeChanged and the guarded
-    /// services). The Tray itself stays running in the notification area.
+    /// Newly started firmware utilities and the APEX 6 bootloader request a
+    /// full application exit. A pre-existing utility or manual hold pauses the
+    /// bridge and HID helpers while keeping the Tray available.
     /// </summary>
     internal static class FirmwareUpdateGuard
     {
@@ -51,6 +53,43 @@ namespace ApexSenseBridgeTray.Services
         private static DateTime lastFlasherSeenUtc;
         private static DateTime lastSpaceStationShellSeenUtc;
         private static bool shellSeenWithFlasher;
+        private static readonly HashSet<int> observedFlashers = new HashSet<int>();
+        private static bool initialScanComplete;
+        private static int scanInProgress;
+        private static int automaticExitSignaled;
+        private static bool confirmedConsoleClosed;
+        private const string Apex6BootloaderPrefix = @"USB\VID_37D7&PID_2F05";
+
+        // Enumerate present USB devnodes without opening any HID handle.
+        private const uint PresentUsbEnumerator = 0x101;
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+        private static extern int CM_Get_Device_ID_List_Size(out uint size, string filter, uint flags);
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+        private static extern int CM_Get_Device_ID_List(string filter, [Out] char[] buffer, uint size, uint flags);
+
+        internal static bool IsApex6BootloaderId(string instanceId)
+        {
+            return !string.IsNullOrEmpty(instanceId) &&
+                (instanceId.StartsWith(Apex6BootloaderPrefix + "\\", StringComparison.OrdinalIgnoreCase) ||
+                 instanceId.StartsWith(Apex6BootloaderPrefix + "&", StringComparison.OrdinalIgnoreCase));
+        }
+
+        internal static bool IsApex6BootloaderPresent()
+        {
+            try
+            {
+                uint size;
+                if (CM_Get_Device_ID_List_Size(out size, "USB", PresentUsbEnumerator) != 0 || size == 0)
+                    return false;
+                var buffer = new char[size];
+                if (CM_Get_Device_ID_List("USB", buffer, size, PresentUsbEnumerator) != 0)
+                    return false;
+                foreach (string instanceId in new string(buffer).Split('\0'))
+                    if (IsApex6BootloaderId(instanceId)) return true;
+            }
+            catch { }
+            return false;
+        }
 
         public static bool IsActive { get { return autoDetected || manualHold; } }
         public static bool AutoDetected { get { return autoDetected; } }
@@ -59,6 +98,7 @@ namespace ApexSenseBridgeTray.Services
 
         /// <summary>Raised when the combined active state changes (not for every poll).</summary>
         public static event Action<bool> StateChanged;
+        public static event Action<string> FlashStarted;
 
         public static void Start()
         {
@@ -94,20 +134,38 @@ namespace ApexSenseBridgeTray.Services
             if (changed) Evaluate("manual");
         }
 
+        internal static void ResumeAfterConfirmedConsoleClose()
+        {
+            lock (sync) confirmedConsoleClosed = true;
+        }
+
         private static void Scan(object state)
         {
+            if (Interlocked.Exchange(ref scanInProgress, 1) != 0) return;
             try
             {
                 DateTime now = DateTime.UtcNow;
                 string flasherName;
                 bool shellRunning;
-                bool flasherRunning = DetectFirmwareActivity(out flasherName, out shellRunning);
+                bool freshFlasher;
+                bool flasherRunning = DetectFirmwareActivity(out flasherName, out shellRunning, out freshFlasher);
+                bool bootloaderPresent = IsApex6BootloaderPresent();
+                string flashSource = bootloaderPresent ? "usb:37D7:2F05" : "process:" + flasherName;
+                if (bootloaderPresent) flasherRunning = true;
 
                 bool sourceChangedWhileActive = false;
                 lock (sync)
                 {
-                    if (flasherRunning)
+                    if (confirmedConsoleClosed && !flasherRunning)
                     {
+                        confirmedConsoleClosed = false;
+                        autoDetected = false;
+                        shellSeenWithFlasher = false;
+                        detectedSource = string.Empty;
+                    }
+                    else if (flasherRunning)
+                    {
+                        if (freshFlasher || bootloaderPresent) confirmedConsoleClosed = false;
                         autoDetected = true;
                         lastFlasherSeenUtc = now;
                         if (shellRunning)
@@ -116,8 +174,8 @@ namespace ApexSenseBridgeTray.Services
                             lastSpaceStationShellSeenUtc = now;
                         }
                         sourceChangedWhileActive = !string.Equals(
-                            detectedSource, "process:" + flasherName, StringComparison.Ordinal);
-                        detectedSource = "process:" + flasherName;
+                            detectedSource, flashSource, StringComparison.Ordinal);
+                        detectedSource = flashSource;
                     }
                     else if (autoDetected)
                     {
@@ -181,6 +239,15 @@ namespace ApexSenseBridgeTray.Services
                     }
                     catch { }
                 }
+                // A stale FirmwareConsole may remain after a failed flash. Keep
+                // the controller paused on startup, but only auto-exit for a new
+                // process or a controller actively in its firmware bootloader.
+                if ((freshFlasher || bootloaderPresent) &&
+                    Interlocked.Exchange(ref automaticExitSignaled, 1) == 0)
+                {
+                    Action<string> handler = FlashStarted;
+                    if (handler != null) handler(flashSource);
+                }
                 Evaluate("auto");
             }
             catch
@@ -188,6 +255,7 @@ namespace ApexSenseBridgeTray.Services
                 // A process can exit between enumeration and reading its name;
                 // the next poll retries. Never let the guard crash the Tray.
             }
+            finally { Interlocked.Exchange(ref scanInProgress, 0); }
         }
 
         private static void Evaluate(string reason)
@@ -225,16 +293,18 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
-        private static bool DetectFirmwareActivity(out string flasherName, out bool spaceStationShellRunning)
+        private static bool DetectFirmwareActivity(out string flasherName, out bool spaceStationShellRunning, out bool freshFlasher)
         {
             flasherName = string.Empty;
             spaceStationShellRunning = false;
+            freshFlasher = false;
             try
             {
                 Process[] processes = Process.GetProcesses();
                 try
                 {
                     bool found = false;
+                    var currentFlashers = new HashSet<int>();
                     for (int i = 0; i < processes.Length; i++)
                     {
                         string name = null;
@@ -244,12 +314,28 @@ namespace ApexSenseBridgeTray.Services
                             spaceStationShellRunning = true;
                             continue;
                         }
-                        if (!found && IsFirmwareUtilityName(name))
+                        if (IsFirmwareUtilityName(name))
                         {
-                            flasherName = name;
+                            int pid = processes[i].Id;
+                            currentFlashers.Add(pid);
+                            bool newlyStarted = false;
+                            if (!observedFlashers.Contains(pid) && IsKnownFlasherName(name))
+                            {
+                                if (initialScanComplete) newlyStarted = true;
+                                else
+                                {
+                                    try { newlyStarted = (DateTime.UtcNow - processes[i].StartTime.ToUniversalTime()).TotalSeconds < 30; }
+                                    catch { }
+                                }
+                            }
+                            if (!found || newlyStarted) flasherName = name;
+                            freshFlasher |= newlyStarted;
                             found = true;
                         }
                     }
+                    observedFlashers.Clear();
+                    observedFlashers.UnionWith(currentFlashers);
+                    initialScanComplete = true;
                     return found;
                 }
                 finally
@@ -283,13 +369,18 @@ namespace ApexSenseBridgeTray.Services
         /// SpaceStationService, xHaptics Engine, HidHideWatchdog and the Space
         /// Station shell are deliberately not matched here.
         /// </summary>
+        private static bool IsKnownFlasherName(string name)
+        {
+            return name.IndexOf("FirmwareConsole", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                name.IndexOf("BurnTool", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                name.IndexOf("hid_boot_command", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         internal static bool IsFirmwareUtilityName(string processName)
         {
             if (string.IsNullOrWhiteSpace(processName)) return false;
             string name = processName.Trim();
-            if (name.IndexOf("FirmwareConsole", StringComparison.OrdinalIgnoreCase) >= 0) return true;
-            if (name.IndexOf("BurnTool", StringComparison.OrdinalIgnoreCase) >= 0) return true;
-            if (name.IndexOf("hid_boot_command", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            if (IsKnownFlasherName(name)) return true;
             if (name.StartsWith("Flydigi", StringComparison.OrdinalIgnoreCase) &&
                 name.IndexOf("Space Station", StringComparison.OrdinalIgnoreCase) < 0 &&
                 name.IndexOf("Service", StringComparison.OrdinalIgnoreCase) < 0 &&

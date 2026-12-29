@@ -12,10 +12,11 @@ struct KnownEngine {
     std::string_view name;
 };
 
-constexpr std::array<KnownEngine, 3> kKnownEngines{{
+constexpr std::array<KnownEngine, 4> kKnownEngines{{
     {L"xHaptics Engine.exe", "xHaptics Engine.exe"},
     {L"XHaptics.exe", "XHaptics.exe"},
     {L"x-haptic-engine-fusion.exe", "x-haptic-engine-fusion.exe"},
+    {L"xds-pad-host.exe", "xds-pad-host.exe"},
 }};
 
 wchar_t lowerAscii(wchar_t value) noexcept {

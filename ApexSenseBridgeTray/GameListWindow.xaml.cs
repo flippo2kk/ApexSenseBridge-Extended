@@ -137,7 +137,7 @@ namespace ApexSenseBridgeTray
                 ApplyLiveTuningToSession();
             };
             GameAudioMix.Changed += SaveGameAudioHapticsTuning;
-            InitializeSoundTargets();
+            UpdateDeveloperModeView();
             WindowChromeSupport.ConstrainMaximizedToWorkArea(this);
             WindowCorners.ApplyRounded(this);
             viewInitialized = true;
@@ -285,7 +285,7 @@ namespace ApexSenseBridgeTray
                 try
                 {
                     InitializeAudioHapticsTriggerSides();
-                    InitializeSoundTargets();
+                    if (settings?.DeveloperModeEnabled == true) InitializeSoundTargets();
                     ApplyFilter();
                     ApplyLearnedFilter();
                     foreach (var item in allGameViewModels)
@@ -890,7 +890,7 @@ namespace ApexSenseBridgeTray
 
         private IEnumerable<FrameworkElement> GetDiagnosticItems()
         {
-            return new FrameworkElement[] { BtnOpenControllerTest, BtnPreparedLaunch, BtnReportBug, BtnCheckUpdates };
+            return new FrameworkElement[] { BtnOpenControllerTest, BtnPreparedLaunch, BtnReportBug, TileDeveloperMode, BtnCheckUpdates };
         }
 
         private FrameworkElement GetFocusedSettingsItem()
@@ -1503,6 +1503,7 @@ namespace ApexSenseBridgeTray
                 else if (item == SoundKeys) SoundKeys.SelectedIndex = (SoundKeys.SelectedIndex + 1) % SoundKeys.Items.Count;
                 else if (item == SoundTarget) SoundTarget.SelectedIndex = (SoundTarget.SelectedIndex + 1) % SoundTarget.Items.Count;
                 else if (item == TileSettingRecentGames) OnSettingRecentGamesToggled(null, null);
+                else if (item == TileDeveloperMode) OnDeveloperModeToggled(null, null);
                 else if (item == TileSettingNotifications) OnSettingNotificationsToggled(null, null);
                 else if (item == TileSettingStartupCheck) OnSettingStartupCheckToggled(null, null);
                 else if (item == TileSettingAutostart) OnSettingAutostartToggled(null, null);
@@ -4934,6 +4935,7 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingAdaptive, DotSettingAdaptive, settings.TriggerOnAdaptiveTriggers);
             UpdateSettingToggle(BadgeSettingHaptic, DotSettingHaptic, settings.TriggerOnHapticFeedback);
             UpdateSettingToggle(BadgeSettingRecentGames, DotSettingRecentGames, !settings.HideRecentGames);
+            UpdateDeveloperModeView();
             UpdateSettingToggle(BadgeSettingNotifications, DotSettingNotifications, settings.EnableNotifications);
             UpdateSettingToggle(BadgeSettingStartupCheck, DotSettingStartupCheck, settings.CheckUpdatesOnStartup);
             UpdateSettingToggle(BadgeSettingAutostart, DotSettingAutostart, settings.LaunchAtStartup);
@@ -6235,6 +6237,7 @@ namespace ApexSenseBridgeTray
         protected override void OnClosed(EventArgs e)
         {
             windowClosed = true;
+            StopReferenceCaptureOnClose();
             ReleaseSoundKeys();
             HideRecordingBadge();
             StopClip();

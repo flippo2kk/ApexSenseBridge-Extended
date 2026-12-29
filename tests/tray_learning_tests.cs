@@ -84,7 +84,10 @@ internal static class TrayLearningTests
             TestInstallerStatisticsChoice();
             TestExtendedVibrationLocalization();
             TestSessionTuningClientProtocol();
+            TestReferenceCaptureClientProtocol();
+            TestReferenceHotkeyPolicy();
             TestAudioRoutingSettings();
+            TestAudioModelSelection();
             TestWidgetControlService();
             TestWidgetControlServer();
             TestWidgetPackageLocator();
@@ -1598,6 +1601,84 @@ internal static class TrayLearningTests
             "Raw engine errors and red dashboard labels are not fully localized.");
     }
 
+    private static void TestReferenceHotkeyPolicy()
+    {
+        var now = DateTime.UtcNow;
+        Assert(ReferenceHotkeyPolicy.MayStart(123, 123, now, now.AddMinutes(1), true, true), "Armed foreground game may start.");
+        Assert(!ReferenceHotkeyPolicy.MayStart(123, 124, now, now.AddMinutes(1), true, true), "Other foreground app must not start.");
+        Assert(!ReferenceHotkeyPolicy.MayStart(123, 123, now, now, true, true), "Expired arm must not start.");
+        Assert(!ReferenceHotkeyPolicy.MayStart(123, 123, now, now.AddMinutes(1), false, true), "Changed session must not start.");
+        Assert(!ReferenceHotkeyPolicy.MayStart(123, 123, now, now.AddMinutes(1), true, false), "Busy training must not start.");
+        string token = Guid.NewGuid().ToString("N");
+        string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ApexSenseBridge",
+            "Recordings", "DualSenseReference", token + "-2");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "manifest.json"), "{}");
+            string label = "\u043d\u044b\u0440\u043d\u0443\u043b & \nwater";
+            ReferenceHotkeyPolicy.SaveAnnotation(folder, token, 2, label);
+            var annotation = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string, object>>(
+                File.ReadAllText(Path.Combine(folder, "annotation.json")));
+            Assert((string)annotation["label"] == label, "Annotation must preserve exact Unicode and newline.");
+            bool blocked = false;
+            try { ReferenceHotkeyPolicy.SaveAnnotation(folder, token, 2, "replacement"); } catch (IOException) { blocked = true; }
+            Assert(blocked, "Existing annotation must not be overwritten.");
+            blocked = false;
+            try { ReferenceHotkeyPolicy.SaveAnnotation(folder, token, 3, label); } catch (IOException) { blocked = true; }
+            Assert(blocked, "Wrong capture id must be rejected.");
+        }
+        finally
+        {
+            File.Delete(Path.Combine(folder, "annotation.json"));
+            File.Delete(Path.Combine(folder, "manifest.json"));
+            Directory.Delete(folder);
+        }
+    }
+
+    private static void TestReferenceCaptureClientProtocol()
+    {
+        // No real engine or audio capture: validate the exact mapping created
+        // by the new client and simulate the engine acknowledgement.
+        string token = Guid.NewGuid().ToString("N");
+        string name = "Local\\ApexSenseBridge.Session." + token + ".Reference";
+        using (var map = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(name, 64))
+        using (var view = map.CreateViewAccessor())
+        {
+            uint owner;
+            using (var process = Process.GetCurrentProcess()) owner = (uint)process.Id;
+            view.Write(0, 0x52425341u);
+            view.Write(4, 1u);
+            view.Write(8, owner + 1u);
+            Assert(ReferenceCaptureClient.Open(token) == null, "Reference IPC must refuse another owner.");
+            view.Write(8, owner);
+            using (var client = ReferenceCaptureClient.Open(token))
+            {
+                Assert(client != null, "Reference IPC should open for current owner.");
+                uint seq;
+                Assert(!client.Start(123, 61, 1, out seq), "Reference duration must be bounded.");
+                Assert(client.Start(123, 30, 0x1122334455667788UL, out seq) && seq == 2, "Reference start should submit a stable request.");
+                Assert(view.ReadUInt32(12) == 2 && view.ReadUInt32(16) == 1 &&
+                    view.ReadUInt32(20) == owner && view.ReadUInt32(24) == 123 &&
+                    view.ReadUInt32(28) == 30 && view.ReadUInt32(32) == 0x55667788u &&
+                    view.ReadUInt32(36) == 0x11223344u, "Reference IPC start layout mismatch.");
+                Assert(!client.Start(123, 30, 1, out seq), "Unacknowledged starts must not queue.");
+                view.Write(44, 2u); view.Write(48, 2u); view.Write(52, 2u); view.Write(56, 1234u);
+                view.Write(40, 2u);
+                var status = client.Read();
+                Assert(status != null && status.Ack == 2 && status.CaptureId == 2 &&
+                    status.Phase == ReferencePhase.Recording && status.ElapsedMs == 1234,
+                    "Reference IPC status decode failed.");
+                Assert(!client.Start(123, 30, 1, out seq), "A second capture may not start while recording.");
+                Assert(client.Stop(out seq) && seq == 4 && view.ReadUInt32(16) == 2 &&
+                    view.ReadUInt32(24) == 0 && view.ReadUInt32(28) == 0 &&
+                    view.ReadUInt32(32) == 0 && view.ReadUInt32(36) == 0, "Stop request must contain no target info.");
+                Assert(client.DirectoryFor(2).EndsWith(token + "-2", StringComparison.Ordinal),
+                    "Reference output directory must be derived from session and request ID.");
+            }
+        }
+    }
+
     private static void TestDualBridgeLocalization()
     {
         var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
@@ -2454,6 +2535,32 @@ internal static class TrayLearningTests
         Assert(!withoutSettings.Contains("--apex6-rate"), "A session without settings passed a rate.");
         Assert(disabled.Replace(" --apex6-rate 1000", string.Empty) == enabled,
             "Only the rate may differ between enabled and disabled session launches.");
+    }
+
+    private static void TestAudioModelSelection()
+    {
+        var settings = new TraySettings();
+        Assert(settings.AudioHapticsModelMode == "auto" && settings.AudioHapticsModelFile == string.Empty,
+            "Legacy model selection should remain automatic.");
+        Assert(TraySettings.AudioModelSelectionArguments("auto", "ignored") == string.Empty &&
+               TraySettings.AudioModelSelectionArguments("unexpected", "ignored") == string.Empty,
+            "Old and unknown settings must not change startup arguments.");
+        Assert(TraySettings.AudioModelSelectionArguments("stock", null) == " --audio-model-selection stock" &&
+               TraySettings.AudioModelSelectionArguments("personal", null) == " --audio-model-selection personal",
+            "Explicit stock/personal must use native selector.");
+        Assert(TraySettings.AudioModelSelectionArguments("file", "relative.asbe") == " --audio-model-selection stock",
+            "Invalid saved file path must fall back stock.");
+        string file = Path.Combine(Path.GetTempPath(), "\u043c\u043e\u0434\u0435\u043b\u044c test.asbe");
+        string encoded = BitConverter.ToString(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(file))).Replace("-", "").ToLowerInvariant();
+        Assert(TraySettings.AudioModelSelectionArguments("file", file) == " --audio-model-selection file --audio-model-file-utf8-hex " + encoded,
+            "Unicode/spaces in model paths must survive argument encoding.");
+        settings.AudioHapticsModelMode = "file"; settings.AudioHapticsModelFile = file;
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(restored.AudioHapticsModelMode == "file" && restored.AudioHapticsModelFile == file,
+            "Explicit model selection should persist without copying model files.");
+        Assert(serializer.Deserialize<TraySettings>("{}").AudioHapticsModelMode == "auto",
+            "Old settings without selector must keep automatic behavior.");
     }
 
     private static void TestAudioRoutingSettings()

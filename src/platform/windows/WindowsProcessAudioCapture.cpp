@@ -117,7 +117,7 @@ void updateMaximum(std::atomic_uint64_t& target, std::uint64_t value) noexcept {
 } // namespace
 
 struct ProcessAudioCapture::Impl {
-    Handler handler;
+    TimedHandler handler;
     UniqueHandle stopEvent;
     UniqueHandle dataEvent;
     UniqueHandle process;
@@ -185,9 +185,13 @@ struct ProcessAudioCapture::Impl {
             BYTE* data = nullptr;
             UINT32 count = 0;
             DWORD flags = 0;
-            result = capture->GetBuffer(&data, &count, &flags, nullptr, nullptr);
+            UINT64 qpc100ns = 0;
+            result = capture->GetBuffer(&data, &count, &flags, nullptr, &qpc100ns);
             if (FAILED(result) || result == AUDCLNT_S_BUFFER_EMPTY) break;
             const bool silent = (flags & AUDCLNT_BUFFERFLAGS_SILENT) != 0;
+            const PacketTime packetTime{qpc100ns,
+                qpc100ns != 0 && (flags & AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR) == 0,
+                (flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY) != 0};
             packets.fetch_add(1, std::memory_order_relaxed);
             frames.fetch_add(count, std::memory_order_relaxed);
             if (silent) silentFrames.fetch_add(count, std::memory_order_relaxed);
@@ -203,9 +207,9 @@ struct ProcessAudioCapture::Impl {
             try {
                 if (count != 0 && silent) {
                     silence.assign(static_cast<std::size_t>(count) * kChannels, 0.0F);
-                    handler(silence.data(), count);
+                    handler(silence.data(), count, packetTime);
                 } else if (count != 0) {
-                    handler(reinterpret_cast<const float*>(data), count);
+                    handler(reinterpret_cast<const float*>(data), count, packetTime);
                 }
             } catch (...) {
                 handled = false;
@@ -270,6 +274,17 @@ ProcessAudioCapture::ProcessAudioCapture() : impl_(std::make_unique<Impl>()) {}
 ProcessAudioCapture::~ProcessAudioCapture() { stop(); }
 
 bool ProcessAudioCapture::start(std::uint32_t processId, Handler handler, std::string& error) {
+    if (!handler) {
+        error = "a process id and a handler are required";
+        return false;
+    }
+    return startTimed(processId,
+        [handler = std::move(handler)](const float* samples, std::size_t frames, PacketTime) {
+            handler(samples, frames);
+        }, error);
+}
+
+bool ProcessAudioCapture::startTimed(std::uint32_t processId, TimedHandler handler, std::string& error) {
     if (processId == 0 || !handler) {
         error = "a process id and a handler are required";
         return false;
