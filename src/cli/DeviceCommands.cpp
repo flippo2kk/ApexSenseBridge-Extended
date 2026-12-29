@@ -829,6 +829,7 @@ asb::dualsense::Apex6TestEffect apex6TestEffectForMode(std::string_view mode) {
 
 unsigned g_apex6TestSampleRate = 1000;
 bool g_apex6TestRouteGrips = false;
+bool g_traceTriggerSources = false;
 bool g_apex6TestEmulateClears = false;
 unsigned g_apex6TestEmulateRumble = 0;
 unsigned g_apex6TestRumbleOnShot = 0;
@@ -1046,6 +1047,8 @@ int runApex6TestTrigger(asb::flydigi::Apex5Device& device,
     }
     device.setApex6ParkingEnabled(
         input && input->backendName().find("vendor") != std::string_view::npos);
+    // The test UI must not display a parked axis as a physical press.
+    std::cout << "trigger_position unavailable" << std::endl;
     if (!bridge.start(error)) {
         std::cerr << "Could not start the Apex 6 trigger test: " << error << '\n';
         return 4;
@@ -1092,6 +1095,7 @@ int runApex6TestTrigger(asb::flydigi::Apex5Device& device,
     const auto deadline = startedAt + std::chrono::seconds(continuous ? 1 : seconds);
     auto sweepOrigin = std::chrono::milliseconds::zero();
     bool receivedLive = false;
+    auto nextPositionReport = startedAt;
     std::uint8_t maxLeft = 0;
     std::uint8_t maxRight = 0;
     while ((continuous || std::chrono::steady_clock::now() < deadline) &&
@@ -1151,12 +1155,36 @@ int runApex6TestTrigger(asb::flydigi::Apex5Device& device,
             const auto status = input->waitForState(state, kLiveWaitSlice, readError);
             if (status == asb::platform::PhysicalInputStatus::State) {
                 receivedLive = true;
+                const auto rawPositions = input->diagnosticTriggerPositions();
+                const auto fusedLeft = state.l2;
+                const auto fusedRight = state.r2;
+                // Keep the existing fused input for haptic control; the UI
+                // observes the independent physical lever travel separately.
+                // A missing vendor sample is not a release.
                 maxLeft = (std::max)(maxLeft, state.l2);
                 maxRight = (std::max)(maxRight, state.r2);
                 latestRight = state.r2;
                 if (state.r2 >= 180 && !highPress) { ++presses; highPress = true; }
                 if (state.r2 <= 100) highPress = false;
                 bridge.updateTriggerPositions(state.l2, state.r2);
+                const auto now = std::chrono::steady_clock::now();
+                if (now >= nextPositionReport) {
+                    if (rawPositions) {
+                        std::cout << "trigger_position " << static_cast<unsigned>(rawPositions->first)
+                                  << ' ' << static_cast<unsigned>(rawPositions->second) << std::endl;
+                    } else {
+                        std::cout << "trigger_position unavailable" << std::endl;
+                    }
+                    if (g_traceTriggerSources) {
+                        std::cout << "trigger_sources fused " << static_cast<unsigned>(fusedLeft)
+                                  << ' ' << static_cast<unsigned>(fusedRight) << " vendor ";
+                        if (rawPositions) std::cout << static_cast<unsigned>(rawPositions->first)
+                                                     << ' ' << static_cast<unsigned>(rawPositions->second);
+                        else std::cout << "unavailable";
+                        std::cout << std::endl;
+                    }
+                    nextPositionReport = now + std::chrono::milliseconds(33);
+                }
             } else if (status != asb::platform::PhysicalInputStatus::Timeout) {
                 std::cout << "Live trigger position stopped (" << readError
                           << "); using the scripted sweep.\n";
@@ -1167,6 +1195,10 @@ int runApex6TestTrigger(asb::flydigi::Apex5Device& device,
                 live = false;
                 sweepOrigin = elapsed;
             }
+        } else if (continuous && !forceSweep) {
+            bridge.updateTriggerPositions(0, 0);
+            std::cerr << "Live trigger positions unavailable during playback.\n";
+            break;
         } else {
             const auto position = asb::dualsense::apex6TestSweepPosition(
                 static_cast<std::uint64_t>((elapsed - sweepOrigin).count()));
@@ -1422,6 +1454,8 @@ int commandTestTrigger(int argc, char** argv) {
             g_apex6TestEmulateClears = true;
         } else if (opt == "--emulate-rumble" && i + 1 < argc) {
             g_apex6TestEmulateRumble = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
+        } else if (opt == "--trace-trigger-sources") {
+            g_traceTriggerSources = true;
         } else if (opt == "--route-grips") {
             g_apex6TestRouteGrips = true;
         } else if (opt == "--sweep") {
@@ -2380,6 +2414,7 @@ int commandTestGyro(int argc, char** argv) {
     unsigned long seconds = 3;
     bool json = false;
     bool stream = false;
+    bool triggerStream = false;
     std::string sessionToken;
     std::optional<std::uint32_t> ownerPid;
 
@@ -2389,6 +2424,9 @@ int commandTestGyro(int argc, char** argv) {
             json = true;
         } else if (option == "--stream") {
             stream = true;
+        } else if (option == "--trigger-stream") {
+            stream = true;
+            triggerStream = true;
         } else if (option == "--session-token") {
             if (++index >= argc || !asb::platform::isValidSessionToken(argv[index])) {
                 std::cerr << "--session-token requires 32 hexadecimal characters.\n";
@@ -2485,6 +2523,9 @@ int commandTestGyro(int argc, char** argv) {
         return fail(2, "APEX identity verification failed: " + error);
     }
 
+    if (triggerStream && (!device->identity() || !device->identity()->isApex6()))
+        return fail(7, "Trigger position monitoring requires APEX 6 Pro.");
+
     asb::ApexMotionDiagnosticGuard motionRouting(*device);
     if (!motionRouting.enable(error)) {
         return fail(7, "Could not enable APEX motion input: " + error);
@@ -2519,6 +2560,7 @@ int commandTestGyro(int argc, char** argv) {
 
     asb::dualsense::DualSenseInputState lastState{};
     bool received = false;
+    auto nextTriggerSample = std::chrono::steady_clock::now();
 
     while (std::chrono::steady_clock::now() < deadline &&
            !g_stopRequested.load(std::memory_order_relaxed) &&
@@ -2537,7 +2579,18 @@ int commandTestGyro(int argc, char** argv) {
             minGyroZ = (std::min)(minGyroZ, state.gyroZ);
             maxGyroZ = (std::max)(maxGyroZ, state.gyroZ);
 
-            if (stream) {
+            if (triggerStream) {
+                const auto now = std::chrono::steady_clock::now();
+                if (now >= nextTriggerSample) {
+                    nextTriggerSample = now + std::chrono::milliseconds(33);
+                    if (const auto raw = input->diagnosticTriggerPositions()) {
+                        std::cout << "trigger_position " << static_cast<unsigned>(raw->first)
+                                  << ' ' << static_cast<unsigned>(raw->second) << std::endl;
+                    }
+                }
+                // The idle editor only draws at 30 Hz; avoid polling at the game input rate.
+                std::this_thread::sleep_for(std::chrono::milliseconds(8));
+            } else if (stream) {
                 const double ax = state.accelX / 10000.0;
                 const double ay = state.accelY / 10000.0;
                 const double az = state.accelZ / 10000.0;

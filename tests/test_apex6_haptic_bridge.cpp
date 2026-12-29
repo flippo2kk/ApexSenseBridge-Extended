@@ -3011,13 +3011,18 @@ void testBridgeAppliesGlobalCustomProfileToBothTriggers() {
     profile.customization.frequency = 85.0;
     profile.customization.effectsSpecified = true;
     profile.customization.effects.push_back(Apex6CustomEffect{80.0, 127.0, 0});
-    bridge.setTriggerCustomProfiles({profile});
+    profile.globalEffect = std::array<std::uint8_t, 11>{0x21, 0x80};
     DualSenseFeedback feedback{};
     feedback.enableBits1 = 0x0C;
     feedback.leftTriggerEffect = {0x21, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     feedback.rightTriggerEffect = {0x21, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     bridge.handle(feedback);
+    assert(!bridge.stats().lastActiveRight->customMatched);
     assert(bridge.start(error));
+    // Saving a global mapping during an active session reuses the last received command.
+    bridge.setTriggerCustomProfiles({profile});
+    assert(bridge.stats().lastActiveRight->customMatched);
+    assert(bridge.stats().lastActiveLeft->customMatched);
     std::this_thread::sleep_for(std::chrono::milliseconds(40));
     // Both triggers start below the vibration band, then cross the effect at 80%.
     bridge.updateTriggerPositions(60, 60);

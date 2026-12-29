@@ -812,6 +812,13 @@ public:
                 flydigi::apex6::calibrationForDeviceType(deviceType));
         }
     }
+    [[nodiscard]] std::optional<std::pair<std::uint8_t, std::uint8_t>>
+    diagnosticTriggerPositions() const noexcept override {
+        const auto triggers = motionStream_ ? motionStream_->triggers() : std::nullopt;
+        if (!triggers || std::chrono::steady_clock::now() - triggers->at >
+                Apex6InputFusion::kVendorFreshness) return std::nullopt;
+        return std::pair{triggers->left, triggers->right};
+    }
     [[nodiscard]] std::uint16_t touchpadStickButtonMask() const noexcept override {
         return dualsense::touchpadStickButtonMaskOrNone(
             motionStream_ != nullptr,

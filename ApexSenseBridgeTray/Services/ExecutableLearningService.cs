@@ -211,6 +211,52 @@ namespace ApexSenseBridgeTray.Services
             return true;
         }
 
+        // The user explicitly changed a game's executable. Move a single
+        // stale manually seeded row, not independently learned history. Never
+        // recreate a deleted row or transfer historical sessions to a new file.
+        public bool ReconcileConfiguredManualBinding(string executablePath, string gameNormalized)
+        {
+            var path = NormalizeStoredPath(executablePath);
+            var normalized = CloudGameListService.Normalize(gameNormalized ?? string.Empty);
+            if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path) ||
+                !string.Equals(Path.GetExtension(path), ".exe", StringComparison.OrdinalIgnoreCase) ||
+                normalized.Length == 0) return false;
+
+            lock (mutationLock)
+            {
+                if (isDisposed) return false;
+                var current = Volatile.Read(ref snapshot);
+                var manual = current.Values.Where(binding => IsManualCustomBinding(binding) &&
+                    string.Equals(binding.GameNormalized, normalized, StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (manual.Length != 1 || string.Equals(manual[0].Path, path, StringComparison.OrdinalIgnoreCase))
+                    return false;
+                LearnedExecutableBinding target;
+                if (current.TryGetValue(path, out target) && target != null &&
+                    !string.Equals(target.GameNormalized, normalized, StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                var replacement = new Dictionary<string, LearnedExecutableBinding>(current, StringComparer.OrdinalIgnoreCase);
+                replacement.Remove(manual[0].Path);
+                if (target == null)
+                {
+                    var now = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+                    var binding = manual[0].Clone();
+                    binding.Path = path;
+                    binding.Executable = Path.GetFileName(path);
+                    binding.FirstSeenUtc = now;
+                    binding.LastSeenUtc = now;
+                    binding.SuccessfulSessions = 0;
+                    replacement[path] = binding;
+                }
+                Interlocked.Increment(ref persistenceDirty);
+                Volatile.Write(ref snapshot, replacement);
+            }
+            Log("learning manual executable updated: " + normalized + " -> " + path);
+            ThreadPool.QueueUserWorkItem(_ => PersistCurrentSnapshot());
+            RaiseBindingsChanged();
+            return true;
+        }
+
         public bool BeginObservation(
             uint processId,
             string executablePath,

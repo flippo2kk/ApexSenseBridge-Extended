@@ -1535,7 +1535,7 @@
   "Loc_SettingsGeneral": "常规",
   "Loc_SettingsController": "手柄",
   "Loc_DeveloperMode": "开发者模式",
-  "Loc_DeveloperModeHint": "在音频触觉反馈中显示实验性声音模型训练与参考录制功能。",
+  "Loc_DeveloperModeHint": "显示实验性音频触觉反馈选项卡，包括声音模型训练与参考录制。",
   "Loc_SettingsHelp": "帮助与测试",
   "Loc_AudioHapticsTestStop": "停止",
   "Loc_AudioHapticsTestRunning": "请调整到冲击与声音同时出现。",

@@ -225,9 +225,9 @@ int commandBridgeTriggers(int argc, char** argv) {
 #endif
 
     std::vector<asb::dualsense::Apex6TriggerCustomProfile> customTriggerProfiles;
-    if (!options.triggerProfilesPath.empty()) {
+    const auto loadTriggerProfiles = [&]() {
         std::string profileError;
-        customTriggerProfiles = asb::dualsense::loadApex6TriggerProfiles(
+        auto loadedProfiles = asb::dualsense::loadApex6TriggerProfiles(
             options.triggerProfilesPath, profileError);
         if (!profileError.empty()) {
             std::cerr << "Warning: trigger profiles: " << profileError << '\n';
@@ -247,8 +247,8 @@ int commandBridgeTriggers(int argc, char** argv) {
         };
         const auto activeGame = normalizeGame(options.triggerGame);
         std::vector<asb::dualsense::Apex6TriggerCustomProfile> filtered;
-        filtered.reserve(customTriggerProfiles.size());
-        for (auto& profile : customTriggerProfiles) {
+        filtered.reserve(loadedProfiles.size());
+        for (auto& profile : loadedProfiles) {
             const auto profileGame = normalizeGame(profile.game);
             // Global profiles are still gated by the full 11-byte command.
             if (profile.globalEffect ||
@@ -256,7 +256,17 @@ int commandBridgeTriggers(int argc, char** argv) {
                 filtered.push_back(std::move(profile));
             }
         }
-        customTriggerProfiles = std::move(filtered);
+        std::cout << "Trigger profiles loaded: " << filtered.size() << ", global: "
+                  << std::count_if(filtered.begin(), filtered.end(), [](const auto& profile) {
+                         return profile.globalEffect.has_value();
+                     }) << '\n';
+        return filtered;
+    };
+    std::error_code triggerProfilesFileError;
+    std::filesystem::file_time_type triggerProfilesModified{};
+    if (!options.triggerProfilesPath.empty()) {
+        triggerProfilesModified = std::filesystem::last_write_time(options.triggerProfilesPath, triggerProfilesFileError);
+        customTriggerProfiles = loadTriggerProfiles();
     }
     std::shared_ptr<Apex6TriggerLogSink> triggerLog;
     if (!options.triggerLogPath.empty()) {
@@ -2615,7 +2625,22 @@ int commandBridgeTriggers(int argc, char** argv) {
 
     std::uint8_t mirroredRumbleLeft = 0;
     std::uint8_t mirroredRumbleRight = 0;
+    auto nextTriggerProfileCheck = std::chrono::steady_clock::now();
     while (!stopRequested()) {
+        if (apex6Bridge && !options.triggerProfilesPath.empty() &&
+            std::chrono::steady_clock::now() >= nextTriggerProfileCheck) {
+            nextTriggerProfileCheck = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+            std::error_code fileError;
+            const auto modified = std::filesystem::last_write_time(options.triggerProfilesPath, fileError);
+            if (!fileError && modified != triggerProfilesModified) {
+                triggerProfilesModified = modified;
+                auto profiles = loadTriggerProfiles();
+                if (profiles != customTriggerProfiles) {
+                    customTriggerProfiles = std::move(profiles);
+                    apex6Bridge->setTriggerCustomProfiles(customTriggerProfiles);
+                }
+            }
+        }
         if (audioHaptics && !audioHapticsReady && std::chrono::steady_clock::now() >= audioHapticsReadyAt) {
             audioHapticsReady = true;
             updateAudioHaptics();

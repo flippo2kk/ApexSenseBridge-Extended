@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace asb::platform {
 
@@ -52,6 +53,9 @@ public:
     [[nodiscard]] virtual std::string_view backendName() const noexcept = 0;
     [[nodiscard]] virtual bool eventDriven() const noexcept = 0;
     [[nodiscard]] virtual PhysicalInputSourceStats stats() const noexcept = 0;
+    // APEX 6 operator reports contain the independent physical lever positions.
+    [[nodiscard]] virtual std::optional<std::pair<std::uint8_t, std::uint8_t>>
+    diagnosticTriggerPositions() const noexcept { return std::nullopt; }
     // A centered HID trigger axis cannot represent LT+RT together. Such a
     // source is only gameplay-ready while its independent stream is live.
     [[nodiscard]] virtual bool requiresIndependentTriggers() const noexcept { return false; }

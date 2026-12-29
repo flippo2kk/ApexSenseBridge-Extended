@@ -39,6 +39,7 @@ struct Apex6TriggerTraceEntry {
     std::uint8_t position = 0;
     std::uint8_t enableBits = 0;
     std::array<std::uint8_t, 11> bytes{};
+    bool customMatched = false;
 };
 
 [[nodiscard]] constexpr std::string_view apex6TriggerTraceStatusName(

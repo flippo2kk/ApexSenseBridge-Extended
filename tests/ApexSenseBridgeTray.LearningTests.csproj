@@ -47,6 +47,7 @@
     <Compile Include="..\ApexSenseBridgeTray\Services\AudioDeviceService.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\ControllerSelection.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\ProcessMonitorService.cs" />
+    <Compile Include="..\ApexSenseBridgeTray\Services\TriggerGameDetector.cs" />
     <Compile Include="..\shared\UpdatePackage.cs">
       <Link>Production\UpdatePackage.cs</Link>
     </Compile>

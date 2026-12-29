@@ -214,20 +214,24 @@ namespace ApexSenseBridgeTray
             }
 
             // Triggers L2 / R2: travel gauges under the controller + overlay glow on the drawing
-            if (lastL2 != state.LeftTrigger)
+            int shownL2 = state.TriggerPositionUnavailable ? -1 : state.LeftTrigger;
+            if (lastL2 != shownL2)
             {
-                lastL2 = state.LeftTrigger;
+                lastL2 = shownL2;
                 FillL2.Height = TriggerGaugeHeight * state.LeftTrigger / 255.0;
-                TxtL2Val.Text = string.Format("L2 {0}%", (int)Math.Round(state.LeftTrigger / 2.55));
+                TxtL2Val.Text = state.TriggerPositionUnavailable ? "L2 --" :
+                    string.Format("L2 {0}%", (int)Math.Round(state.LeftTrigger / 2.55));
                 OverlayL2.Opacity = state.LeftTrigger / 255.0;
             }
             OverlayL1.Visibility = state.L1 ? Visibility.Visible : Visibility.Collapsed;
 
-            if (lastR2 != state.RightTrigger)
+            int shownR2 = state.TriggerPositionUnavailable ? -1 : state.RightTrigger;
+            if (lastR2 != shownR2)
             {
-                lastR2 = state.RightTrigger;
+                lastR2 = shownR2;
                 FillR2.Height = TriggerGaugeHeight * state.RightTrigger / 255.0;
-                TxtR2Val.Text = string.Format("R2 {0}%", (int)Math.Round(state.RightTrigger / 2.55));
+                TxtR2Val.Text = state.TriggerPositionUnavailable ? "R2 --" :
+                    string.Format("R2 {0}%", (int)Math.Round(state.RightTrigger / 2.55));
                 OverlayR2.Opacity = state.RightTrigger / 255.0;
             }
             OverlayR1.Visibility = state.R1 ? Visibility.Visible : Visibility.Collapsed;

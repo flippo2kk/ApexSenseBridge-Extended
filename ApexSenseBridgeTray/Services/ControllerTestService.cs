@@ -36,6 +36,7 @@ namespace ApexSenseBridgeTray.Services
         public bool Connected;
         public byte LeftTrigger;   // 0 - 255
         public byte RightTrigger;  // 0 - 255
+        public bool TriggerPositionUnavailable;
         public short ThumbLX;      // -32768 to 32767
         public short ThumbLY;      // -32768 to 32767
         public short ThumbRX;      // -32768 to 32767
@@ -149,12 +150,16 @@ namespace ApexSenseBridgeTray.Services
         }
 
         private Process activeTestProcess;
+        private DualSenseVisualState? directTriggerInput;
+        private long directTriggerInputAt;
+        private static int activeDirectTestCount;
         private Process customPlaybackProcess;
         private readonly object customPlaybackLock = new object();
         private volatile bool customPlaybackActive;
         private volatile bool customPlaybackStopping;
         private volatile string customPlaybackError;
         private string customPlaybackStopFile;
+        private DualSenseVisualState customPlaybackInput = new DualSenseVisualState();
         private readonly Func<string> selectedControllerKey;
         private const string DeviceSlot = "@device@";
 
@@ -266,8 +271,146 @@ namespace ApexSenseBridgeTray.Services
             });
         }
 
+        // The trigger editor needs physical travel while idle, including the
+        // portion of the lever that XInput clips in a custom hardware profile.
+        private static readonly object idleTriggerGate = new object();
+        private static ControllerTestService idleTriggerOwner;
+        private CancellationTokenSource idleTriggerCancellation;
+        private Task idleTriggerTask;
+        private readonly object idleTriggerSampleLock = new object();
+        private DualSenseVisualState idleTriggerSample;
+        private long idleTriggerSampleAt;
+        private DateTime nextIdleTriggerAttempt;
+
+        private static bool TryParseTriggerPosition(string line, out DualSenseVisualState state)
+        {
+            state = new DualSenseVisualState();
+            if (line == null || !line.StartsWith("trigger_position ", StringComparison.Ordinal)) return false;
+            if (line == "trigger_position unavailable")
+            {
+                state.TriggerPositionUnavailable = true;
+                return true;
+            }
+            var values = line.Split(' ');
+            byte left, right;
+            if (values.Length != 3 || !byte.TryParse(values[1], out left) ||
+                !byte.TryParse(values[2], out right)) return false;
+            state = new DualSenseVisualState { Connected = true, LeftTrigger = left, RightTrigger = right };
+            return true;
+        }
+
+        public DualSenseVisualState PollTriggerStudioInput(bool allowIdleMonitor)
+        {
+            lock (customPlaybackLock)
+            {
+                if (customPlaybackActive) return customPlaybackInput;
+            }
+            if (!allowIdleMonitor || Volatile.Read(ref activeDirectTestCount) != 0)
+            {
+                StopIdleTriggerMonitor();
+                return new DualSenseVisualState();
+            }
+            lock (idleTriggerGate)
+            {
+                if (Volatile.Read(ref activeDirectTestCount) != 0) return new DualSenseVisualState();
+                if (idleTriggerOwner != null && idleTriggerOwner != this)
+                    return new DualSenseVisualState();
+                if (idleTriggerTask == null || idleTriggerTask.IsCompleted)
+                {
+                    if (DateTime.UtcNow < nextIdleTriggerAttempt || IsBridgeSessionActive())
+                        return new DualSenseVisualState();
+                    if (idleTriggerCancellation != null) idleTriggerCancellation.Dispose();
+                    var cancellation = new CancellationTokenSource();
+                    idleTriggerCancellation = cancellation;
+                    idleTriggerOwner = this;
+                    nextIdleTriggerAttempt = DateTime.UtcNow.AddSeconds(3);
+                    lock (idleTriggerSampleLock) idleTriggerSampleAt = 0;
+                    idleTriggerTask = Task.Run(() => RunIdleTriggerMonitor(cancellation.Token));
+                }
+                lock (idleTriggerSampleLock)
+                {
+                    return idleTriggerSampleAt != 0 &&
+                        Stopwatch.GetTimestamp() - idleTriggerSampleAt <= Stopwatch.Frequency / 2
+                        ? idleTriggerSample : new DualSenseVisualState();
+                }
+            }
+        }
+
+        private void RunIdleTriggerMonitor(CancellationToken token)
+        {
+            BridgeSession session = null;
+            try
+            {
+                if (token.IsCancellationRequested) return;
+                var engine = InstallLocator.ResolveEngine();
+                if (string.IsNullOrEmpty(engine) || !File.Exists(engine)) return;
+                string error;
+                session = BridgeSession.TryStart(engine, "test-gyro " + DeviceIndexSlot() + "--trigger-stream",
+                    TimeSpan.FromSeconds(5), line =>
+                    {
+                        const string prefix = "[bridge] ";
+                        if (line.StartsWith(prefix, StringComparison.Ordinal)) line = line.Substring(prefix.Length);
+                        DualSenseVisualState state;
+                        if (token.IsCancellationRequested || !TryParseTriggerPosition(line, out state)) return;
+                        lock (idleTriggerSampleLock)
+                        {
+                            idleTriggerSample = state;
+                            idleTriggerSampleAt = Stopwatch.GetTimestamp();
+                        }
+                    }, line => AppLog.WriteLine("tray_detection.log", "[TriggerInput] " + line), out error,
+                    discoveryName: "Local\\ApexSenseBridge.TriggerInput.Info.v1");
+                if (session == null) return;
+                while (!token.WaitHandle.WaitOne(100))
+                {
+                    if (session.ProcessId == 0) break;
+                    var phase = session.ReadStatus().Phase;
+                    if (phase == SessionPhase.Failed || phase == SessionPhase.Stopped) break;
+                }
+            }
+            catch (Exception ex) { AppLog.WriteLine("tray_detection.log", "[TriggerInput] " + ex.Message); }
+            finally
+            {
+                if (session != null)
+                {
+                    session.StopAndEnsureExit(TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(2));
+                    session.Dispose();
+                }
+                lock (idleTriggerSampleLock) idleTriggerSampleAt = 0;
+            }
+        }
+
+        public void StopIdleTriggerMonitor()
+        {
+            lock (idleTriggerGate)
+            {
+                if (idleTriggerOwner != this) return;
+                idleTriggerCancellation.Cancel();
+                // Playback and the bridge change routing. Wait for the idle
+                // reader to restore it before either can start.
+                try { idleTriggerTask.Wait(); } catch { }
+                idleTriggerCancellation.Dispose();
+                idleTriggerCancellation = null;
+                idleTriggerTask = null;
+                idleTriggerOwner = null;
+                nextIdleTriggerAttempt = DateTime.MinValue;
+                lock (idleTriggerSampleLock) idleTriggerSampleAt = 0;
+            }
+        }
+
+        internal static void StopIdleTriggerMonitorForBridge()
+        {
+            lock (idleTriggerGate)
+            {
+                if (idleTriggerOwner != null) idleTriggerOwner.StopIdleTriggerMonitor();
+            }
+        }
+
         public DualSenseVisualState PollInputState()
         {
+            lock (customPlaybackLock)
+            {
+                if (customPlaybackActive) return customPlaybackInput;
+            }
             var result = new DualSenseVisualState();
             var bridge = ActiveBridgeClient();
             if (bridge != null)
@@ -316,12 +459,29 @@ namespace ApexSenseBridgeTray.Services
 
                     // View/Back button also maps to Touchpad Click in DualSense mode
                     result.TouchpadClick = result.Create;
-                    return result;
+                    return MergeDirectTriggerInput(result);
                 }
             }
 
             result.Connected = false;
-            return result;
+            return MergeDirectTriggerInput(result);
+        }
+
+        private DualSenseVisualState MergeDirectTriggerInput(DualSenseVisualState result)
+        {
+            lock (processLock)
+            {
+                if (activeTestProcess == null || !directTriggerInput.HasValue) return result;
+                var position = directTriggerInput.Value;
+                bool fresh = Stopwatch.GetTimestamp() - directTriggerInputAt <= Stopwatch.Frequency / 2;
+                result.TriggerPositionUnavailable = position.TriggerPositionUnavailable || !fresh;
+                result.LeftTrigger = result.TriggerPositionUnavailable ? (byte)0 : position.LeftTrigger;
+                result.RightTrigger = result.TriggerPositionUnavailable ? (byte)0 : position.RightTrigger;
+                result.L2Btn = result.LeftTrigger > 30;
+                result.R2Btn = result.RightTrigger > 30;
+                result.Connected |= position.Connected;
+                return result;
+            }
         }
 
         public Task<bool> TestTriggerAsync(string side, string mode, int level, int seconds, int apex6Strength = 100)
@@ -431,6 +591,7 @@ namespace ApexSenseBridgeTray.Services
 
         private bool StartTriggerPlayback(Func<string, string> buildArguments)
         {
+            StopIdleTriggerMonitorForBridge();
             LastCliError = null;
             LastFailureWasActiveSession = false;
             customPlaybackError = null;
@@ -476,6 +637,15 @@ namespace ApexSenseBridgeTray.Services
                 process = new Process { StartInfo = start };
                 process.OutputDataReceived += (s, e) =>
                 {
+                    DualSenseVisualState position;
+                    if (TryParseTriggerPosition(e.Data, out position))
+                    {
+                        lock (customPlaybackLock)
+                        {
+                            if (ReferenceEquals(customPlaybackProcess, process)) customPlaybackInput = position;
+                        }
+                        return;
+                    }
                     if (!string.IsNullOrWhiteSpace(e.Data)) lock (outputLock) { lastStdout = e.Data.Trim(); }
                 };
                 process.ErrorDataReceived += (s, e) =>
@@ -488,6 +658,7 @@ namespace ApexSenseBridgeTray.Services
                     customPlaybackProcess = process;
                     customPlaybackStopFile = stopFile;
                     customPlaybackStopping = false;
+                    customPlaybackInput = new DualSenseVisualState();
                     customPlaybackActive = true;
                     customPlaybackError = null;
                 }
@@ -979,8 +1150,10 @@ namespace ApexSenseBridgeTray.Services
                 KillActiveTestProcess();
 
                 Process process = null;
+                Interlocked.Increment(ref activeDirectTestCount);
                 try
                 {
+                    StopIdleTriggerMonitorForBridge();
                     var start = new ProcessStartInfo(engine, arguments)
                     {
                         CreateNoWindow = true,
@@ -996,6 +1169,20 @@ namespace ApexSenseBridgeTray.Services
                     process = new Process { StartInfo = start };
                     process.OutputDataReceived += (s, e) =>
                     {
+                        DualSenseVisualState position;
+                        if (arguments.StartsWith("test-trigger ", StringComparison.Ordinal) &&
+                            TryParseTriggerPosition(e.Data, out position))
+                        {
+                            lock (processLock)
+                            {
+                                if (ReferenceEquals(activeTestProcess, process))
+                                {
+                                    directTriggerInput = position;
+                                    directTriggerInputAt = Stopwatch.GetTimestamp();
+                                }
+                            }
+                            return;
+                        }
                         if (!string.IsNullOrWhiteSpace(e.Data)) lock (outputLock) { lastStdout = e.Data.Trim(); }
                     };
                     process.ErrorDataReceived += (s, e) =>
@@ -1006,6 +1193,8 @@ namespace ApexSenseBridgeTray.Services
                     lock (processLock)
                     {
                         process.Start();
+                        directTriggerInput = null;
+                        directTriggerInputAt = 0;
                         activeTestProcess = process;
                     }
                     process.BeginOutputReadLine();
@@ -1046,6 +1235,7 @@ namespace ApexSenseBridgeTray.Services
                 finally
                 {
                     if (process != null) process.Dispose();
+                    Interlocked.Decrement(ref activeDirectTestCount);
                 }
             });
         }
@@ -1416,6 +1606,7 @@ namespace ApexSenseBridgeTray.Services
 
         public void Dispose()
         {
+            StopIdleTriggerMonitor();
             StopGyroStream();
             StopCustomTriggerPlayback();
             KillActiveTestProcess();

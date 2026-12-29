@@ -630,9 +630,8 @@ void Apex6HapticBridge::handleTrigger(TriggerSide side, const DualSenseFeedback&
     auto next = decoded.value_or(Apex6TriggerEffect{});
     const auto triggerNow = Clock::now();
     const std::size_t feedbackIndex = left ? 0 : 1;
-    if (decoded && next.type != Apex6TriggerType::Off) {
-        (void)applyApex6TriggerCustomProfiles(side, bytes, next, customTriggerProfiles_);
-    }
+    const bool customMatched = decoded && next.type != Apex6TriggerType::Off &&
+        applyApex6TriggerCustomProfiles(side, bytes, next, customTriggerProfiles_);
     if (decoded && next.type == Apex6TriggerType::Feedback) {
         feedbackSeen_[feedbackIndex] = true;
         feedbackSeenAt_[feedbackIndex] = triggerNow;
@@ -660,11 +659,13 @@ void Apex6HapticBridge::handleTrigger(TriggerSide side, const DualSenseFeedback&
     entry.position = left ? leftPosition_ : rightPosition_;
     entry.enableBits = feedback.enableBits1;
     entry.bytes = bytes;
+    entry.customMatched = customMatched;
     if (!decoded) (left ? lastRejectedLeft_ : lastRejectedRight_) = entry;
     else if (next.type != Apex6TriggerType::Off) (left ? lastActiveLeft_ : lastActiveRight_) = entry;
     if (decoded && next.type == Apex6TriggerType::Vibration) (left ? lastVibrationLeft_ : lastVibrationRight_) = entry;
     auto& lastRequest = left ? lastLeftRequest_ : lastRightRequest_;
-    if (!lastRequest || lastRequest->bytes != bytes || lastRequest->status != status) {
+    if (!lastRequest || lastRequest->bytes != bytes || lastRequest->status != status ||
+        lastRequest->customMatched != customMatched) {
         triggerTrace_[triggerTraceNext_] = entry;
         triggerTraceNext_ = (triggerTraceNext_ + 1) % triggerTrace_.size();
         if (triggerTraceCount_ < triggerTrace_.size()) ++triggerTraceCount_;
@@ -826,7 +827,22 @@ void Apex6HapticBridge::setTriggerPositionObserver(TriggerPositionObserver obser
 
 void Apex6HapticBridge::setTriggerCustomProfiles(
     std::vector<Apex6TriggerCustomProfile> profiles) {
+    std::lock_guard lock(stateMutex_);
     customTriggerProfiles_ = std::move(profiles);
+    // Re-evaluate the current command even if the game only sent it once.
+    const auto left = lastLeftRequest_;
+    const auto right = lastRightRequest_;
+    DualSenseFeedback feedback{};
+    if (left && left->status == Apex6TriggerTraceStatus::Active) {
+        feedback.enableBits1 = left->enableBits;
+        feedback.leftTriggerEffect = left->bytes;
+        handleTrigger(TriggerSide::Left, feedback);
+    }
+    if (right && right->status == Apex6TriggerTraceStatus::Active) {
+        feedback.enableBits1 = right->enableBits;
+        feedback.rightTriggerEffect = right->bytes;
+        handleTrigger(TriggerSide::Right, feedback);
+    }
 }
 
 void Apex6HapticBridge::noteTriggerChangeLocked(TriggerSide side) noexcept {

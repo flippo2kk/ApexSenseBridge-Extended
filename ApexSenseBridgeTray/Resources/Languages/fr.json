@@ -1535,7 +1535,7 @@
   "Loc_SettingsGeneral": "Général",
   "Loc_SettingsController": "Manette",
   "Loc_DeveloperMode": "Mode développeur",
-  "Loc_DeveloperModeHint": "Affiche l’entraînement expérimental du modèle sonore et l’enregistrement de référence dans le retour haptique audio.",
+  "Loc_DeveloperModeHint": "Affiche l’onglet expérimental de retour haptique audio, avec l’entraînement du modèle et l’enregistrement de référence.",
   "Loc_SettingsHelp": "Aide et tests",
   "Loc_AudioHapticsTestStop": "Arrêter",
   "Loc_AudioHapticsTestRunning": "Réglez jusqu'à sentir le coup en même temps que le son.",

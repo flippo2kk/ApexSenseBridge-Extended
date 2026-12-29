@@ -37,12 +37,26 @@ namespace ApexSenseBridgeTray
 
         private bool soundTrainingInitialized;
 
+        private void UpdateDeveloperAudioTabVisibility()
+        {
+            if (SettingsSoundTab == null) return;
+            bool show = TraySettings.ShowDeveloperAudioHapticsTab(settings?.DeveloperModeEnabled == true,
+                lastControllerStatus, SettingsSoundTab.Visibility == Visibility.Visible);
+            var visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (SettingsSoundTab.Visibility == visibility) return;
+            if (!show && SettingsSoundTab.IsChecked == true && SettingsGeneralTab != null)
+                SettingsGeneralTab.IsChecked = true;
+            SettingsSoundTab.Visibility = visibility;
+            if (!show && SettingsSound != null) SettingsSound.Visibility = Visibility.Collapsed;
+        }
+
         private void UpdateDeveloperModeView()
         {
             bool enabled = settings?.DeveloperModeEnabled == true;
             bool becomingVisible = enabled && CardSoundTraining.Visibility != Visibility.Visible;
             CardSoundTraining.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
             UpdateSettingToggle(BadgeDeveloperMode, DotDeveloperMode, enabled);
+            UpdateDeveloperAudioTabVisibility();
             if (!becomingVisible) return;
             InitializeSoundTargets();
             if (!soundTrainingInitialized)
@@ -68,6 +82,7 @@ namespace ApexSenseBridgeTray
                 HideRecordingBadge();
             }
             UpdateDeveloperModeView();
+            UpdateGameAudioHaptics();
         }
 
         private void InitializeSoundModelSelector()

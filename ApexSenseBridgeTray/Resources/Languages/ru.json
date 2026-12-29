@@ -1535,7 +1535,7 @@
   "Loc_SettingsGeneral": "Общие",
   "Loc_SettingsController": "Геймпад",
   "Loc_DeveloperMode": "Режим разработчика",
-  "Loc_DeveloperModeHint": "Показывает экспериментальное дообучение модели и запись эталона в разделе «Отдача по звуку».",
+  "Loc_DeveloperModeHint": "Показывает экспериментальную вкладку «Отдача по звуку», включая дообучение модели и запись эталонов.",
   "Loc_SettingsHelp": "Помощь и тесты",
   "Loc_AudioHapticsTestStop": "Стоп",
   "Loc_AudioHapticsTestRunning": "Настройте так, чтобы удар ощущался одновременно со звуком.",

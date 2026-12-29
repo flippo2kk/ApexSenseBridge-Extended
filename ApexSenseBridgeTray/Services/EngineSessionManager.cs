@@ -643,6 +643,7 @@ namespace ApexSenseBridgeTray.Services
 
             try
             {
+                ControllerTestService.StopIdleTriggerMonitorForBridge();
                 if (externalSessionProbe())
                 {
                     error = "Loc_ErrExternalSessionActive";

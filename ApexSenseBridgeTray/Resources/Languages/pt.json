@@ -1535,7 +1535,7 @@
   "Loc_SettingsGeneral": "Geral",
   "Loc_SettingsController": "Controle",
   "Loc_DeveloperMode": "Modo de desenvolvedor",
-  "Loc_DeveloperModeHint": "Mostra o treinamento experimental do modelo sonoro e a gravação de referência na resposta háptica por áudio.",
+  "Loc_DeveloperModeHint": "Mostra a aba experimental de resposta háptica por áudio, incluindo treinamento do modelo e gravação de referência.",
   "Loc_SettingsHelp": "Ajuda e testes",
   "Loc_AudioHapticsTestStop": "Parar",
   "Loc_AudioHapticsTestRunning": "Ajuste até sentir o impacto ao mesmo tempo que o som.",

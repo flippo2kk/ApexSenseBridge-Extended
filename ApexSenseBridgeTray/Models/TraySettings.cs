@@ -135,6 +135,16 @@ namespace ApexSenseBridgeTray.Models
         public string SeasonalTheme { get; set; } = "Auto";
         public bool HideRecentGames { get; set; }
         public bool DeveloperModeEnabled { get; set; }
+
+        internal static bool ShowDeveloperAudioHapticsTab(bool developerMode, string controllerStatus, bool wasVisible)
+        {
+            if (!developerMode) return false;
+            if (string.Equals(controllerStatus, "apex6", StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.Equals(controllerStatus, "apex4", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(controllerStatus, "apex5", StringComparison.OrdinalIgnoreCase)) return false;
+            // Keep the tab during brief reconnects, but never when developer mode is off.
+            return wasVisible;
+        }
         // Check GitHub for a newer release silently when the Tray starts.
         public bool CheckUpdatesOnStartup { get; set; }
         // Keep a per-user HKCU Run entry that starts the Tray in the notification area.
@@ -953,6 +963,45 @@ namespace ApexSenseBridgeTray.Models
                 game = item.Key;
             }
             return game != null;
+        }
+
+        // Trigger recordings store the executable basename, not its full path.
+        // Match a configured game only if that basename identifies one game.
+        // Do not weaken the exact-path rules used for automatic bridge startup.
+        internal bool TryGetGameForPreviewProcessName(string processName, out string game)
+        {
+            game = null;
+            if (string.IsNullOrWhiteSpace(processName)) return false;
+            var name = Path.GetFileName(processName.Trim());
+            if (!string.Equals(name, processName.Trim(), StringComparison.OrdinalIgnoreCase)) return false;
+            var current = GameExecutables;
+            if (current == null) return false;
+            foreach (var item in current)
+            {
+                if (string.IsNullOrWhiteSpace(item.Key) || string.IsNullOrWhiteSpace(item.Value)) continue;
+                if (!string.Equals(name, Path.GetFileName(item.Value), StringComparison.OrdinalIgnoreCase)) continue;
+                if (game != null && !string.Equals(game, item.Key, StringComparison.OrdinalIgnoreCase))
+                {
+                    game = null;
+                    return false;
+                }
+                game = item.Key;
+            }
+            return game != null;
+        }
+
+        // An explicitly learned executable may carry its own saved trigger
+        // limit even when its game is closed. No override is not the same as 0%.
+        internal GameTuning GetLearnedTriggerPreviewTuning(LearnedExecutableBinding binding)
+        {
+            if (binding == null) return null;
+            return GetGameTuning(binding.GameNormalized) ?? GetGameTuning(binding.GameTitle);
+        }
+
+        internal int ResolveTriggerPreviewStrength(GameTuning tuning)
+        {
+            return Math.Max(0, Math.Min(MaximumTriggerStrength("apex6"),
+                tuning != null ? tuning.TriggerStrengthPercent : GetControllerCalibration("apex6").TriggerStrengthPercent));
         }
 
         public IReadOnlyList<CustomGame> GetCustomGames()

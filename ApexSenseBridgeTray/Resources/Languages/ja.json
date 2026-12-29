@@ -1535,7 +1535,7 @@
   "Loc_SettingsGeneral": "一般",
   "Loc_SettingsController": "コントローラー",
   "Loc_DeveloperMode": "開発者モード",
-  "Loc_DeveloperModeHint": "音声触覚フィードバックに実験的な音声モデル学習とリファレンス録音を表示します。",
+  "Loc_DeveloperModeHint": "実験的な音声触覚フィードバックのタブ（音声モデル学習とリファレンス録音）を表示します。",
   "Loc_SettingsHelp": "ヘルプとテスト",
   "Loc_AudioHapticsTestStop": "停止",
   "Loc_AudioHapticsTestRunning": "衝撃と音が同時に感じられるように調整してください。",

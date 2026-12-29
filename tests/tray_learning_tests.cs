@@ -1914,12 +1914,59 @@ internal static class TrayLearningTests
     {
         var settings = new TraySettings();
         string game;
+        Assert(!TraySettings.ShowDeveloperAudioHapticsTab(false, "apex6", true) &&
+                !TraySettings.ShowDeveloperAudioHapticsTab(false, "disconnected", true),
+            "Audio haptics tab was visible with developer mode disabled.");
+        Assert(TraySettings.ShowDeveloperAudioHapticsTab(true, "apex6", false) &&
+                TraySettings.ShowDeveloperAudioHapticsTab(true, "disconnected", true) &&
+                !TraySettings.ShowDeveloperAudioHapticsTab(true, "apex5", true),
+            "Developer audio tab did not respect supported controller and reconnect behavior.");
         Assert(settings.TriggerStrengthPercent == 100 && settings.VibrationStrengthPercent == 100 &&
                settings.Apex4GyroStrengthPercent == 100 && settings.Apex4GyroYawStrengthPercent == 100,
             "Default strengths changed.");
         settings.SetGameExecutable("alpha", @"D:\Games\Alpha\game.EXE");
         Assert(settings.TryGetGameForExecutable(@"d:\games\alpha\GAME.exe", out game) && game == "alpha", "Configured absolute path did not resolve.");
         Assert(!settings.TryGetGameForExecutable(@"D:\Other\game.exe", out game), "Configured path matched by basename.");
+        Assert(settings.TryGetGameForPreviewProcessName("GAME.exe", out game) && game == "alpha",
+            "Trigger preview did not resolve the configured executable basename.");
+        Assert(!settings.TryGetGameForPreviewProcessName(@"D:\Other\game.exe", out game),
+            "Preview-only basename resolution accepted an unrelated absolute path.");
+        settings.GetControllerCalibration("apex6").TriggerStrengthPercent = 200;
+        settings.SetGameTuning("alpha", "Alpha", new GameTuning { TriggerStrengthPercent = 100 });
+        Assert(settings.ResolveTriggerPreviewStrength(settings.GetGameTuning("alpha")) == 100,
+            "Preview did not prefer the game trigger limit.");
+        var savedBinding = new LearnedExecutableBinding
+        { Executable = "game.exe", GameNormalized = "alpha", GameTitle = "Alpha" };
+        Assert(settings.ResolveTriggerPreviewStrength(settings.GetLearnedTriggerPreviewTuning(savedBinding)) == 100,
+            "Learned recording lost its saved game limit while offline.");
+        Assert(settings.GetLearnedTriggerPreviewTuning(null) == null &&
+               settings.GetLearnedTriggerPreviewTuning(new LearnedExecutableBinding { GameNormalized = "unconfigured" }) == null,
+            "A missing learned override should allow running-game/global fallback.");
+        Assert(settings.ResolveTriggerPreviewStrength(null) == 200,
+            "Preview did not fall back to global trigger strength.");
+        Assert(TriggerGameDetector.SelectRunningPreviewProcess(null, "old.exe",
+            new[] { @"D:\Games\Alpha\game.exe" }, name => false) == null,
+            "Without a learned override, a saved but closed game must fall back to the global preview limit.");
+        Assert(TriggerGameDetector.SelectRunningPreviewProcess("current.exe", "old.exe",
+            null, name => true) == "current.exe",
+            "Without a learned override, the running game must win over a saved recording.");
+        Assert(TriggerGameDetector.SelectRunningPreviewProcess(null, "old.exe",
+            new[] { @"D:\Games\Alpha\game.exe" }, name => name == "game.exe") == "game.exe",
+            "A unique running configured game should use its preview limit.");
+        Assert(TriggerGameDetector.SelectRunningPreviewProcess(null, "old.exe",
+            new[] { @"D:\Games\Alpha\game.exe", @"D:\Games\Beta\other.exe" },
+            name => name != "old.exe") == null,
+            "Multiple unrecognized running games must not select an arbitrary limit.");
+        settings.SetGameTuning("alpha", "Alpha", new GameTuning { TriggerStrengthPercent = 0 });
+        Assert(settings.ResolveTriggerPreviewStrength(settings.GetGameTuning("alpha")) == 0,
+            "Preview incorrectly replaced an intentional zero game limit.");
+        Assert(settings.GetLearnedTriggerPreviewTuning(savedBinding) != null &&
+               settings.ResolveTriggerPreviewStrength(settings.GetLearnedTriggerPreviewTuning(savedBinding)) == 0,
+            "An intentional zero learned game limit must win over the running or global limit.");
+        settings.SetGameExecutable("duplicate", @"D:\Other\game.exe");
+        Assert(!settings.TryGetGameForPreviewProcessName("game.exe", out game),
+            "Ambiguous preview basenames must not choose an arbitrary game.");
+        settings.SetGameExecutable("duplicate", null);
         settings.SetGameExecutable("beta", @"D:\Games\Alpha\game.EXE");
         Assert(!settings.TryGetGameForExecutable(@"D:\Games\Alpha\game.exe", out game), "Ambiguous configured path resolved.");
         settings.SetGameExecutable("beta", null);
@@ -6218,6 +6265,21 @@ internal static class TrayLearningTests
             Assert(ExecutableLearningService.IsManualCustomBinding(binding) &&
                    binding.SuccessfulSessions == 0,
                 "A reloaded manual binding lost its marker or gained a fake session count.");
+            var changedPath = Path.GetFullPath(@"D:\Games\Custom\NewCustom.exe");
+            Assert(reloaded.ReconcileConfiguredManualBinding(changedPath, "mycustomgame"),
+                "A manually reassigned game did not update its learned row.");
+            var moved = reloaded.GetBindings().Single();
+            Assert(moved.Path == changedPath && moved.Executable == "NewCustom.exe" &&
+                   moved.SuccessfulSessions == 0 && ExecutableLearningService.IsManualCustomBinding(moved),
+                "Manual rebind did not update both displayed fields or invented a session.");
+            Assert(!reloaded.ReconcileConfiguredManualBinding(changedPath, "mycustomgame"),
+                "Reconciliations must be idempotent.");
+            Assert(!reloaded.ReconcileConfiguredManualBinding(changedPath, "unrelated"),
+                "Reconciliation must not create unknown manual rows.");
+            Assert(reloaded.EnsureManualBinding(executable, "Other", "other"),
+                "Could not set up a conflicting executable.");
+            Assert(!reloaded.ReconcileConfiguredManualBinding(executable, "mycustomgame") && reloaded.Count == 2,
+                "Reconciliation overwrote an unrelated existing binding.");
         }
     }
 

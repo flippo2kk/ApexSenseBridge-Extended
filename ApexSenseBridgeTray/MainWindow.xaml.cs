@@ -472,7 +472,7 @@ namespace ApexSenseBridgeTray
 
         private void OnOpenTriggerStudioClick(object sender, RoutedEventArgs e)
         {
-            var win = new TriggerEffectStudioWindow(settings, sessionManager);
+            var win = new TriggerEffectStudioWindow(settings, sessionManager, monitorService);
             win.Owner = this;
             win.Show();
         }

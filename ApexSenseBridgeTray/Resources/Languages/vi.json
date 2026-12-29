@@ -1535,7 +1535,7 @@
   "Loc_SettingsGeneral": "Chung",
   "Loc_SettingsController": "Tay cầm",
   "Loc_DeveloperMode": "Chế độ nhà phát triển",
-  "Loc_DeveloperModeHint": "Hiển thị huấn luyện mô hình âm thanh thử nghiệm và ghi tham chiếu trong phản hồi xúc giác bằng âm thanh.",
+  "Loc_DeveloperModeHint": "Hiển thị thẻ phản hồi xúc giác bằng âm thanh thử nghiệm, gồm huấn luyện mô hình và ghi tham chiếu.",
   "Loc_SettingsHelp": "Trợ giúp và kiểm tra",
   "Loc_AudioHapticsTestStop": "Dừng",
   "Loc_AudioHapticsTestRunning": "Chỉnh cho đến khi cảm nhận cú va chạm cùng lúc với âm thanh.",

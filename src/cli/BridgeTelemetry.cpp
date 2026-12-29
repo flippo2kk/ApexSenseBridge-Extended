@@ -21,7 +21,7 @@ void writeTriggerEntry(std::ostream& output,
         if (index != 0) output << ',';
         output << static_cast<unsigned>(entry.bytes[index]);
     }
-    output << "]}";
+    output << "], \"custom_matched\": " << (entry.customMatched ? "true" : "false") << "}";
 }
 
 void writeOptionalTriggerEntry(std::ostream& output,

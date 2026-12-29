@@ -345,7 +345,9 @@ namespace ApexSenseBridgeTray
             SettingsGeneral.Visibility = SettingsGeneralTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             SettingsController.Visibility = SettingsControllerTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             SettingsDevices.Visibility = SettingsController.Visibility;
-            SettingsSound.Visibility = SettingsSoundTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            SettingsSound.Visibility = SettingsSoundTab.IsChecked == true &&
+                SettingsSoundTab.Visibility == Visibility.Visible && settings?.DeveloperModeEnabled == true
+                ? Visibility.Visible : Visibility.Collapsed;
             SettingsAudio.Visibility = SettingsAudioTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             SettingsDiagnostics.Visibility = SettingsHelpTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             Grid.SetColumn(SettingsDevices, 0);
@@ -1885,18 +1887,7 @@ namespace ApexSenseBridgeTray
             bool isApex5 = string.Equals(status, "apex5", StringComparison.OrdinalIgnoreCase);
             bool isApex6 = string.Equals(status, "apex6", StringComparison.OrdinalIgnoreCase);
             bool isConnected = isApex4 || isApex5 || isApex6;
-            if (SettingsSoundTab != null)
-            {
-                // Stopping the bridge can briefly report disconnected while the
-                // controller is probed again. Keep the current settings page.
-                if (isApex6) SettingsSoundTab.Visibility = Visibility.Visible;
-                else if (isConnected)
-                {
-                    if (SettingsSoundTab.IsChecked == true && SettingsGeneralTab != null)
-                        SettingsGeneralTab.IsChecked = true;
-                    SettingsSoundTab.Visibility = Visibility.Collapsed;
-                }
-            }
+            UpdateDeveloperAudioTabVisibility();
             UpdateGameAudioHaptics();
             if (BtnHeaderFirmwareUpdate != null) BtnHeaderFirmwareUpdate.Visibility = isApex5 || isApex6 ? Visibility.Visible : Visibility.Collapsed;
             if (BtnHeaderBattery != null) BtnHeaderBattery.Visibility = isApex5 || isApex6 ? Visibility.Visible : Visibility.Collapsed;
@@ -3437,6 +3428,11 @@ namespace ApexSenseBridgeTray
             }
             settings.SetGameExecutable(SelectedGame.Normalized, path);
             settings.Save();
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                learningService?.ReconcileConfiguredManualBinding(path, SelectedGame.Normalized);
+                LoadLearnedItems();
+            }
             UpdateExecutableChoices();
             monitorService?.ForceCheck();
         }
@@ -3893,7 +3889,10 @@ namespace ApexSenseBridgeTray
 
         private void UpdateGameAudioHaptics()
         {
-            bool supported = string.Equals(lastControllerStatus, "apex6", StringComparison.OrdinalIgnoreCase);
+            // The shared game detail panel is displayed in both Certified and
+            // Learned executables. Hide all experimental audio controls together.
+            bool supported = TraySettings.ShowDeveloperAudioHapticsTab(
+                settings?.DeveloperModeEnabled == true, lastControllerStatus, false);
             if (RowGameAudioHaptics != null)
                 RowGameAudioHaptics.Visibility = supported ? Visibility.Visible : Visibility.Collapsed;
             if (!supported)
@@ -3940,7 +3939,7 @@ namespace ApexSenseBridgeTray
         private void OnGameAudioHapticsClick(object sender, MouseButtonEventArgs e)
         {
             var game = SelectedGame;
-            if (game == null || settings == null) return;
+            if (game == null || settings?.DeveloperModeEnabled != true) return;
             bool? current = settings.GetGameAudioHaptics(game.Title);
             settings.SetGameAudioHaptics(game.Title, !current.HasValue ? (bool?)true : current.Value ? (bool?)false : null);
             settings.Save();
@@ -3962,7 +3961,7 @@ namespace ApexSenseBridgeTray
 
         private void SaveGameAudioHapticsTuning()
         {
-            if (!IsLoaded || updatingGameAudioHaptics || settings == null ||
+            if (!IsLoaded || updatingGameAudioHaptics || settings?.DeveloperModeEnabled != true ||
                 PnlGameAudioHapticsTuning == null || CmbGameAudioTriggerSide == null ||
                 CmbGameAudioTriggerSide.SelectedIndex < 0 || ChkGameAudioPressedOnly == null ||
                 BtnResetGameAudioHaptics == null) return;
@@ -3991,7 +3990,7 @@ namespace ApexSenseBridgeTray
         private void OnResetGameAudioHapticsClick(object sender, RoutedEventArgs e)
         {
             var game = SelectedGame;
-            if (game == null || settings == null) return;
+            if (game == null || settings?.DeveloperModeEnabled != true) return;
             settings.SetGameAudioHapticsTuning(game.Normalized, game.Title, null);
             settings.Save();
             UpdateGameAudioHaptics();
@@ -4657,6 +4656,17 @@ namespace ApexSenseBridgeTray
         private void LoadLearnedItems()
         {
             EnsureCustomGameLearnedBindings();
+            // The manually seeded row may predate a newer explicit executable
+            // selection. Reconcile existing rows only; do not recreate deletions.
+            var configured = settings?.GameExecutables;
+            if (learningService != null && configured != null)
+            {
+                foreach (var pair in configured)
+                {
+                    if (!string.IsNullOrWhiteSpace(pair.Value) && File.Exists(pair.Value))
+                        learningService.ReconcileConfiguredManualBinding(pair.Value, pair.Key);
+                }
+            }
             allLearnedViewModels.Clear();
             var bindings = learningService?.GetBindings() ?? new List<LearnedExecutableBinding>();
 

@@ -1535,7 +1535,7 @@
   "Loc_SettingsGeneral": "일반",
   "Loc_SettingsController": "컨트롤러",
   "Loc_DeveloperMode": "개발자 모드",
-  "Loc_DeveloperModeHint": "오디오 햅틱에서 실험적인 사운드 모델 학습과 참조 녹음을 표시합니다.",
+  "Loc_DeveloperModeHint": "실험적인 오디오 햅틱 탭(사운드 모델 학습 및 참조 녹음 포함)을 표시합니다.",
   "Loc_SettingsHelp": "도움말 및 테스트",
   "Loc_AudioHapticsTestStop": "정지",
   "Loc_AudioHapticsTestRunning": "충격과 소리가 동시에 느껴지도록 조정하세요.",

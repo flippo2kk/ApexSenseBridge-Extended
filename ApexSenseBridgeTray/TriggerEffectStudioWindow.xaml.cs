@@ -1,4 +1,4 @@
-﻿using ApexSenseBridgeTray.Common;
+using ApexSenseBridgeTray.Common;
 using ApexSenseBridgeTray.Models;
 using ApexSenseBridgeTray.Services;
 using Microsoft.Win32;
@@ -3523,81 +3523,73 @@ namespace ApexSenseBridgeTray
 
         // ---------- Playback ----------
 
-        // Preview playback runs after the bridge is stopped, so it cannot rely
-        // on the engine's live per-game tuning. Resolve the game behind the
-        // recorded process and use its per-game trigger strength; otherwise a
-        // disabled global slider (0%) would silently mute every preview even
-        // though the game itself has an enabled override.
+        // A recording whose executable uniquely matches a learned game with
+        // an explicit tuning takes priority, even when it is offline. Without a
+        // learned override, use the running game, then the global limit.
         private GameTuning ResolvePlaybackGameTuning(string gameProcess, out string resolvedGame)
         {
             resolvedGame = null;
             if (settings == null) return null;
-            string process = TriggerGameDetector.NormalizeProcessName(gameProcess);
-            string stem = string.IsNullOrWhiteSpace(process)
-                ? string.Empty
-                : System.IO.Path.GetFileNameWithoutExtension(process);
+            var recordedProcess = TriggerGameDetector.NormalizeProcessName(gameProcess);
+            var recordedBinding = monitorService?.FindLearnedTriggerGame(recordedProcess);
+            var recordedTuning = settings.GetLearnedTriggerPreviewTuning(recordedBinding);
+            if (recordedTuning != null)
+            {
+                resolvedGame = string.IsNullOrWhiteSpace(recordedBinding.GameTitle)
+                    ? recordedBinding.GameNormalized : recordedBinding.GameTitle;
+                return recordedTuning;
+            }
+
+            string runningTitle;
+            var detectedProcess = TriggerGameDetector.DetectKnownGameProcess(monitorService, out runningTitle);
+            var configured = settings.GameExecutables;
+            var process = TriggerGameDetector.SelectRunningPreviewProcess(detectedProcess, gameProcess,
+                configured == null ? null : configured.Values);
+            if (string.IsNullOrWhiteSpace(process)) return null;
+
+            string stem = System.IO.Path.GetFileNameWithoutExtension(process);
             lock (settings)
             {
-                if (settings.CustomGames != null && !string.IsNullOrWhiteSpace(process))
+                if (string.Equals(process, detectedProcess, StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrWhiteSpace(runningTitle))
+                {
+                    resolvedGame = runningTitle;
+                    var currentTuning = settings.GetGameTuning(runningTitle) ??
+                        settings.GetGameTuning(CloudGameListService.Normalize(runningTitle));
+                    if (currentTuning != null) return currentTuning;
+                }
+                if (settings.CustomGames != null)
                 {
                     foreach (var custom in settings.CustomGames)
                     {
                         if (custom == null || string.IsNullOrWhiteSpace(custom.Executable)) continue;
-                        string exeName = TriggerGameDetector.NormalizeProcessName(custom.Executable);
-                        if (!string.Equals(exeName, process, StringComparison.OrdinalIgnoreCase) &&
-                            !string.Equals(System.IO.Path.GetFileNameWithoutExtension(exeName), stem,
-                                           StringComparison.OrdinalIgnoreCase))
-                            continue;
-                        var customTuning = settings.GetGameTuning(custom.Normalized) ??
-                                           settings.GetGameTuning(custom.Title);
+                        if (!string.Equals(TriggerGameDetector.NormalizeProcessName(custom.Executable), process,
+                                           StringComparison.OrdinalIgnoreCase)) continue;
                         resolvedGame = custom.Title;
-                        return customTuning;
+                        return settings.GetGameTuning(custom.Normalized) ?? settings.GetGameTuning(custom.Title);
                     }
                 }
-                if (!string.IsNullOrWhiteSpace(process))
+                string configuredGame;
+                if (settings.TryGetGameForPreviewProcessName(process, out configuredGame))
                 {
-                    var learned = monitorService?.FindLearnedTriggerGame(process);
-                    if (learned != null)
-                    {
-                        resolvedGame = learned.GameTitle;
-                        return settings.GetGameTuning(learned.GameNormalized) ??
-                               settings.GetGameTuning(learned.GameTitle);
-                    }
-                    var direct = settings.GetGameTuning(process);
-                    if (direct == null && !string.IsNullOrWhiteSpace(stem))
-                        direct = settings.GetGameTuning(stem);
-                    // An unrelated running game must not affect a selected profile.
-                    resolvedGame = process;
-                    return direct;
+                    resolvedGame = configuredGame;
+                    return settings.GetGameTuning(configuredGame);
                 }
-                if (monitorService != null)
+                var learned = monitorService?.FindLearnedTriggerGame(process);
+                if (learned != null)
                 {
-                    try
-                    {
-                        IntPtr handle;
-                        string running;
-                        if (monitorService.TryGetRunningGameWindow(out handle, out running) &&
-                            !string.IsNullOrWhiteSpace(running))
-                        {
-                            var runningTuning = settings.GetGameTuning(running.Trim());
-                            if (runningTuning != null)
-                            {
-                                resolvedGame = running.Trim();
-                                return runningTuning;
-                            }
-                        }
-                    }
-                    catch { }
+                    resolvedGame = learned.GameTitle;
+                    return settings.GetGameTuning(learned.GameNormalized) ?? settings.GetGameTuning(learned.GameTitle);
                 }
+                resolvedGame = resolvedGame ?? process;
+                return settings.GetGameTuning(process) ?? settings.GetGameTuning(stem);
             }
-            return null;
         }
 
         private int ResolvePlaybackTriggerStrength(string gameProcess, out string resolvedGame)
         {
             var tuning = ResolvePlaybackGameTuning(gameProcess, out resolvedGame);
-            return tuning != null ? tuning.TriggerStrengthPercent :
-                settings?.GetControllerCalibration("apex6").TriggerStrengthPercent ?? 100;
+            return settings?.ResolveTriggerPreviewStrength(tuning) ?? 100;
         }
 
         private async void OnPlayClick(object sender, RoutedEventArgs e)
@@ -3759,6 +3751,7 @@ namespace ApexSenseBridgeTray
 
             if (!playbackRunning && SessionActive)
             {
+                testService.StopIdleTriggerMonitor();
                 if (livePositionVisible || leftPosition != 0 || rightPosition != 0)
                 {
                     livePositionVisible = false;
@@ -3770,7 +3763,8 @@ namespace ApexSenseBridgeTray
                 return;
             }
 
-            var state = testService.PollInputState();
+            var state = testService.PollTriggerStudioInput(IsActive && !sessionOperationPending &&
+                (sessionManager == null || !sessionManager.IsBusy));
             var visible = state.Connected;
             var left = visible ? (int)state.LeftTrigger : 0;
             var right = visible ? (int)state.RightTrigger : 0;

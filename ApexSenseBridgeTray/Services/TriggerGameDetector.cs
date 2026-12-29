@@ -97,11 +97,17 @@ namespace ApexSenseBridgeTray.Services
 
         public static string DetectKnownGameProcess(ProcessMonitorService monitorService)
         {
+            string ignored;
+            return DetectKnownGameProcess(monitorService, out ignored);
+        }
+
+        public static string DetectKnownGameProcess(ProcessMonitorService monitorService, out string title)
+        {
+            title = null;
             if (monitorService == null) return null;
             try
             {
                 IntPtr window;
-                string title;
                 if (!monitorService.TryGetRunningGameWindow(out window, out title)) return null;
                 if (window == IntPtr.Zero) return null;
                 uint processId;
@@ -111,6 +117,52 @@ namespace ApexSenseBridgeTray.Services
             catch
             {
                 return null;
+            }
+        }
+
+        // An open recording is not evidence that its game is running.
+        // Prefer the recognized current game, then a demonstrably live selected
+        // process, then a uniquely running explicitly configured executable.
+        internal static string SelectRunningPreviewProcess(string detected, string selected,
+            IEnumerable<string> configured, Func<string, bool> isRunning = null)
+        {
+            isRunning = isRunning ?? IsProcessRunning;
+            var detectedName = NormalizeProcessName(detected);
+            if (!string.IsNullOrEmpty(detectedName) && isRunning(detectedName)) return detectedName;
+            var selectedName = NormalizeProcessName(selected);
+            if (!string.IsNullOrEmpty(selectedName) && isRunning(selectedName)) return selectedName;
+            string match = null;
+            if (configured != null)
+            {
+                foreach (var path in configured)
+                {
+                    var name = NormalizeProcessName(path);
+                    if (string.IsNullOrEmpty(name) || !isRunning(name)) continue;
+                    if (match != null && !string.Equals(match, name, StringComparison.OrdinalIgnoreCase))
+                        return null;
+                    match = name;
+                }
+            }
+            return match;
+        }
+
+        private static bool IsProcessRunning(string processName)
+        {
+            Process[] processes;
+            try { processes = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(processName)); }
+            catch { return false; }
+            try
+            {
+                foreach (var process in processes)
+                {
+                    try { if (!process.HasExited) return true; }
+                    catch { }
+                }
+                return false;
+            }
+            finally
+            {
+                foreach (var process in processes) process.Dispose();
             }
         }
 

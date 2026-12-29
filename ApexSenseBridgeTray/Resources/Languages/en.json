@@ -1535,7 +1535,7 @@
   "Loc_SettingsGeneral": "General",
   "Loc_SettingsController": "Controller",
   "Loc_DeveloperMode": "Developer mode",
-  "Loc_DeveloperModeHint": "Shows experimental sound model training and reference recording in Audio haptics.",
+  "Loc_DeveloperModeHint": "Shows the experimental Audio haptics tab, including sound model training and reference recording.",
   "Loc_SettingsHelp": "Help and tests",
   "Loc_AudioHapticsTestStop": "Stop",
   "Loc_AudioHapticsTestRunning": "Adjust until you feel the hit at the same time as the sound.",
