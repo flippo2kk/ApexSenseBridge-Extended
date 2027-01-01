@@ -412,7 +412,7 @@ namespace ApexSenseBridgeTray.Services
                 request.Method = "POST";
                 request.ContentType = "application/json";
                 request.Accept = "application/json";
-                request.UserAgent = "ApexSenseBridge/1.3.0";
+                request.UserAgent = "ApexSenseBridge/1.3.1";
                 request.Timeout = HttpTimeoutMilliseconds;
                 request.ReadWriteTimeout = HttpTimeoutMilliseconds;
                 request.Headers["appversion"] = SpaceStationAppVersion;

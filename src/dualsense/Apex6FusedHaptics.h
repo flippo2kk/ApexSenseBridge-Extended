@@ -31,7 +31,6 @@ public:
     void reset();
     void setStrength(double strength) noexcept { fusion_.setSoundStrength(strength); }
     void process(const float* interleavedStereo, std::size_t frames, const RumbleAt& rumbleAt, const Sink& sink);
-    [[nodiscard]] std::uint32_t recognitionPeak() const noexcept { return recognized_.recognitionPeak(); }
     [[nodiscard]] const Apex6FusionStats& stats() const noexcept { return fusion_.stats(); }
 
 private:

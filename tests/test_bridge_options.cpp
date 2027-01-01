@@ -77,18 +77,6 @@ int main() {
     assert(!parse({"--device-path", "selected", "0"}).succeeded);
     assert(!parse({"--device-path", "selected", "--device-path", "other"}).succeeded);
     assert(!defaults.options.duration);
-    assert(defaults.options.referenceDirectory.empty());
-    assert(!defaults.options.referenceProcessId && !defaults.options.referenceSeconds);
-    const auto ref = parse({"--reference-directory", "new-reference", "--reference-pid", "123",
-                            "--reference-seconds", "10"});
-    assert(ref.succeeded && ref.options.referenceProcessId == 123 && ref.options.referenceSeconds == 10);
-    assert(ref.options.referenceDirectory == "new-reference");
-    assert(!parse({"--reference-directory", "new-reference"}).succeeded);
-    assert(!parse({"--reference-pid", "123", "--reference-seconds", "10"}).succeeded);
-    assert(!parse({"--reference-directory", "new-reference", "--reference-pid", "0", "--reference-seconds", "10"}).succeeded);
-    assert(!parse({"--reference-directory", "new-reference", "--reference-pid", "123", "--reference-seconds", "61"}).succeeded);
-    assert(!parse({"--reference-directory", "new-reference", "--reference-pid", "123", "--reference-seconds", "10",
-                   "--audio-haptics-standalone"}).succeeded);
     assert(defaults.options.reattachWindow == 600s);
     assert(defaults.options.virtualBackend == Backend::Auto);
     assert(defaults.options.hapticThresholdPercent == 12);

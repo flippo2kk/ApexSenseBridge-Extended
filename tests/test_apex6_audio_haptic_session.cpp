@@ -113,8 +113,8 @@ void testGameHapticsWin() {
     }
     assert(arbiter.gameOwnsHaptics());
     const auto before = output.size();
-    arbiter.translated(waveform(4, 9000), now + 60s);
-    assert(output.size() == before);
+    assert(arbiter.translated(waveform(4, 9000), now + 60s));
+    assert(output.size() == before + 1);
     arbiter.native(waveform(600, 0), now + 60s);
     assert(output.size() == before + 1);
     arbiter.beginTranslation();
@@ -294,7 +294,7 @@ void testSessionFollowsTheGame() {
     session.update(settings);
     assert(state(Apex6AudioHapticState::Listening) && audio->process == 44U);
     audio->play(0.1, 0.5);
-    for (std::uint32_t index = 0; index < 30; ++index) session.native(waveform(index, 8000));
+    for (std::uint32_t index = 0; index < Apex6HapticArbiter::kGameHapticBlocks; ++index) session.native(waveform(index, 8000));
     assert(state(Apex6AudioHapticState::GameHaptics) && !audio->running);
 
     settings.processId = 48;
@@ -480,236 +480,6 @@ void testFeltSettings() {
     assert(config.haptics.makeup.initialGain == 4.0 && config.haptics.makeup.maximumGain == 12.0);
     assert(config.haptics.makeup.targetRms == 0.4 && config.gate.delayMs == 104.0 && config.gate.floor == 0.0);
     assert(config.gate.rhythmStrength == 0.8 && config.gate.rhythmScore == 0.6);
-    assert(config.gate.actionStrength == 1 && config.gate.waterStrength == 1);
-    assert(config.haptics.translator.lowGainDb == 0 && config.haptics.translator.bands[2].gainDb == 10);
-    Apex6AudioHapticSettings settings;
-    settings.mix.values = {15, 50, 100, 160, 0, 300, 0, 75, 120, 25, 50, 200, 0, 100, 4, 95};
-    const auto custom = apex6AudioHapticConfig(settings);
-    assert(custom.gate.effects.strength[3] == 1.6 && custom.gate.effects.strength[4] == 0);
-    assert(custom.gate.effects.strength[5] == 2 && custom.gate.rhythmFrequencyHz == 95);
-    assert(custom.gate.actionStrength == 0.75 && custom.gate.waterStrength == 0);
-    assert(custom.gate.highScore == 0.6 && custom.gate.floor == 0.25);
-    assert(custom.haptics.translator.lowGainDb < -6 && custom.haptics.translator.attackMs == 4);
-    assert(custom.haptics.translator.bands[0].gainDb > 12 && custom.haptics.translator.bands[1].gainDb < -100);
-    auto gateConfig = custom.gate;
-    gateConfig.delayMs = 0;
-    gateConfig.floor = 1;
-    Apex6EventGate gate(gateConfig);
-    auto sound = waveform(1, 20000);
-    gate.handle(sound, [](const auto& result) { assert(result.leftHapticSamples[0] == 15000); });
-}
-
-void testWaterTransitions() {
-    WaterDetector detector;
-    const auto observe = [&](int hops, bool splash, bool diffuse, bool rising, bool muffled) {
-        WaterFrame frame;
-        for (int n = 0; n < hops; ++n) {
-            frame = {};
-            frame.level = 0.1F;
-            detector.update(frame, splash, diffuse, rising, muffled, false);
-        }
-        return frame.scores;
-    };
-    const WaterScores none{};
-    assert(observe(60, false, true, false, false) == none);
-    assert(observe(1, true, true, true, false)[0] > 0);
-    assert(observe(45, false, true, false, false)[5] > 0);
-    assert(observe(1, false, true, true, false)[1] > 0);
-    WaterFrame silence{};
-    detector.update(silence, false, false, false, false, false);
-    assert(silence.scores == none);
-    assert(observe(12, false, false, false, true)[2] > 0);
-    assert(observe(18, false, false, false, true)[3] > 0);
-    assert(observe(4, false, true, false, false)[4] > 0);
-    observe(501, false, false, false, false);
-    assert(observe(60, false, true, false, false) == none);
-
-    WaterFrame personal{};
-    personal.trained = 1;
-    personal.level = 0.1F;
-    personal.scores[0] = 0.1F;
-    detector.update(personal, true, true, true, false, false);
-    assert(personal.scores[0] == 0.1F);
-}
-
-void testWaterVoices() {
-    Apex6WaterMix mix;
-    for (std::size_t i = 0; i < kWaterCount; ++i) {
-        WaterFrame frame;
-        frame.level = 0.1F;
-        frame.trained = 1U << i;
-        frame.scores[i] = 0.1F;
-        WaterVoices voices(mix);
-        for (int n = 0; n < 10; ++n) voices.observe(frame);
-        for (int n = 0; n < 100; ++n) assert(voices.next()[0] == 0);
-        frame.scores[i] = 0.98F;
-        auto muted = mix;
-        muted.values[i * Apex6WaterMix::Fields] = 0;
-        WaterVoices disabled(muted);
-        double peak = 0, panMin = 0, panMax = 0;
-        for (int n = 0; n < 3200; ++n) {
-            if (n % 10 == 0) {
-                voices.observe(frame);
-                disabled.observe(frame);
-            }
-            const auto v = voices.next();
-            assert(disabled.next()[0] == 0);
-            peak = (std::max)(peak, std::abs(v[0]));
-            const double pan = std::abs(v[0]) - std::abs(v[1]);
-            panMin = (std::min)(panMin, pan);
-            panMax = (std::max)(panMax, pan);
-            // Learned impulses start on the second 10 ms observation.
-            if (i == 0 || i == 2 || i == 4) {
-                const auto end = 10 + mix.values[i * Apex6WaterMix::Fields + Apex6WaterMix::Duration];
-                if (n < 10 || static_cast<unsigned>(n) >= end) assert(v[0] == 0);
-            }
-        }
-        assert(peak > 1);
-        if (i == 1) assert(panMin < -10 && panMax > 10);
-        voices.reset();
-        assert(voices.next()[0] == 0);
-    }
-}
-
-void testWaterRecognition(const std::vector<std::uint8_t>& original) {
-    auto model = original;
-    const auto appendWord = [&](std::uint32_t value) {
-        for (unsigned shift = 0; shift < 32; shift += 8)
-            model.push_back(static_cast<std::uint8_t>(value >> shift));
-    };
-    appendWord(0x31525457U);
-    appendWord(1U << 1);
-    const auto hidden = original[16] + original[17] * 256U;
-    for (std::size_t i = 0; i < kWaterCount; ++i) {
-        model.resize(model.size() + hidden * sizeof(float), 0);
-        appendWord(std::bit_cast<std::uint32_t>(8.0F));
-    }
-    std::string error;
-    Apex6EventRecognizer net;
-    assert(net.parse(model, error));
-    std::vector<float> input(48000 * 2);
-    for (unsigned t = 0; t < 48000; ++t)
-        input[2*t] = input[2*t+1] = 0.2F * std::sin(0.06F * t);
-    std::vector<float> scores;
-    std::vector<Apex6EventFrame> events;
-    net.process(input.data(), input.size()/2, scores, nullptr, &events);
-    assert(events.size() > 90);
-    for (const auto& event : events) {
-        assert(event.water.trained == 2 && event.water.scores[1] > 0.99F);
-        assert(event.water.scores[0] == 0 && event.water.scores[4] == 0);
-    }
-    auto config = apex6AudioHapticConfig({});
-    config.gate.actionStrength = 0;
-    config.gate.effects.strength.fill(0);
-    config.gate.rhythmStrength = 0;
-    Apex6RecognizedHaptics pipeline(config);
-    assert(pipeline.parse(model, error));
-    int peak = 0;
-    pipeline.process(input.data(), input.size()/2, [&](const DualSenseFeedback& feedback) {
-        for (auto sample : feedback.leftHapticSamples) peak = (std::max)(peak, std::abs(int(sample)));
-    });
-    assert(peak > 1000);
-    model.resize(model.size() - 1);
-    assert(!net.parse(model, error));
-    assert(net.parse(original, error));
-    events.clear();
-    net.process(input.data(), 2400, scores, nullptr, &events);
-    assert(!events.empty() && events.front().water.trained == 0);
-    assert(events.back().water.scores[kWaterCount] == 0);
-    for (unsigned t = 0; t < 48000; ++t)
-        input[2*t] = input[2*t+1] = 0.15F * std::sin(0.19634954F * t); // 1500 Hz
-    events.clear();
-    net.process(input.data(), input.size()/2, scores, nullptr, &events);
-    assert(events.back().water.scores[kWaterCount] > 0.9F);
-    config.gate.waterStrength = 0;
-    for (unsigned gain : {0U, 100U}) {
-        config.gate.water.values[24] = gain;
-        Apex6RecognizedHaptics whistle(config);
-        assert(whistle.parse(original, error));
-        peak = 0;
-        whistle.process(input.data(), input.size()/2, [&](const DualSenseFeedback& feedback) {
-            for (auto sample : feedback.leftHapticSamples) peak = (std::max)(peak, std::abs(int(sample)));
-        });
-        assert(gain ? peak > 1000 : peak == 0);
-    }
-}
-
-void testWaterImpact(const std::vector<std::uint8_t>& model) {
-    // A burst of filtered noise with a fading tail, followed by a second
-    // splash during the cooldown. A sustained bass note should not trigger it.
-    constexpr std::size_t rate = Apex6EventRecognizer::kInputRate;
-    std::vector<float> input(2 * rate * 2);
-    for (std::size_t frame = 0; frame < rate / 3; ++frame) {
-        const auto tone = 0.25F * std::sin(2.0F * 3.14159265F * 90.0F * static_cast<float>(frame) / rate);
-        input[2 * frame] = input[2 * frame + 1] = tone;
-    }
-    for (const auto start : {rate / 2, rate}) {
-        std::uint32_t seed = 12345;
-        float filtered = 0.0F;
-        for (std::size_t frame = 0; frame < rate / 4; ++frame) {
-            seed = 1664525U * seed + 1013904223U;
-            const float noise = static_cast<float>(seed >> 8) / 8388608.0F - 1.0F;
-            filtered += 0.25F * (noise - filtered);
-            const auto value = filtered * 0.4F * std::exp(-static_cast<float>(frame) / 6500.0F);
-            input[2 * (start + frame)] = input[2 * (start + frame) + 1] = value;
-        }
-    }
-
-    Apex6EventRecognizer recognizer;
-    std::string error;
-    assert(recognizer.parse(model, error));
-    std::vector<float> scores;
-    std::vector<Apex6EventFrame> events;
-    for (std::size_t frame = 0; frame < 2 * rate; frame += 480) {
-        recognizer.process(input.data() + frame * 2, 480, scores, nullptr, &events);
-    }
-    Apex6RecognizedHaptics monitored;
-    assert(monitored.parse(model, error));
-    monitored.process(input.data(), input.size() / 2, {});
-    assert((monitored.recognitionPeak() >> 24) <= 100 && (monitored.recognitionPeak() >> 24) > 0);
-    monitored.reset();
-    assert(monitored.recognitionPeak() == 0);
-    const auto splash = [](const Apex6EventFrame& event) { return event.splash; };
-    assert(std::count_if(events.begin(), events.end(), splash) == 1);
-    const auto start = std::find_if(events.begin(), events.end(), splash) - events.begin();
-    assert(start >= 50 && start < 62);
-
-    // A detected splash must follow the actual stereo signal and its gaps.
-    // Triggering a standalone impact here would vibrate even on silent input.
-    for (auto& event : events) event.effects = {};
-    for (const unsigned delay : {40U, 200U}) {
-        Apex6EventGateConfig config;
-        config.delayMs = delay;
-        Apex6EventGate gate(config);
-        gate.addScores(std::vector<float>(scores.size()), {}, events);
-        unsigned time = 0;
-        int peak = 0;
-        const auto sink = [&](const DualSenseFeedback& feedback) {
-            for (std::size_t i = 0; i < feedback.leftHapticSamples.size(); ++i, ++time) {
-                const int left = feedback.leftHapticSamples[i];
-                const int right = feedback.rightHapticSamples[i];
-                if (time >= 560 && time < 600) {
-                    assert(left > 0 && right < 0 && std::abs(left + 2 * right) <= 1);
-                    peak = (std::max)(peak, left);
-                } else if (time >= 640 && time < 680) {
-                    assert(left == 0 && right > 0);
-                } else {
-                    assert(left == 0 && right == 0);
-                }
-            }
-        };
-        for (unsigned block = 0; block < 240; ++block) {
-            auto stereo = waveform(block, 0);
-            const auto ms = block * 8;
-            if (ms >= 560 && ms < 600) {
-                stereo.leftHapticSamples.fill(26000);
-                stereo.rightHapticSamples.fill(-13000);
-            }
-            if (ms >= 640 && ms < 680) stereo.rightHapticSamples.fill(21000);
-            gate.handle(waveform(block, 0), sink, &stereo);
-        }
-        assert(peak > 1800 && peak < 8400);
-    }
 }
 
 } // namespace
@@ -721,10 +491,6 @@ int main(int argc, char** argv) {
         Apex6RecognizedHaptics recognizer;
         std::string error;
         assert(!realModel.empty() && recognizer.parse(realModel, error));
-        testWaterImpact(realModel);
-        testWaterRecognition(realModel);
-        testWaterTransitions();
-        testWaterVoices();
     }
     testNativePassesUnchanged();
     testTranslationReplacesSilentStream();

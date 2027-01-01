@@ -136,13 +136,12 @@ namespace ApexSenseBridgeTray.Models
         public bool HideRecentGames { get; set; }
         public bool DeveloperModeEnabled { get; set; }
 
-        internal static bool ShowDeveloperAudioHapticsTab(bool developerMode, string controllerStatus, bool wasVisible)
+        internal static bool ShowAudioHapticsTab(string controllerStatus, bool wasVisible)
         {
-            if (!developerMode) return false;
             if (string.Equals(controllerStatus, "apex6", StringComparison.OrdinalIgnoreCase)) return true;
             if (string.Equals(controllerStatus, "apex4", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(controllerStatus, "apex5", StringComparison.OrdinalIgnoreCase)) return false;
-            // Keep the tab during brief reconnects, but never when developer mode is off.
+            // Keep the tab during brief reconnects.
             return wasVisible;
         }
         // Check GitHub for a newer release silently when the Tray starts.

@@ -83,7 +83,7 @@ void appendPhysicalReleaseLog(const std::string& message) {
 
 void printUsage() {
     std::cout
-        << "ApexSenseBridge Extended 1.3.0\n\n"
+        << "ApexSenseBridge Extended 1.3.1\n\n"
 #ifdef ASB_RELEASE_LABEL
         << "Release: " ASB_RELEASE_LABEL "\n\n"
 #endif
@@ -170,9 +170,7 @@ void printUsage() {
         << "  xinput-view-test [index] [--seconds N]\n"
         << "                               Measure View/Back hold duration without writes\n"
         << "  clear [index]                Clear LT/RT effects and stop grip rumble\n"
-        << "  record-sound PID             Write 2 seconds of game sound as WAV to stdout\n"
         << "  validate-sound-model         Read UTF-8 path from stdin; validate ASBE without hardware\n"
-        << "  train-sound EFFECT           Fit one ASBE output from a UTF-8 WAV list on stdin\n"
         << "  dry-run                      Print the test packet without HID I/O\n\n"
         << "Hardware writes only target a verified Apex 4, Apex 5, or Apex 6 Pro.\n"
         << "Pass an index if several supported controllers are found.\n"
@@ -211,7 +209,6 @@ int run(int argc, char** argv) {
         printUsage();
         return 0;
     }
-    if (command == "record-sound") return commandRecordSound(argc, argv);
     if (command == "validate-sound-model") {
         std::string path, error;
         if (!std::getline(std::cin, path) || path.empty() || path.size() > 4096) {
@@ -228,7 +225,6 @@ int run(int argc, char** argv) {
         std::cerr << error << '\n';
         return 2;
     }
-    if (command == "train-sound") return commandTrainSound(argc, argv);
     if (command == "xinput-view-test") {
         return commandXInputViewTest(argc, argv);
     }

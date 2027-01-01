@@ -426,8 +426,6 @@ namespace ApexSenseBridgeTray.Services
                         change.AudioHapticsProcessId = change.AudioHaptics == true ? ResolveAudioGameProcess(settings) : 0;
                         change.AudioHapticsStrengthPercent = (uint)audio.StrengthPercent;
                         change.AudioHapticsDelayMs = (uint)audio.DelayMs;
-                        change.AudioHapticsMix = audio.Mix.Values;
-                        change.AudioHapticsWater = audio.Mix.Water;
                         change.AudioHapticsKeepGameVibration = audio.KeepGameVibration;
                         change.AudioHapticsTriggersEnabled = audio.TriggersEnabled;
                         change.AudioHapticsTriggerStrengthPercent = (uint)audio.TriggerStrengthPercent;
@@ -675,7 +673,6 @@ namespace ApexSenseBridgeTray.Services
                 var args = BuildArgumentsForMode(profileName, settings, apexProfileSlot, tuningTitle, dualBridge) +
                     (standaloneAudio ? " --audio-haptics-standalone" : "") +
                     (releaseRunningGame ? " --release-physical-controller" : "") +
-                    TraySettings.AudioModelSelectionArguments(settings?.AudioHapticsModelMode, settings?.AudioHapticsModelFile) +
                     BuildAudioHapticsArguments(settings, tuningTitle) +
                     (settings != null && settings.WaitForControllerIndefinitely ? " --wait-controller-indefinitely" : "") +
                     TriggerGameArgument(settings, triggerProcess) +
@@ -903,9 +900,6 @@ namespace ApexSenseBridgeTray.Services
                 (pid == 0 ? "" : " --audio-haptics-pid " + pid.ToString(System.Globalization.CultureInfo.InvariantCulture)) +
                 " --audio-haptics-strength " + audio.StrengthPercent +
                 " --audio-haptics-delay " + audio.DelayMs +
-                " --audio-haptics-hooves " + audio.Mix.Values[16] +
-                " --audio-haptics-mix " + string.Join(",", audio.Mix.Values.Take(16)) +
-                " --audio-haptics-water " + string.Join(",", audio.Mix.Water) +
                 (audio.KeepGameVibration ? "" : " --audio-haptics-replace-vibration") +
                 (audio.TriggersEnabled ? " --audio-haptics-triggers" : "") +
                 " --audio-haptics-trigger-strength " + audio.TriggerStrengthPercent +

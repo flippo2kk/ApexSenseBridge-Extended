@@ -276,26 +276,6 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             }
         } else if (value == "--audio-haptics-replace-vibration") {
             options.audioHapticsKeepGameVibration = false;
-        } else if (value == "--reference-directory") {
-            if (++i >= argc || argv[i][0] == '\0' || !options.referenceDirectory.empty()) {
-                error = "--reference-directory requires a new output directory.";
-                return false;
-            }
-            options.referenceDirectory = argv[i];
-        } else if (value == "--reference-pid") {
-            unsigned pid = 0;
-            if (++i >= argc || options.referenceProcessId ||
-                !parseBoundedPercent(argv[i], 1, 0xFFFFFFFEU, pid)) {
-                error = "--reference-pid requires a non-zero game process ID.";
-                return false;
-            }
-            options.referenceProcessId = pid;
-        } else if (value == "--reference-seconds") {
-            if (++i >= argc || options.referenceSeconds ||
-                !parseBoundedPercent(argv[i], 1, 60, options.referenceSeconds)) {
-                error = "--reference-seconds requires 1..60 seconds.";
-                return false;
-            }
         } else if (value == "--audio-haptics-pid") {
             unsigned processId = 0;
             if (++i >= argc || !parseBoundedPercent(argv[i], 1, 0xFFFFFFFEU, processId)) {
@@ -696,18 +676,6 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             return false;
         }
     }
-    const bool referenceRequested = !options.referenceDirectory.empty() ||
-                                    options.referenceProcessId || options.referenceSeconds;
-    if (referenceRequested) {
-        if (options.referenceDirectory.empty() || !options.referenceProcessId || !options.referenceSeconds) {
-            error = "Reference recording requires --reference-directory, --reference-pid and --reference-seconds together.";
-            return false;
-        }
-        if (options.audioHapticsStandalone || options.parallelChild || options.parallelAudioOnly) {
-            error = "Reference recording requires one normal virtual DualSense bridge.";
-            return false;
-        }
-    }
     if (options.hapticThresholdExplicit && !options.routeRumble) {
         error = "--haptic-threshold requires --rumble.";
         return false;
@@ -761,7 +729,6 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
 std::string_view bridgeCommandUsage() noexcept {
     return "Usage: ApexSenseBridge bridge-triggers [index | --device-path PATH] [--seconds N] "
            "[--reattach-seconds 0..3600] [--wait-controller-indefinitely] [--audio-haptics --audio-haptics-pid PID] [--audio-haptics-standalone] [--audio-haptics-triggers --audio-haptics-trigger-side both|left|right --audio-haptics-trigger-strength 0..100 --audio-haptics-trigger-always] [--viiper PATH] [--virtual-backend auto|integrated|sidecar] "
-           "[--reference-directory NEW_DIR --reference-pid PID --reference-seconds 1..60] "
            "[--telemetry-json PATH] [--xinput-index 0..3] [--rumble] "
            "[--no-zone-emulation] [--sync-lightbar] [--lightbar-brightness 0..100] "
            "[--lightbar-game-color RRGGBB|#RRGGBB] "

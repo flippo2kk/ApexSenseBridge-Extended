@@ -1,7 +1,5 @@
 #pragma once
 
-#include "dualsense/Apex6AudioMix.h"
-
 #include "dualsense/Apex6FusedHaptics.h"
 #include "dualsense/Apex6HapticArbiter.h"
 #include "dualsense/Apex6RecognizedHaptics.h"
@@ -34,7 +32,6 @@ struct Apex6AudioHapticSettings {
     unsigned delayMs = 104;
     unsigned hoovesPercent = 80;
     bool keepGameVibration = true;
-    Apex6AudioMix mix{};
 
     bool operator==(const Apex6AudioHapticSettings&) const = default;
 };
@@ -86,9 +83,6 @@ public:
     void native(const DualSenseFeedback& feedback);
     void stop() noexcept;
     [[nodiscard]] Apex6AudioHapticStatus status() const;
-    [[nodiscard]] std::uint32_t recognitionPeak() const noexcept {
-        return recognitionPeak_.load(std::memory_order_relaxed);
-    }
     [[nodiscard]] std::uint32_t capturedFrames() const noexcept {
         return capturedFrames_.load(std::memory_order_relaxed);
     }
@@ -136,7 +130,6 @@ private:
     std::deque<RumbleChange> rumbleQueue_;
     Apex6GameRumble latestRumble_;
 
-    std::atomic_uint32_t recognitionPeak_{0};
     std::atomic_uint32_t capturedFrames_{0};
     std::atomic_uint32_t activeOutputBlocks_{0};
     std::atomic_uint32_t strengthPercent_{100};

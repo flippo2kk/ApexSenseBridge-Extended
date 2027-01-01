@@ -129,15 +129,7 @@ namespace ApexSenseBridgeTray
             this.updateChecker = updateChecker;
 
             InitializeComponent();
-            GlobalAudioMix.LoadMix(settings?.AudioMix);
-            GlobalAudioMix.Changed += () => {
-                if (this.settings == null) return;
-                this.settings.AudioMix = GlobalAudioMix.ReadMix();
-                this.settings.Save();
-                ApplyLiveTuningToSession();
-            };
-            GameAudioMix.Changed += SaveGameAudioHapticsTuning;
-            UpdateDeveloperModeView();
+            UpdateAudioTabVisibility();
             WindowChromeSupport.ConstrainMaximizedToWorkArea(this);
             WindowCorners.ApplyRounded(this);
             viewInitialized = true;
@@ -285,7 +277,6 @@ namespace ApexSenseBridgeTray
                 try
                 {
                     InitializeAudioHapticsTriggerSides();
-                    if (settings?.DeveloperModeEnabled == true) InitializeSoundTargets();
                     ApplyFilter();
                     ApplyLearnedFilter();
                     foreach (var item in allGameViewModels)
@@ -346,7 +337,7 @@ namespace ApexSenseBridgeTray
             SettingsController.Visibility = SettingsControllerTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             SettingsDevices.Visibility = SettingsController.Visibility;
             SettingsSound.Visibility = SettingsSoundTab.IsChecked == true &&
-                SettingsSoundTab.Visibility == Visibility.Visible && settings?.DeveloperModeEnabled == true
+                SettingsSoundTab.Visibility == Visibility.Visible
                 ? Visibility.Visible : Visibility.Collapsed;
             SettingsAudio.Visibility = SettingsAudioTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             SettingsDiagnostics.Visibility = SettingsHelpTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -399,10 +390,6 @@ namespace ApexSenseBridgeTray
                                     client.ReadAudioProcessId(),
                                     (client.ReadAudioCapturedFrames() / 48000.0).ToString("F1", System.Globalization.CultureInfo.CurrentCulture),
                                     client.ReadAudioOutputBlocks());
-                            int peak = (int)((status >> 16) & 0xFF);
-                            if ((status & 0xFF) == 2 && peak > 0 && peak <= SoundClasses.Length)
-                                activity += "\n" + LocalizationManager.Format("Loc_MixPeak",
-                                    LocalizationManager.Get("Loc_Mix" + SoundClasses[peak - 1]), status >> 24);
                             switch (status & 0xFF)
                             {
                                 case 1: key = "Loc_AudioHapticsStateWaiting"; break;
@@ -868,9 +855,7 @@ namespace ApexSenseBridgeTray
                 ChkAudioHaptics, ChkAudioHapticsStandalone, SliderAudioHapticsStrength, SliderAudioHapticsDelay, ChkAudioHapticsKeepVibration,
                 ChkAudioHapticsTriggers, CmbAudioHapticsTriggerSide, SliderAudioHapticsTriggerStrength, ChkAudioHapticsTriggersPressedOnly,
                 TileSpeakerAudioRouting, RowAudioGain, TileMicrophoneAudioRouting
-            }.Where(item => item != null).Concat(GlobalAudioMix.Navigation)
-                .Concat(new FrameworkElement[] { SoundTarget, SoundPositive, SoundNegative, RecordPositive, RecordNegative, SoundKeys, TrainSound, ActivateSound, UndoSound, StockSound })
-                .Where(item => item != null).Concat(GetDiagnosticItems());
+            }.Where(item => item != null).Concat(GetDiagnosticItems());
             return (navigableOnly ? items.Where(IsNavigable) : items).ToArray();
         }
 
@@ -892,7 +877,7 @@ namespace ApexSenseBridgeTray
 
         private IEnumerable<FrameworkElement> GetDiagnosticItems()
         {
-            return new FrameworkElement[] { BtnOpenControllerTest, BtnPreparedLaunch, BtnReportBug, TileDeveloperMode, BtnCheckUpdates };
+            return new FrameworkElement[] { BtnOpenControllerTest, BtnPreparedLaunch, BtnReportBug, BtnCheckUpdates };
         }
 
         private FrameworkElement GetFocusedSettingsItem()
@@ -1502,10 +1487,7 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingSeason) CmbSeason.SelectedIndex = (CmbSeason.SelectedIndex + 1) % CmbSeason.Items.Count;
                 else if (item == CmbAudioHapticsTriggerSide && CmbAudioHapticsTriggerSide.Items.Count > 0)
                     CmbAudioHapticsTriggerSide.SelectedIndex = (CmbAudioHapticsTriggerSide.SelectedIndex + 1) % CmbAudioHapticsTriggerSide.Items.Count;
-                else if (item == SoundKeys) SoundKeys.SelectedIndex = (SoundKeys.SelectedIndex + 1) % SoundKeys.Items.Count;
-                else if (item == SoundTarget) SoundTarget.SelectedIndex = (SoundTarget.SelectedIndex + 1) % SoundTarget.Items.Count;
                 else if (item == TileSettingRecentGames) OnSettingRecentGamesToggled(null, null);
-                else if (item == TileDeveloperMode) OnDeveloperModeToggled(null, null);
                 else if (item == TileSettingNotifications) OnSettingNotificationsToggled(null, null);
                 else if (item == TileSettingStartupCheck) OnSettingStartupCheckToggled(null, null);
                 else if (item == TileSettingAutostart) OnSettingAutostartToggled(null, null);
@@ -1887,7 +1869,7 @@ namespace ApexSenseBridgeTray
             bool isApex5 = string.Equals(status, "apex5", StringComparison.OrdinalIgnoreCase);
             bool isApex6 = string.Equals(status, "apex6", StringComparison.OrdinalIgnoreCase);
             bool isConnected = isApex4 || isApex5 || isApex6;
-            UpdateDeveloperAudioTabVisibility();
+            UpdateAudioTabVisibility();
             UpdateGameAudioHaptics();
             if (BtnHeaderFirmwareUpdate != null) BtnHeaderFirmwareUpdate.Visibility = isApex5 || isApex6 ? Visibility.Visible : Visibility.Collapsed;
             if (BtnHeaderBattery != null) BtnHeaderBattery.Visibility = isApex5 || isApex6 ? Visibility.Visible : Visibility.Collapsed;
@@ -3890,9 +3872,8 @@ namespace ApexSenseBridgeTray
         private void UpdateGameAudioHaptics()
         {
             // The shared game detail panel is displayed in both Certified and
-            // Learned executables. Hide all experimental audio controls together.
-            bool supported = TraySettings.ShowDeveloperAudioHapticsTab(
-                settings?.DeveloperModeEnabled == true, lastControllerStatus, false);
+            // Learned executables. Show audio controls for APEX 6 Pro.
+            bool supported = TraySettings.ShowAudioHapticsTab(lastControllerStatus, false);
             if (RowGameAudioHaptics != null)
                 RowGameAudioHaptics.Visibility = supported ? Visibility.Visible : Visibility.Collapsed;
             if (!supported)
@@ -3919,7 +3900,6 @@ namespace ApexSenseBridgeTray
             updatingGameAudioHaptics = true;
             try
             {
-                GameAudioMix.LoadMix(tuning.Mix ?? settings.AudioMix);
                 SliderGameAudioStrength.Value = tuning.StrengthPercent;
                 SliderGameAudioDelay.Value = tuning.DelayMs;
                 ChkGameAudioKeepVibration.IsChecked = tuning.KeepGameVibration;
@@ -3939,7 +3919,7 @@ namespace ApexSenseBridgeTray
         private void OnGameAudioHapticsClick(object sender, MouseButtonEventArgs e)
         {
             var game = SelectedGame;
-            if (game == null || settings?.DeveloperModeEnabled != true) return;
+            if (game == null || settings == null) return;
             bool? current = settings.GetGameAudioHaptics(game.Title);
             settings.SetGameAudioHaptics(game.Title, !current.HasValue ? (bool?)true : current.Value ? (bool?)false : null);
             settings.Save();
@@ -3961,7 +3941,7 @@ namespace ApexSenseBridgeTray
 
         private void SaveGameAudioHapticsTuning()
         {
-            if (!IsLoaded || updatingGameAudioHaptics || settings?.DeveloperModeEnabled != true ||
+            if (!IsLoaded || updatingGameAudioHaptics || settings == null ||
                 PnlGameAudioHapticsTuning == null || CmbGameAudioTriggerSide == null ||
                 CmbGameAudioTriggerSide.SelectedIndex < 0 || ChkGameAudioPressedOnly == null ||
                 BtnResetGameAudioHaptics == null) return;
@@ -3969,7 +3949,6 @@ namespace ApexSenseBridgeTray
             if (game == null || PnlGameAudioHapticsTuning.Visibility != Visibility.Visible) return;
             var tuning = new GameAudioHapticsTuning
             {
-                Mix = GameAudioMix.ReadMix(),
                 StrengthPercent = (int)SliderGameAudioStrength.Value,
                 DelayMs = (int)SliderGameAudioDelay.Value,
                 KeepGameVibration = ChkGameAudioKeepVibration.IsChecked == true,
@@ -3990,7 +3969,7 @@ namespace ApexSenseBridgeTray
         private void OnResetGameAudioHapticsClick(object sender, RoutedEventArgs e)
         {
             var game = SelectedGame;
-            if (game == null || settings?.DeveloperModeEnabled != true) return;
+            if (game == null || settings == null) return;
             settings.SetGameAudioHapticsTuning(game.Normalized, game.Title, null);
             settings.Save();
             UpdateGameAudioHaptics();
@@ -4945,7 +4924,7 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingAdaptive, DotSettingAdaptive, settings.TriggerOnAdaptiveTriggers);
             UpdateSettingToggle(BadgeSettingHaptic, DotSettingHaptic, settings.TriggerOnHapticFeedback);
             UpdateSettingToggle(BadgeSettingRecentGames, DotSettingRecentGames, !settings.HideRecentGames);
-            UpdateDeveloperModeView();
+            UpdateAudioTabVisibility();
             UpdateSettingToggle(BadgeSettingNotifications, DotSettingNotifications, settings.EnableNotifications);
             UpdateSettingToggle(BadgeSettingStartupCheck, DotSettingStartupCheck, settings.CheckUpdatesOnStartup);
             UpdateSettingToggle(BadgeSettingAutostart, DotSettingAutostart, settings.LaunchAtStartup);
@@ -5980,9 +5959,7 @@ namespace ApexSenseBridgeTray
 
         private void OnOpenControllerTestClick(object sender, RoutedEventArgs e)
         {
-            var win = new ControllerTestWindow(settings);
-            win.Owner = this;
-            win.ShowDialog();
+            (Application.Current as App)?.ShowControllerTestWindow();
         }
 
         private void OnOpenFirmwareUpdateClick(object sender, RoutedEventArgs e)
@@ -6247,10 +6224,6 @@ namespace ApexSenseBridgeTray
         protected override void OnClosed(EventArgs e)
         {
             windowClosed = true;
-            StopReferenceCaptureOnClose();
-            ReleaseSoundKeys();
-            HideRecordingBadge();
-            StopClip();
             statusTimer.Stop();
             dockRestoreTimer.Stop();
             if (batteryRefreshTimer != null) batteryRefreshTimer.Stop();

@@ -4,7 +4,7 @@
         Title="{DynamicResource Loc_ControllerTestTitle}"
         Icon="Resources/app.ico"
         Height="700" Width="1040" MinHeight="700" MinWidth="1040"
-        WindowStartupLocation="CenterOwner"
+        WindowStartupLocation="CenterScreen"
         ResizeMode="CanResize"
         WindowStyle="None"
         Background="#060A16"

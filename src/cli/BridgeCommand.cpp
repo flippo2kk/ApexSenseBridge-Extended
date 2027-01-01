@@ -2,8 +2,6 @@
 #include "cli/BridgeOptions.h"
 #include "cli/BridgeRuntimeSupport.h"
 #include "cli/CapturedGameAudio.h"
-#include "cli/ReferenceCapture.h"
-#include "cli/LiveReferenceCapture.h"
 #include "dualsense/Apex6AudioHapticSession.h"
 #include "cli/BridgeTelemetry.h"
 #include "cli/CommandSupport.h"
@@ -401,8 +399,6 @@ int commandBridgeTriggers(int argc, char** argv) {
     if (candidateSelection.candidates > 1)
         std::cout << asb::cli::describeCandidateSelection(candidateSelection, *device) << std::endl;
     const bool apex6Pro = device->identity() && device->identity()->isApex6();
-    if (!options.referenceDirectory.empty() && !apex6Pro)
-        return failSession(2, "Reference recording requires a verified APEX 6 Pro.");
     if (options.apex6HapticGainExplicit && !apex6Pro) {
         constexpr std::string_view message =
             "--apex6-haptic-gain requires a verified Apex 6 Pro.";
@@ -484,7 +480,6 @@ int commandBridgeTriggers(int argc, char** argv) {
             settings.strengthPercent = options.audioHapticsStrengthPercent;
             settings.delayMs = options.audioHapticsDelayMs;
             settings.hoovesPercent = options.audioHapticsHoovesPercent;
-            settings.mix = options.audioHapticsMix;
             // Native game feedback is handled directly by the physical controller.
             settings.keepGameVibration = false;
             audio.update(settings);
@@ -563,8 +558,8 @@ int commandBridgeTriggers(int argc, char** argv) {
                 if (now >= nextStatus) {
                     nextStatus = now + std::chrono::milliseconds(250);
                     const auto status = audio.status();
-                    sessionTuning->publishAudio(0x100u | asb::platform::kSessionTuningAudioTriggerSupported | asb::platform::kSessionTuningAudioMixSupported | asb::platform::kSessionTuningWaterSupported |
-                        audio.recognitionPeak() | static_cast<std::uint32_t>(status.state), status.processId,
+                    sessionTuning->publishAudio(0x100u | asb::platform::kSessionTuningAudioTriggerSupported |
+                        static_cast<std::uint32_t>(status.state), status.processId,
                         audio.capturedFrames(), audio.activeOutputBlocks());
                 }
             }
@@ -1175,34 +1170,12 @@ int commandBridgeTriggers(int argc, char** argv) {
         settings.strengthPercent = options.audioHapticsStrengthPercent;
         settings.delayMs = options.audioHapticsDelayMs;
         settings.hoovesPercent = options.audioHapticsHoovesPercent;
-        settings.mix = options.audioHapticsMix;
         settings.keepGameVibration = options.audioHapticsKeepGameVibration;
         audioHaptics->update(settings);
     };
-    std::shared_ptr<ReferenceCapture> referenceCapture;
-    if (!options.referenceDirectory.empty()) {
-        try {
-            referenceCapture = std::make_shared<ReferenceCapture>(options.referenceDirectory,
-                options.referenceProcessId, options.referenceSeconds);
-        } catch (const std::exception& e) {
-            std::cerr << "Reference capture unavailable: " << e.what() << '\n';
-        }
-    }
-    std::shared_ptr<LiveReferenceCapture> liveReference;
-    if (apex6Pro && !referenceCapture && options.referenceDirectory.empty() &&
-        options.sessionToken && options.sessionOwnerProcessId && !options.parallelChild) {
-        try {
-            liveReference = std::make_shared<LiveReferenceCapture>(*options.sessionToken,
-                                                                 *options.sessionOwnerProcessId);
-        } catch (const std::exception& e) {
-            std::cerr << "Reference capture IPC unavailable: " << e.what() << '\n';
-        }
-    }
     asb::dualsense::VirtualDualSense::FeedbackHandler feedbackHandler =
-        [&feedbackRouter, apex6Pro, translation = audioHaptics.get(), referenceCapture, liveReference](const asb::dualsense::DualSenseFeedback& feedback) {
+        [&feedbackRouter, apex6Pro, translation = audioHaptics.get()](const asb::dualsense::DualSenseFeedback& feedback) {
             using asb::dualsense::FeedbackKind;
-            if (referenceCapture) referenceCapture->native(feedback);
-            if (liveReference) liveReference->native(feedback);
             if (!apex6Pro && feedback.kind == FeedbackKind::AudioHapticWaveform) return;
             if (translation) translation->native(feedback);
             else feedbackRouter.route(feedback);
@@ -1775,19 +1748,6 @@ int commandBridgeTriggers(int argc, char** argv) {
     }
     startup.markReady();
     startupWatchdog.stop();
-    if (referenceCapture) {
-        try { referenceCapture->start(); }
-        catch (const std::exception& e) {
-            std::cerr << "Reference capture unavailable: " << e.what() << '\n';
-        }
-    }
-
-    if (liveReference) {
-        try { liveReference->start(); }
-        catch (const std::exception& e) {
-            std::cerr << "Reference capture IPC unavailable: " << e.what() << '\n';
-        }
-    }
     const auto initializedAt = std::chrono::steady_clock::now();
     // Leave the realtime motor stream and initial device queries time to
     // settle before starting translated audio. Native feedback remains live.
@@ -2532,8 +2492,8 @@ int commandBridgeTriggers(int argc, char** argv) {
         sessionTuning->publishApplied(applied);
         if (audioHaptics) {
             publishedAudio = audioHaptics->status();
-            sessionTuning->publishAudio(0x100u | asb::platform::kSessionTuningAudioTriggerSupported | asb::platform::kSessionTuningAudioMixSupported | asb::platform::kSessionTuningWaterSupported |
-                                        audioHaptics->recognitionPeak() | static_cast<std::uint32_t>(publishedAudio.state), publishedAudio.processId,
+            sessionTuning->publishAudio(0x100u | asb::platform::kSessionTuningAudioTriggerSupported |
+                                        static_cast<std::uint32_t>(publishedAudio.state), publishedAudio.processId,
                                         audioHaptics->capturedFrames(), audioHaptics->activeOutputBlocks());
         }
     };
@@ -2652,8 +2612,8 @@ int commandBridgeTriggers(int argc, char** argv) {
                 nextAudioStatus = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
                 const auto status = audioHaptics->status();
                 publishedAudio = status;
-                sessionTuning->publishAudio(0x100u | asb::platform::kSessionTuningAudioTriggerSupported | asb::platform::kSessionTuningAudioMixSupported | asb::platform::kSessionTuningWaterSupported |
-                                            audioHaptics->recognitionPeak() | static_cast<std::uint32_t>(status.state), status.processId,
+                sessionTuning->publishAudio(0x100u | asb::platform::kSessionTuningAudioTriggerSupported |
+                                            static_cast<std::uint32_t>(status.state), status.processId,
                                             audioHaptics->capturedFrames(), audioHaptics->activeOutputBlocks());
             }
         }
@@ -3039,8 +2999,6 @@ int commandBridgeTriggers(int argc, char** argv) {
         audioRouter.reset();
     }
     virtualDualSense->close(); // joins the feedback callback before touching the HID device
-    if (referenceCapture) referenceCapture->requestStop();
-    if (liveReference) liveReference->requestStop();
     if (audioHaptics) audioHaptics->stop();
     if (adaptiveBridge) adaptiveBridge->quiesce();
     device->stopAsyncWrites(); // no queued effect may overtake the reset below
@@ -3074,8 +3032,6 @@ int commandBridgeTriggers(int argc, char** argv) {
     if (apex6Pro && !apex6ResetOk) resetError = apex6ResetError;
     if (resetOk && resetOnExit) resetOnExit->dismiss();
     // Wait for recording files only after returning motor effects to baseline.
-    if (referenceCapture) referenceCapture->stop();
-    if (liveReference) liveReference->stop();
     // Keep HidHide active until launch-capable controls have been released for
     // a short stable interval. The wait is bounded so disconnects and damaged
     // devices can never prevent restoration/uninstall.

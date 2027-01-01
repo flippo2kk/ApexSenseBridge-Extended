@@ -11,10 +11,7 @@ constexpr double kMotorFullScale = 127.0;
 constexpr double kMotorScale = kMotorFullScale / kWaveformFullScale;
 constexpr double kTextureScale = 4.0 * 112.0 / kWaveformFullScale;
 constexpr float kTextureInput = 0.15F;
-// Do not keep the physical motor channels awake for five seconds after
-// generated sound has gone silent. A short hold still covers typical pulses.
-constexpr unsigned kAwakeBlocks = 20;
-constexpr double kStartupFadeMilliseconds = 250.0;
+constexpr unsigned kAwakeBlocks = 625;
 constexpr std::uint64_t kFramesPerMillisecond = 48;
 
 std::int16_t waveform(double value) noexcept {
@@ -111,13 +108,8 @@ void Apex6FusedHaptics::process(
             const auto rumble = rumbleAt ? rumbleAt(static_cast<unsigned>(later)) : Apex6GameRumble{};
             const auto sample = fusion_.next(
                 {texture[index], foreground[index], recognized[index], rumble.low, rumble.high});
-            // The first captured buffers can contain menu or loading audio.
-            // Fade in once per capture, before any motor strength is applied.
-            const auto delaySamples = delayBlocks_ * Apex6AudioHapticPipeline::kBlockSamples;
-            const auto sourceMs = playedMilliseconds_ > delaySamples ? playedMilliseconds_ - delaySamples : 0U;
-            const double startupGain = (std::min)(1.0, sourceMs / kStartupFadeMilliseconds);
-            feedback.leftHapticSamples[index] = waveform(sample.left * startupGain);
-            feedback.rightHapticSamples[index] = waveform(sample.right * startupGain);
+            feedback.leftHapticSamples[index] = waveform(sample.left);
+            feedback.rightHapticSamples[index] = waveform(sample.right);
             silent = silent && feedback.leftHapticSamples[index] == 0 && feedback.rightHapticSamples[index] == 0;
         }
         if (!silent) awakeBlocks_ = kAwakeBlocks;

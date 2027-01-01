@@ -1,7 +1,6 @@
 #pragma once
 
 #include "dualsense/Apex6EffectVoices.h"
-#include "dualsense/Apex6Water.h"
 #include "dualsense/DualSenseFeedback.h"
 
 #include <array>
@@ -13,13 +12,6 @@
 #include <vector>
 
 namespace asb::dualsense {
-
-struct Apex6EventFrame {
-    Apex6EffectScores effects{};
-    float waterLevel = 0.0F;
-    bool splash = false;
-    WaterFrame water{};
-};
 
 class Apex6EventRecognizer {
 public:
@@ -35,12 +27,10 @@ public:
     [[nodiscard]] bool hasRhythm() const noexcept { return rhythmOutput_ < outputs_; }
     [[nodiscard]] bool hasEffects() const noexcept { return hasEffects_; }
     void process(const float* interleavedStereo, std::size_t frames, std::vector<float>& scores,
-                 std::vector<float>* rhythm = nullptr, std::vector<Apex6EventFrame>* events = nullptr,
-                 std::vector<float>* hiddenStates = nullptr);
+                 std::vector<float>* rhythm = nullptr, std::vector<Apex6EffectScores>* effects = nullptr);
     void reset();
 
 private:
-    friend class Apex6SoundTrainer;
     static constexpr std::size_t kTaps = 145;
     static constexpr std::size_t kDecimation = 3;
     static constexpr std::size_t kWindow = 400;
@@ -49,27 +39,45 @@ private:
     static constexpr std::size_t kBins = kTransform / 2 + 1;
     static constexpr std::size_t kMels = 64;
 
-    using Spectrum = std::array<float, kBins>;
-    void analyse(const float* window, Spectrum& magnitude);
+    struct Span {
+        std::uint32_t first = 0;
+        std::uint32_t last = 0;
+    };
+
+    class Layer {
+    public:
+        void assign(const std::vector<float>& rowMajor, std::vector<float> bias, std::size_t inputs, std::size_t parts);
+        void multiply(const float* input, std::vector<float>& output);
+
+    private:
+        std::size_t inputs_ = 0;
+        std::size_t parts_ = 1;
+        std::vector<float> columns_;
+        std::vector<float> bias_;
+        std::vector<Span> spans_;
+        std::vector<std::uint32_t> active_;
+    };
+
+    struct Network {
+        std::size_t hidden = 0;
+        std::size_t firstState = 0;
+        Layer projectionLayer;
+        Layer inputLayer;
+        Layer stateLayer;
+        std::vector<float> projected;
+        std::vector<float> fromInput;
+        std::vector<float> fromState;
+    };
+
+    void decimate();
+    void analyse(const float* window);
     void advance();
     [[nodiscard]] float score(std::size_t output) const;
-    void analyseSplash(const Spectrum& magnitude, Apex6EventFrame& event);
-
-    // Optional WTR1 trailer after the original ASBE output biases.
-    static constexpr std::uint32_t kWaterMagic = 0x31525457U;
-    std::size_t baseBytes_ = 0;
-    std::uint32_t waterMask_ = 0;
-    std::array<std::vector<float>, kExtraCount> waterWeights_;
-    unsigned whistleHops_ = 0;
-    WaterDetector waterDetector_;
-    float bodyBackground_ = 0.0F;
-    float sprayBackground_ = 0.0F;
-    unsigned splashEvidence_ = 0;
-    unsigned splashCooldown_ = 0;
 
     std::array<float, kTaps> taps_{};
     std::array<float, kWindow> hann_{};
     std::vector<float> melWeights_;
+    std::array<Span, kMels> melSpans_{};
     std::array<float, kTransform / 2> cosine_{};
     std::array<float, kTransform / 2> sine_{};
     std::array<float, kTransform> real_{};
@@ -79,9 +87,9 @@ private:
     bool hasPrevious_ = false;
 
     std::vector<float> input_;
+    std::array<std::vector<float>, kDecimation> phases_;
     std::vector<float> decimated_;
 
-    std::size_t projection_ = 0;
     std::size_t hidden_ = 0;
     std::size_t outputs_ = 0;
     std::size_t rhythmOutput_ = 0;
@@ -90,18 +98,10 @@ private:
     bool hasEffects_ = false;
     float mean_ = 0.0F;
     float deviation_ = 1.0F;
-    std::vector<float> projectionWeights_;
-    std::vector<float> projectionBias_;
-    std::vector<float> inputWeights_;
-    std::vector<float> stateWeights_;
-    std::vector<float> inputBias_;
-    std::vector<float> stateBias_;
-    std::vector<float> outputWeights_;
-    std::vector<float> outputBias_;
-    std::vector<float> projected_;
+    std::vector<Network> networks_;
+    Layer outputLayer_;
     std::vector<float> state_;
-    std::vector<float> fromInput_;
-    std::vector<float> fromState_;
+    std::vector<float> answers_;
 };
 
 struct Apex6EventGateConfig {
@@ -117,9 +117,6 @@ struct Apex6EventGateConfig {
     double rhythmFrequencyHz = 70.0;
     double rhythmDecayMs = 16.0;
     double effectStrength = 1.0;
-    double actionStrength = 1.0;
-    double waterStrength = 1.0;
-    Apex6WaterMix water{};
     Apex6EffectVoicesConfig effects{};
 };
 
@@ -130,7 +127,9 @@ public:
     explicit Apex6EventGate(const Apex6EventGateConfig& config = {});
 
     void addScores(const std::vector<float>& scores, const std::vector<float>& rhythm = {},
-                   const std::vector<Apex6EventFrame>& events = {});
+                   const std::vector<Apex6EffectScores>& effects = {});
+    void addSound(double left, double right);
+    void addGearShift(std::uint64_t atMs);
     void handle(const DualSenseFeedback& feedback, const Sink& sink, const DualSenseFeedback* rhythm = nullptr);
     [[nodiscard]] double delayMs() const noexcept;
     [[nodiscard]] double openPercent() const noexcept;
@@ -157,6 +156,7 @@ private:
     void release(Pending pending, const Sink& sink);
     void startThump(const Pending& pending, std::size_t index);
     [[nodiscard]] bool followsGallop() noexcept;
+    void followCertainty(double open, double level) noexcept;
     [[nodiscard]] std::array<double, 2> loudness(const Pending& pending, std::size_t index) const;
     [[nodiscard]] std::uint64_t heardScores() const noexcept;
     [[nodiscard]] double opening() const noexcept;
@@ -167,10 +167,7 @@ private:
     std::deque<Pending> queue_;
     std::deque<float> scores_;
     std::deque<float> rhythmScores_;
-    std::deque<Apex6EventFrame> events_;
-    std::uint64_t splashStart_ = 0;
-    double splashGain_ = 0.0;
-    bool splashActive_ = false;
+    std::deque<Apex6EffectScores> effectScores_;
     std::uint64_t firstScore_ = 0;
     std::uint64_t sample_ = 0;
     std::uint64_t quietSamples_ = 0;
@@ -178,20 +175,23 @@ private:
     std::uint64_t openSamples_ = 0;
     std::uint64_t nextBeatScore_ = 0;
     std::array<std::uint64_t, 4> beatBefore_{};
+    bool galloping_ = false;
     std::uint64_t lastStep_ = 0;
     bool expressive_ = false;
     std::uint64_t beats_ = 0;
     double current_ = 0.0;
     double blast_ = 0.0;
+    double strictLevel_ = 0.0;
+    std::uint64_t certainSamples_ = 0;
+    bool starved_ = false;
     Apex6BeatDetector detector_;
-    std::vector<double> thumpShape_;
-    unsigned whistleAge_ = 3000, whistleQuiet_ = 0;
-    bool whistleArmed_ = true;
-    double whistleGain_ = 0;
+    std::array<double, kThumpSamples> thumpShape_{};
     std::vector<Thump> thumps_;
     Apex6EffectVoices voices_;
-    WaterVoices waterVoices_;
     std::deque<std::array<double, 2>> rhythmHistory_;
+    std::deque<std::array<double, 2>> sound_;
+    Apex6UsualLoudness usual_;
+    std::deque<std::uint64_t> gearShifts_;
 };
 
 } // namespace asb::dualsense

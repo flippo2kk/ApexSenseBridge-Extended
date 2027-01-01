@@ -32,8 +32,6 @@ public:
     }
     void process(const float* interleavedStereo, std::size_t frames, const Sink& sink);
     [[nodiscard]] Apex6AudioHapticStats stats() const noexcept { return action_.stats(); }
-    // High bytes of the live audio status: one-based target and peak score.
-    [[nodiscard]] std::uint32_t recognitionPeak() const noexcept { return recognitionPeak_; }
     [[nodiscard]] const Apex6EventGate& gate() const noexcept { return gate_; }
     void reset();
 
@@ -45,13 +43,11 @@ private:
     Apex6AudioHapticPipeline rhythm_;
     Apex6EventRecognizer recognizer_;
     Apex6EventGate gate_;
-    unsigned peakHops_ = 0;
-    float peakScore_ = 0;
-    std::uint32_t peakClass_ = 0;
-    std::uint32_t recognitionPeak_ = 0;
+    Apex6GearShiftDetector gears_;
+    std::vector<std::uint64_t> gearShifts_;
     std::vector<float> scores_;
     std::vector<float> rhythmScores_;
-    std::vector<Apex6EventFrame> events_;
+    std::vector<Apex6EffectScores> effectScores_;
     std::vector<DualSenseFeedback> rhythmMessages_;
 };
 

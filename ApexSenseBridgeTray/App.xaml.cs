@@ -1614,7 +1614,7 @@ namespace ApexSenseBridgeTray
 
         private ControllerTestWindow controllerTestWindow;
 
-        private void ShowControllerTestWindow()
+        internal void ShowControllerTestWindow()
         {
             try
             {

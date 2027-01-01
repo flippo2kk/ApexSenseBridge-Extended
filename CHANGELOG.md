@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1
+
+- Open controller tests without blocking the dashboard.
+- Replace experimental sound training and translation with the ReynArts 1.3.0 sound haptics implementation and bundled model.
+- Retain sound haptics settings for learned games.
+
 ## 1.3.0
 
 Новое:

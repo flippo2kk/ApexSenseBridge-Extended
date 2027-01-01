@@ -1,4 +1,4 @@
-# ApexSenseBridge Extended 1.3.0
+# ApexSenseBridge Extended 1.3.1
 
 **Flydigi APEX controllers with native DualSense features on Windows.**
 
@@ -13,9 +13,9 @@ ApexSenseBridge Extended is a Windows controller bridge for **Flydigi APEX 4, AP
 
 <img width="1135" height="713" alt="изображение" src="https://github.com/user-attachments/assets/6465cc8d-a3c7-4ef0-85c5-c8a6e0637403" />
 
-## What's new in 1.3.0
+## What's new in 1.3.1
 
-Sound haptics now includes local model training, per-effect tuning and reusable mixer presets. Developer mode unlocks training tools and experimental DualSense reference recording. Controller access for Space Station and firmware update protection have also been improved.
+The controller test window can stay open while using the dashboard. Sound haptics uses the ReynArts 1.3.0 recognition model and translation pipeline, while retaining per-game settings, strength, delay and trigger routing.
 
 ## What's new in 1.2.8
 
@@ -360,7 +360,7 @@ The logs are stored in `%LOCALAPPDATA%\ApexSenseBridge\logs`, including `tray_br
 .\scripts\build-tray-app.ps1
 .\scripts\build-updater.ps1
 ctest --test-dir .\build-win -C Release --output-on-failure
-.\scripts\verify-version-consistency.ps1 -ExpectedVersion v1.3.0
+.\scripts\verify-version-consistency.ps1 -ExpectedVersion v1.3.1
 .\scripts\build-portable.ps1 -SkipBuild
 ```
 

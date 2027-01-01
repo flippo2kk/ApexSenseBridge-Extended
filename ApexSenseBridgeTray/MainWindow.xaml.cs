@@ -465,9 +465,7 @@ namespace ApexSenseBridgeTray
 
         private void OnOpenControllerTestClick(object sender, RoutedEventArgs e)
         {
-            var win = new ControllerTestWindow(settings);
-            win.Owner = this;
-            win.ShowDialog();
+            (Application.Current as App)?.ShowControllerTestWindow();
         }
 
         private void OnOpenTriggerStudioClick(object sender, RoutedEventArgs e)

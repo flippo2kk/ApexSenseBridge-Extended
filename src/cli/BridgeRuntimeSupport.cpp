@@ -69,12 +69,6 @@ std::vector<std::uint8_t> readAudioHapticModel(
 #ifdef _WIN32
         constexpr auto kModelName = L"haptic-sound-model.asbe";
         std::vector<wchar_t> text(32768);
-        const auto local = GetEnvironmentVariableW(
-            L"LOCALAPPDATA", text.data(), static_cast<DWORD>(text.size()));
-        if (local != 0 && local < text.size()) {
-            candidates.push_back(std::filesystem::path(std::wstring(text.data(), local)) /
-                                 L"ApexSenseBridge" / kModelName);
-        }
         const auto module = GetModuleFileNameW(nullptr, text.data(), static_cast<DWORD>(text.size()));
         if (module != 0 && module < text.size()) {
             candidates.push_back(std::filesystem::path(std::wstring(text.data(), module)).parent_path() /

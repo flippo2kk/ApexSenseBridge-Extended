@@ -69,6 +69,34 @@ try {
             }
             $scenarios++
         }
+        # Controller test must open as one non-modal window, even when launched
+        # from the dashboard. Close a modal regression via the dispatcher timer.
+        $appType = [ApexSenseBridgeTray.App]
+        $appType.GetField("settings", $flags).SetValue($app, $settings)
+        $testField = $appType.GetField("controllerTestWindow", $flags)
+        $openTest = $windowType.GetMethod("OnOpenControllerTestClick", $flags)
+        $timeout = New-Object Windows.Threading.DispatcherTimer
+        $timeout.Interval = [TimeSpan]::FromSeconds(3)
+        $timeout.add_Tick({
+            $timeout.Stop()
+            foreach ($candidate in $app.Windows) {
+                if ($candidate -is [ApexSenseBridgeTray.ControllerTestWindow]) { $candidate.Close() }
+            }
+        })
+        $timeout.Start()
+        try {
+            $openTest.Invoke($target, @($null, $null))
+            $tester = $testField.GetValue($app)
+            if ($null -eq $tester -or -not $tester.IsVisible) { throw "Controller test did not open modelessly." }
+            $openTest.Invoke($target, @($null, $null))
+            if (-not [Object]::ReferenceEquals($tester, $testField.GetValue($app))) { throw "A duplicate controller test was opened." }
+            $windowType.GetMethod("SetCurrentTab", $flags).Invoke($target, @([int]2))
+            if ($windowType.GetField("currentTabIndex", $flags).GetValue($target) -ne 2) { throw "Dashboard navigation was blocked by the test window." }
+            $scenarios++
+        } finally {
+            $timeout.Stop()
+            if ($testField.GetValue($app)) { $testField.GetValue($app).Close() }
+        }
     } elseif ($Window -eq "language") {
         $target = New-Object ApexSenseBridgeTray.LanguagePickerWindow -ArgumentList @("fr")
         Show-OffScreen $target

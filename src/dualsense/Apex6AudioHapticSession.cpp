@@ -1,8 +1,7 @@
 #include "dualsense/Apex6AudioHapticSession.h"
 
 #include <algorithm>
-#include <tuple>
-#include <cmath>
+#include <utility>
 
 namespace asb::dualsense {
 namespace {
@@ -19,41 +18,9 @@ Apex6RecognizedHapticsConfig apex6AudioHapticConfig(const Apex6AudioHapticSettin
     config.haptics.makeup.maximumGain = 12.0;
     config.haptics.makeup.targetRms = 0.4;
     config.gate.delayMs = static_cast<double>(settings.delayMs);
-    using Mix = Apex6AudioMix;
-    const auto& mix = settings.mix;
-    for (std::size_t i = 0; i < kApex6EffectCount; ++i)
-        config.gate.effects.strength[i] = mix[static_cast<Mix::Index>(i)] / 100.0;
-    config.gate.waterStrength = mix[Mix::Water] / 100.0;
-    config.gate.water = mix.water;
-    config.gate.water.bound();
-    config.gate.actionStrength = mix[Mix::Action] / 100.0;
-    config.gate.lowScore *= mix[Mix::Threshold] / 100.0;
-    config.gate.highScore *= mix[Mix::Threshold] / 100.0;
-    config.gate.floor = mix[Mix::Floor] / 100.0;
-    config.gate.rhythmFrequencyHz = mix[Mix::RhythmHz];
-    auto& translator = config.haptics.translator;
-    translator.attackMs = mix[Mix::AttackMs];
-    const auto db = [](double percent) {
-        return percent == 0 ? -1000.0 : 20.0 * std::log10(percent / 100.0);
-    };
-    translator.lowGainDb += db(mix[Mix::Bass]);
-    for (std::size_t i = 0; i < translator.bands.size(); ++i)
-        translator.bands[i].gainDb += db(mix[static_cast<Mix::Index>(Mix::Mid + i)]);
+    config.gate.floor = 0.0;
     config.gate.rhythmStrength = static_cast<double>(settings.hoovesPercent) / 100.0;
-    const auto& detail = config.gate.water.values;
-    auto& effects = config.gate.effects;
-    for (std::size_t i = 0; i < kApex6EffectCount; ++i) {
-        const auto* row = detail.data() + (kExtraCount + i) * Apex6WaterMix::Fields;
-        effects.strength[i] *= row[0] / 100.0;
-        effects.frequency[i] = row[1];
-        effects.duration[i] = row[2];
-        effects.threshold[i] = row[3] / 100.0;
-    }
-    effects.engineOnScore = effects.threshold.back();
-    effects.engineOffScore = effects.engineOnScore * 2 / 3;
-    config.gate.rhythmStrength *= detail[52] / 100.0;
-    config.gate.rhythmFrequencyHz += static_cast<double>(detail[53]) - 70;
-    config.gate.rhythmScore = detail[55] / 100.0;
+    config.gate.rhythmScore = 0.6;
     return config;
 }
 
@@ -120,7 +87,6 @@ void Apex6AudioHapticSession::rebuild(const Apex6AudioHapticSettings& settings) 
     (void)pipeline->parse(model_, ignored);
     std::lock_guard lock(pipelineMutex_);
     pipeline_ = std::move(pipeline);
-    recognitionPeak_.store(0, std::memory_order_relaxed);
     background_ = false;
     backgroundFrames_ = 0;
 }
@@ -144,7 +110,6 @@ void Apex6AudioHapticSession::process(const float* interleavedStereo, std::size_
     if (!focused) {
         if (!background_) {
             pipeline_->reset();
-            recognitionPeak_.store(0, std::memory_order_relaxed);
             background_ = true;
             backgroundFrames_ = 0;
             heardRumble_.clear();
@@ -199,7 +164,6 @@ void Apex6AudioHapticSession::process(const float* interleavedStereo, std::size_
                 activeOutputBlocks_.fetch_add(1, std::memory_order_relaxed);
             }
         });
-    recognitionPeak_.store(pipeline_->recognitionPeak(), std::memory_order_relaxed);
 }
 
 void Apex6AudioHapticSession::run() {
@@ -207,7 +171,7 @@ void Apex6AudioHapticSession::run() {
     std::uint32_t capturedProcess = 0;
     std::uint32_t finishedProcess = 0;
     std::uint32_t yieldedProcess = 0;
-    std::tuple<unsigned, unsigned, Apex6AudioMix> built;
+    std::pair<unsigned, unsigned> built;
     auto retryAt = std::chrono::steady_clock::time_point{};
     std::string lastError;
 
@@ -262,7 +226,7 @@ void Apex6AudioHapticSession::run() {
         }
 
         arbiter_.refresh();
-        const auto shape = std::make_tuple(wanted.delayMs, wanted.hoovesPercent, wanted.mix);
+        const auto shape = std::make_pair(wanted.delayMs, wanted.hoovesPercent);
         if (source) {
             if (shape != built) rebuild(wanted);
             built = shape;
@@ -274,8 +238,11 @@ void Apex6AudioHapticSession::run() {
         }
         finishedProcess = 0;
         if (wanted.processId == yieldedProcess) {
-            setState(Apex6AudioHapticState::GameHaptics, wanted.processId);
-            continue;
+            if (arbiter_.gameOwnsHaptics()) {
+                setState(Apex6AudioHapticState::GameHaptics, wanted.processId);
+                continue;
+            }
+            if (log_) log_("the game has stopped playing its own haptics; the translation resumes");
         }
         yieldedProcess = 0;
         if (std::chrono::steady_clock::now() < retryAt) continue;

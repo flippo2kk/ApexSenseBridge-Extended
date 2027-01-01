@@ -20,7 +20,7 @@ jobs:
       - name: Check out the catalogue branch
         uses: actions/checkout@v4
         with:
-          ref: ApexSenseBridge-Extended
+          ref: main
 
       - uses: actions/setup-python@v5
         with:
@@ -47,4 +47,4 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "chore(data): refresh supported games and GAMES.md"
-          git push origin HEAD:refs/heads/ApexSenseBridge-Extended
+          git push origin HEAD:refs/heads/main

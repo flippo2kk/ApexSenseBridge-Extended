@@ -55,9 +55,6 @@ struct BridgeCommandOptions {
     std::string audioModelSelection;
     std::filesystem::path selectedAudioModelFile;
     // Explicit, bounded local reference recording. No recording by default.
-    std::filesystem::path referenceDirectory;
-    std::uint32_t referenceProcessId = 0;
-    unsigned referenceSeconds = 0;
     std::chrono::seconds reattachWindow = kDefaultReattachWindow;
     std::filesystem::path viiperExecutable;
     asb::dualsense::VirtualDualSenseBackend virtualBackend =

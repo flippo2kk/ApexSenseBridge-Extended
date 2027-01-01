@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -23,50 +24,11 @@ struct Apex6WaterMix {
         100,150,240,50, 100,62,240,50, 100,90,130,50, 100,95,240,50,
         100,78,240,35, 100,36,500,75, 100,70,70,60
     };
-    void bound() noexcept;
+    void bound() noexcept {
+        for (std::size_t i = 0; i < values.size(); ++i)
+            values[i] = std::clamp(values[i], (i >= 24 && i % Fields == Duration) ? 20u : minimum[i % Fields], maximum[i % Fields]);
+    }
     bool operator==(const Apex6WaterMix&) const = default;
-};
-
-struct WaterFrame {
-    WaterScores scores{};
-    std::uint32_t trained = 0;
-    float level = 0;
-};
-
-class WaterDetector {
-public:
-    // Called at the recognizer's 10 ms hop. Learned scores take precedence.
-    void update(WaterFrame& frame, bool splash, bool diffuse, bool rising, bool muffled, bool busy) noexcept;
-private:
-    unsigned context_ = 0;
-    unsigned darkHops_ = 0;
-    unsigned brightHops_ = 0;
-    unsigned washHops_ = 0;
-    unsigned strokeGap_ = 0;
-    unsigned swimming_ = 0;
-    bool submerged_ = false;
-};
-
-class WaterVoices {
-public:
-    explicit WaterVoices(Apex6WaterMix mix);
-    void reset() noexcept;
-    void observe(const WaterFrame& frame) noexcept;
-    [[nodiscard]] std::array<double, 2> next(bool quietBlock = false) noexcept;
-private:
-    struct Voice {
-        unsigned evidence = 0;
-        unsigned age = 0;
-        unsigned quiet = 0;
-        bool active = false;
-        bool armed = true;
-        bool learned = false;
-        double phase = 0;
-        double gain = 0;
-        double target = 0;
-    };
-    Apex6WaterMix mix_;
-    std::array<Voice, kWaterCount> voices_{};
 };
 
 } // namespace asb::dualsense
