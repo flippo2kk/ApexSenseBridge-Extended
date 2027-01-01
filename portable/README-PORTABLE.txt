@@ -2,7 +2,7 @@ ApexSenseBridge Extended portable package
 ================================
 
 The application files are portable: extract the whole folder anywhere and run
-Start-ApexSenseBridge Extended.cmd (or ApexSenseBridge ExtendedTray.exe directly).
+Start-ApexSenseBridge.cmd (or ApexSenseBridgeTray.exe directly).
 This is the main application for game detection, settings and diagnostics.
 ApexSenseBridge.exe is the engine and command-line diagnostic tool. Opening it
 without a command forwards to the main Tray application.
@@ -11,7 +11,7 @@ Windows kernel drivers cannot be made portable. Before the first use:
 
 1. Run Install-Drivers.cmd and accept its single administrator prompt.
 2. Restart Windows.
-3. Run Start-ApexSenseBridge Extended.cmd.
+3. Run Start-ApexSenseBridge.cmd.
 
 The helper installs the pinned usbip-win2 0.9.8.0 and HidHide 1.5.230 drivers
 only when they are absent. An intact USBip 0.9.8.0 installation is preserved.
