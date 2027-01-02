@@ -3,7 +3,7 @@
 
 [← Project overview](README.md) · [Troubleshooting](TROUBLESHOOTING.md) · [Catalogue data](data/supported_games.json)
 
-**Catalogue refreshed:** 2027-01-01 12:48 UTC. Updated automatically by the daily GitHub refresh.
+**Catalogue refreshed:** 2027-01-02 11:29 UTC. Updated automatically by the daily GitHub refresh.
 
 | Games in catalogue | Adaptive triggers | Haptic feedback | Manual fix needed |
 | :---: | :---: | :---: | :---: |
